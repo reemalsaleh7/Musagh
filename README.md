@@ -1,8 +1,8 @@
-# Masagh | مصاغ
+# Musagh | مصاغ
 
 ### AI-Powered Gold Traceability, Pricing, and Monitoring Platform
 
-Masagh is a senior project at the University of Bahrain. It aims to help gold shop employees and owners manage jewellery pricing, inventory, invoices, and sales through one web platform.
+Musagh is a senior project at the University of Bahrain. It aims to help gold shop employees and owners manage jewellery pricing, inventory, invoices, and sales through one web platform.
 
 ## Problem
 
