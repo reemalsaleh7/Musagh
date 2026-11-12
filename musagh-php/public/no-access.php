@@ -13,7 +13,7 @@ $current_account = get_signed_in_account();
 $home_path = $current_account === null ? '/index.php' : get_home_path($current_account);
 ?>
 <!doctype html>
-<html lang="ar" dir="rtl">
+<?= html_open_tag() ?>
 <head>
   <?php render_page_head('No access · Musagh | مُصاغ'); ?>
 </head>

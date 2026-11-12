@@ -11,7 +11,7 @@ require_once __DIR__ . '/../src/views/page_head.php';
 start_secure_session();
 ?>
 <!doctype html>
-<html lang="ar" dir="rtl">
+<?= html_open_tag() ?>
 <head>
   <?php render_page_head('Forgot password · Musagh | مُصاغ'); ?>
 </head>

@@ -3,10 +3,8 @@
  * Shared <head> for every page. Prints the CSRF token so JavaScript can send it with API calls.
  */
 
-function escape_html(?string $text): string
-{
-    return htmlspecialchars($text ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-}
+require_once __DIR__ . '/i18n.php';
+require_once __DIR__ . '/icons.php';
 
 function render_page_head(string $title): void
 {
@@ -24,11 +22,12 @@ function render_page_head(string $title): void
     <?php
 }
 
-/** Scripts every page needs (translations, language switch, API helper). */
+/** Scripts every page needs: the shared dictionary, language switch and API helper. */
 function render_common_scripts(): void
 {
+    $translations_json = json_encode(get_translations(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
     ?>
-  <script src="/assets/js/translations.js"></script>
+  <script>const TRANSLATIONS = <?= $translations_json ?>;</script>
   <script src="/assets/js/i18n.js"></script>
   <script src="/assets/js/api.js"></script>
     <?php

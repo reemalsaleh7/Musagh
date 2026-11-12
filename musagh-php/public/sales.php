@@ -1,12 +1,12 @@
 <?php
 /*
- * Sales and pricing (FR16-FR19). Requires the sell permission.
- * Stage 2: temporary page that proves the server-side permission check.
+ * Sales & Pricing: scan, price breakdown, checkout (FR16-FR19).
+ * The menu item exists now; its features are added in a later migration stage.
  */
 
 require_once __DIR__ . '/../src/page_bootstrap.php';
 require_once __DIR__ . '/../src/permissions.php';
+require_once __DIR__ . '/../src/views/app_shell.php';
 
 $account = require_capability_page('sell');
-$page_title = ['ar' => 'البيع والتسعير', 'en' => 'Sales & Pricing'];
-require __DIR__ . '/../src/views/stage_placeholder.php';
+render_coming_soon_page($account, '/sales.php', 'nav.sales');

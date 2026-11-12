@@ -1,30 +1,25 @@
 /*
- * Arabic / English support.
+ * Arabic / English support in the browser.
  *
  * - Arabic is the default language and uses right-to-left layout.
- * - The chosen language is remembered in localStorage (a viewer preference only).
- * - In HTML, mark translatable text like this:
- *     <span data-i18n="common.email"></span>               -> uses TRANSLATIONS
- *     <span data-ar="مرحبا" data-en="Hello"></span>        -> inline text for one page
+ * - The choice is saved in the "musagh_lang" cookie so PHP renders the next page in the
+ *   same language (no flash of the wrong language).
+ * - TRANSLATIONS (from assets/lang/translations.json) is printed into each page by PHP.
+ * - Translatable elements:
+ *     <span data-i18n="common.email"></span>               -> dictionary key
+ *     <span data-ar="مرحبا" data-en="Hello"></span>        -> inline text
  *     <input data-ar-placeholder="بحث" data-en-placeholder="Search">
+ *     <button data-ar-title="..." data-en-title="...">     -> tooltip / aria-label
  */
 
-const LANGUAGE_STORAGE_KEY = "musagh.lang";
+const LANGUAGE_COOKIE = "musagh_lang";
 
 function getLanguage() {
-  try {
-    return localStorage.getItem(LANGUAGE_STORAGE_KEY) === "en" ? "en" : "ar";
-  } catch {
-    return "ar";
-  }
+  return document.cookie.split("; ").includes(LANGUAGE_COOKIE + "=en") ? "en" : "ar";
 }
 
 function setLanguage(language) {
-  try {
-    localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
-  } catch {
-    // Storage blocked (private mode): the language still changes for this page.
-  }
+  document.cookie = LANGUAGE_COOKIE + "=" + language + "; path=/; max-age=31536000; SameSite=Lax";
   applyLanguage(language);
 }
 
@@ -54,23 +49,29 @@ function applyLanguage(language) {
   const html = document.documentElement;
   html.lang = language;
   html.dir = language === "ar" ? "rtl" : "ltr";
+  const isArabic = language === "ar";
 
   document.querySelectorAll("[data-i18n]").forEach(function (element) {
     element.textContent = t(element.dataset.i18n);
   });
-
   document.querySelectorAll("[data-ar]").forEach(function (element) {
-    element.textContent = language === "ar" ? element.dataset.ar : element.dataset.en;
+    element.textContent = isArabic ? element.dataset.ar : element.dataset.en;
   });
-
   document.querySelectorAll("[data-ar-placeholder]").forEach(function (element) {
-    element.placeholder = language === "ar" ? element.dataset.arPlaceholder : element.dataset.enPlaceholder;
+    element.placeholder = isArabic ? element.dataset.arPlaceholder : element.dataset.enPlaceholder;
+  });
+  document.querySelectorAll("[data-ar-title]").forEach(function (element) {
+    const title = isArabic ? element.dataset.arTitle : element.dataset.enTitle;
+    element.title = title;
+    element.setAttribute("aria-label", title);
+  });
+  document.querySelectorAll("option[data-ar]").forEach(function (option) {
+    option.textContent = isArabic ? option.dataset.ar : option.dataset.en;
   });
 
   document.dispatchEvent(new CustomEvent("languagechange", { detail: { language: language } }));
 }
 
-// Apply the saved language as soon as the page loads.
 document.addEventListener("DOMContentLoaded", function () {
   applyLanguage(getLanguage());
 

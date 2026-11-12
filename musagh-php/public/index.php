@@ -18,7 +18,7 @@ if ($signed_in_account !== null) {
 }
 ?>
 <!doctype html>
-<html lang="ar" dir="rtl">
+<?= html_open_tag() ?>
 <head>
   <?php render_page_head('Sign in · Musagh | مُصاغ'); ?>
   <meta name="description" content="Gold shop operations for Bahrain: pricing, sales, invoices, inventory and transfers.">

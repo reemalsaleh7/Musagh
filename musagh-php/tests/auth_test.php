@@ -9,105 +9,17 @@
  * random passwords), checks each rule through real HTTP requests, and deletes everything at the end.
  */
 
-if (PHP_SAPI !== 'cli') {
-    exit('Run this script from the command line.');
-}
-
+require_once __DIR__ . '/test_helpers.php';
 require_once __DIR__ . '/../src/auth.php';
 require_once __DIR__ . '/../src/permissions.php';
-
-const BASE_URL = 'http://localhost:8000';
-const TEST_EMAIL_DOMAIN = '@musagh-test.invalid';
-
-$passed = 0;
-$failed = 0;
-
-function check(string $description, bool $condition): void
-{
-    global $passed, $failed;
-    if ($condition) {
-        $passed++;
-        echo "  PASS  {$description}\n";
-    } else {
-        $failed++;
-        echo "  FAIL  {$description}\n";
-    }
-}
-
-/* ---------- A tiny browser: keeps cookies and the CSRF token ---------- */
-
-function new_browser(): array
-{
-    return ['cookie_file' => tempnam(sys_get_temp_dir(), 'musagh-test-'), 'csrf' => ''];
-}
-
-function http_request(array &$browser, string $method, string $path, ?array $json = null, bool $send_csrf = true): array
-{
-    $curl = curl_init(BASE_URL . $path);
-    $headers = [];
-    if ($send_csrf) {
-        $headers[] = 'X-CSRF-Token: ' . $browser['csrf'];
-    }
-    if ($json !== null) {
-        $headers[] = 'Content-Type: application/json';
-        curl_setopt($curl, CURLOPT_POSTFIELDS, json_encode($json));
-    }
-    curl_setopt_array($curl, [
-        CURLOPT_CUSTOMREQUEST  => $method,
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_FOLLOWLOCATION => false,
-        CURLOPT_COOKIEFILE     => $browser['cookie_file'],
-        CURLOPT_COOKIEJAR      => $browser['cookie_file'],
-        CURLOPT_HTTPHEADER     => $headers,
-        CURLOPT_HEADER         => true,
-    ]);
-    $response = curl_exec($curl);
-    if ($response === false) {
-        fwrite(STDERR, "Cannot reach " . BASE_URL . ". Is the PHP server running?\n");
-        exit(1);
-    }
-    $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
-    $header_size = curl_getinfo($curl, CURLINFO_HEADER_SIZE);
-    curl_close($curl);
-
-    $raw_headers = substr($response, 0, $header_size);
-    $body = substr($response, $header_size);
-    preg_match('/^Location:\s*(\S+)/mi', $raw_headers, $location);
-
-    return [
-        'status'   => $status,
-        'body'     => $body,
-        'json'     => json_decode($body, true),
-        'location' => $location[1] ?? null,
-    ];
-}
 
 /** Opens the login page to receive a session cookie and its CSRF token. */
 function open_login_page(array &$browser): array
 {
-    $response = http_request($browser, 'GET', '/index.php', null, false);
-    if (preg_match('/<meta name="csrf-token" content="([0-9a-f]+)"/', $response['body'], $match)) {
-        $browser['csrf'] = $match[1];
-    }
-    return $response;
-}
-
-function log_in(array &$browser, string $email, string $password): array
-{
-    open_login_page($browser);
-    $response = http_request($browser, 'POST', '/api/login.php', ['email' => $email, 'password' => $password]);
-    if ($response['status'] === 200) {
-        $browser['csrf'] = $response['json']['csrf_token'];
-    }
-    return $response;
+    return http_request($browser, 'GET', '/index.php', null, false);
 }
 
 /* ---------- Test data ---------- */
-
-function random_password(): string
-{
-    return bin2hex(random_bytes(12));
-}
 
 function create_test_data(PDO $database): array
 {
@@ -385,5 +297,4 @@ try {
     delete_test_data($database, $test_data);
 }
 
-echo "\n{$passed} passed, {$failed} failed\n";
-exit($failed === 0 ? 0 : 1);
+print_summary_and_exit();

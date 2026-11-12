@@ -76,15 +76,38 @@ musagh-php\scripts\start-app.cmd
 
 Open http://localhost:8000 · health check: http://localhost:8000/api/health.php
 
+## What works so far
+
+| Who | Page | What it does |
+|---|---|---|
+| Everyone | `index.php`, `activate.php` | Sign in; activate an invited account with the one-time link (FR01, FR04) |
+| Platform administrator | `admin.php` | Overview: shops, subscriptions ending soon, open renewals and support requests |
+| Platform administrator | `admin-shops.php` | Register a shop + subscription + invited manager; resend activation (FR02–FR04) |
+| Shop manager | `branches.php` | Add/edit branches and discount limits; create each branch's shared account, set permissions, disable/enable, resend activation (FR05, FR06, FR08) |
+| Signed-in users | all pages | Role-based sidebar, top bar (shop name, branch selector for managers), Arabic/English with RTL |
+
+Other menu items open a "being migrated" page inside the layout until their stage is done.
+
+In local development (`'mail' => ['mode' => 'outbox']`), invitation emails are saved in
+`storage/outbox/` and the activation link is also shown on screen after inviting someone.
+
+## Language
+
+The chosen language is stored in the `musagh_lang` cookie, so PHP renders each page directly in
+Arabic (RTL, default) or English (LTR). The dictionary is `public/assets/lang/translations.json`,
+shared by PHP (`src/views/i18n.php`) and JavaScript (`public/assets/js/i18n.js`).
+
 ## Tests
 
 With the app running:
 
 ```
-C:\xampp\php\php.exe musagh-php/tests/auth_test.php
+C:\xampp\php\php.exe musagh-php/tests/auth_test.php     (sign-in, sessions, permissions)
+C:\xampp\php\php.exe musagh-php/tests/stage3_test.php   (shop registration, activation, branches, branch accounts)
 ```
 
-The test creates temporary accounts (emails ending in `@musagh-test.invalid`) and deletes them at the end.
+The tests create temporary data (emails ending in `@musagh-test.invalid`, CR numbers starting
+with `TEST-`) and delete it at the end. Real accounts and shops are never touched.
 
 ## Security rules used everywhere
 

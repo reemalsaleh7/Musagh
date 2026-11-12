@@ -14,7 +14,7 @@ $token = is_string($_GET['token'] ?? null) ? $_GET['token'] : '';
 $invited_account = ($token !== '' && ctype_xdigit($token)) ? find_account_for_activation_token($token) : null;
 ?>
 <!doctype html>
-<html lang="ar" dir="rtl">
+<?= html_open_tag() ?>
 <head>
   <?php render_page_head('Activate account · Musagh | مُصاغ'); ?>
 </head>

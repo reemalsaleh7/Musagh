@@ -1,0 +1,124 @@
+<?php
+/*
+ * Shared helpers for the command-line tests: PASS/FAIL counting and a tiny "browser"
+ * that keeps cookies and the CSRF token between requests.
+ */
+
+if (PHP_SAPI !== 'cli') {
+    exit('Run the tests from the command line.');
+}
+
+const BASE_URL = 'http://localhost:8000';
+const TEST_EMAIL_DOMAIN = '@musagh-test.invalid';
+
+$passed = 0;
+$failed = 0;
+
+function check(string $description, bool $condition): void
+{
+    global $passed, $failed;
+    if ($condition) {
+        $passed++;
+        echo "  PASS  {$description}\n";
+    } else {
+        $failed++;
+        echo "  FAIL  {$description}\n";
+    }
+}
+
+function print_summary_and_exit(): void
+{
+    global $passed, $failed;
+    echo "\n{$passed} passed, {$failed} failed\n";
+    exit($failed === 0 ? 0 : 1);
+}
+
+function random_password(): string
+{
+    return bin2hex(random_bytes(12));
+}
+
+/* ---------- A tiny browser ---------- */
+
+function new_browser(string $extra_cookie = ''): array
+{
+    return [
+        'cookie_file'  => tempnam(sys_get_temp_dir(), 'musagh-test-'),
+        'csrf'         => '',
+        'extra_cookie' => $extra_cookie,   // e.g. "musagh_lang=en"
+    ];
+}
+
+function http_request(array &$browser, string $method, string $path, ?array $json = null, bool $send_csrf = true): array
+{
+    $curl = curl_init(BASE_URL . $path);
+    $headers = [];
+    if ($send_csrf) {
+        $headers[] = 'X-CSRF-Token: ' . $browser['csrf'];
+    }
+    if ($json !== null) {
+        $headers[] = 'Content-Type: application/json';
+        curl_setopt($curl, CURLOPT_POSTFIELDS, json_encode($json));
+    }
+    curl_setopt_array($curl, [
+        CURLOPT_CUSTOMREQUEST  => $method,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_COOKIEFILE     => $browser['cookie_file'],
+        CURLOPT_COOKIEJAR      => $browser['cookie_file'],
+        CURLOPT_HTTPHEADER     => $headers,
+        CURLOPT_HEADER         => true,
+    ]);
+    if ($browser['extra_cookie'] !== '') {
+        curl_setopt($curl, CURLOPT_COOKIE, $browser['extra_cookie']);
+    }
+    $response = curl_exec($curl);
+    if ($response === false) {
+        fwrite(STDERR, 'Cannot reach ' . BASE_URL . ". Is the PHP server running?\n");
+        exit(1);
+    }
+    $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+    $header_size = curl_getinfo($curl, CURLINFO_HEADER_SIZE);
+    curl_close($curl);
+
+    $raw_headers = substr($response, 0, $header_size);
+    $body = substr($response, $header_size);
+    preg_match('/^Location:\s*(\S+)/mi', $raw_headers, $location);
+
+    // Pages print a fresh CSRF token; remember it like a real browser would.
+    if (preg_match('/<meta name="csrf-token" content="([0-9a-f]+)"/', $body, $match)) {
+        $browser['csrf'] = $match[1];
+    }
+
+    return [
+        'status'   => $status,
+        'body'     => $body,
+        'json'     => json_decode($body, true),
+        'location' => $location[1] ?? null,
+    ];
+}
+
+function post_api(array &$browser, string $path, array $json): array
+{
+    return http_request($browser, 'POST', $path, $json);
+}
+
+function log_in(array &$browser, string $email, string $password): array
+{
+    http_request($browser, 'GET', '/index.php', null, false);
+    $response = post_api($browser, '/api/login.php', ['email' => $email, 'password' => $password]);
+    if ($response['status'] === 200) {
+        $browser['csrf'] = $response['json']['csrf_token'];
+    }
+    return $response;
+}
+
+/** Opens an activation link and sets the password. Returns the API response. */
+function activate_with_link(string $link, string $password): array
+{
+    $browser = new_browser();
+    $path = substr($link, strlen(BASE_URL));
+    parse_str((string) parse_url($link, PHP_URL_QUERY), $query);
+    http_request($browser, 'GET', $path, null, false);
+    return post_api($browser, '/api/activate.php', ['token' => $query['token'] ?? '', 'password' => $password]);
+}
