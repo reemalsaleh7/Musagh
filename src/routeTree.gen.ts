@@ -14,10 +14,15 @@ import { Route as WorkspaceRouteImport } from './routes/_workspace'
 import { Route as ActivateRouteImport } from './routes/activate'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as WorkspaceActivityRouteImport } from './routes/_workspace/activity'
+import { Route as WorkspaceBranchesRouteImport } from './routes/_workspace/branches'
 import { Route as WorkspaceInventoryRouteImport } from './routes/_workspace/inventory'
 import { Route as WorkspaceOverviewRouteImport } from './routes/_workspace/overview'
+import { Route as WorkspaceReturnsRouteImport } from './routes/_workspace/returns'
 import { Route as WorkspaceSalesRouteImport } from './routes/_workspace/sales'
+import { Route as WorkspaceSettingsRouteImport } from './routes/_workspace/settings'
 import { Route as WorkspaceTransfersRouteImport } from './routes/_workspace/transfers'
+import { Route as WorkspaceInvoicesIndexRouteImport } from './routes/_workspace/invoices.index'
+import { Route as WorkspaceInvoicesSaleIdRouteImport } from './routes/_workspace/invoices.$saleId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -43,6 +48,11 @@ const WorkspaceActivityRoute = WorkspaceActivityRouteImport.update({
   path: '/activity',
   getParentRoute: () => WorkspaceRoute,
 } as any)
+const WorkspaceBranchesRoute = WorkspaceBranchesRouteImport.update({
+  id: '/branches',
+  path: '/branches',
+  getParentRoute: () => WorkspaceRoute,
+} as any)
 const WorkspaceInventoryRoute = WorkspaceInventoryRouteImport.update({
   id: '/inventory',
   path: '/inventory',
@@ -53,14 +63,34 @@ const WorkspaceOverviewRoute = WorkspaceOverviewRouteImport.update({
   path: '/overview',
   getParentRoute: () => WorkspaceRoute,
 } as any)
+const WorkspaceReturnsRoute = WorkspaceReturnsRouteImport.update({
+  id: '/returns',
+  path: '/returns',
+  getParentRoute: () => WorkspaceRoute,
+} as any)
 const WorkspaceSalesRoute = WorkspaceSalesRouteImport.update({
   id: '/sales',
   path: '/sales',
   getParentRoute: () => WorkspaceRoute,
 } as any)
+const WorkspaceSettingsRoute = WorkspaceSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => WorkspaceRoute,
+} as any)
 const WorkspaceTransfersRoute = WorkspaceTransfersRouteImport.update({
   id: '/transfers',
   path: '/transfers',
+  getParentRoute: () => WorkspaceRoute,
+} as any)
+const WorkspaceInvoicesIndexRoute = WorkspaceInvoicesIndexRouteImport.update({
+  id: '/invoices/',
+  path: '/invoices/',
+  getParentRoute: () => WorkspaceRoute,
+} as any)
+const WorkspaceInvoicesSaleIdRoute = WorkspaceInvoicesSaleIdRouteImport.update({
+  id: '/invoices/$saleId',
+  path: '/invoices/$saleId',
   getParentRoute: () => WorkspaceRoute,
 } as any)
 
@@ -69,20 +99,30 @@ export interface FileRoutesByFullPath {
   '/activate': typeof ActivateRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/activity': typeof WorkspaceActivityRoute
+  '/branches': typeof WorkspaceBranchesRoute
   '/inventory': typeof WorkspaceInventoryRoute
   '/overview': typeof WorkspaceOverviewRoute
+  '/returns': typeof WorkspaceReturnsRoute
   '/sales': typeof WorkspaceSalesRoute
+  '/settings': typeof WorkspaceSettingsRoute
   '/transfers': typeof WorkspaceTransfersRoute
+  '/invoices/$saleId': typeof WorkspaceInvoicesSaleIdRoute
+  '/invoices/': typeof WorkspaceInvoicesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/activate': typeof ActivateRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/activity': typeof WorkspaceActivityRoute
+  '/branches': typeof WorkspaceBranchesRoute
   '/inventory': typeof WorkspaceInventoryRoute
   '/overview': typeof WorkspaceOverviewRoute
+  '/returns': typeof WorkspaceReturnsRoute
   '/sales': typeof WorkspaceSalesRoute
+  '/settings': typeof WorkspaceSettingsRoute
   '/transfers': typeof WorkspaceTransfersRoute
+  '/invoices/$saleId': typeof WorkspaceInvoicesSaleIdRoute
+  '/invoices': typeof WorkspaceInvoicesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -91,10 +131,15 @@ export interface FileRoutesById {
   '/activate': typeof ActivateRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/_workspace/activity': typeof WorkspaceActivityRoute
+  '/_workspace/branches': typeof WorkspaceBranchesRoute
   '/_workspace/inventory': typeof WorkspaceInventoryRoute
   '/_workspace/overview': typeof WorkspaceOverviewRoute
+  '/_workspace/returns': typeof WorkspaceReturnsRoute
   '/_workspace/sales': typeof WorkspaceSalesRoute
+  '/_workspace/settings': typeof WorkspaceSettingsRoute
   '/_workspace/transfers': typeof WorkspaceTransfersRoute
+  '/_workspace/invoices/$saleId': typeof WorkspaceInvoicesSaleIdRoute
+  '/_workspace/invoices/': typeof WorkspaceInvoicesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -103,20 +148,30 @@ export interface FileRouteTypes {
     | '/activate'
     | '/forgot-password'
     | '/activity'
+    | '/branches'
     | '/inventory'
     | '/overview'
+    | '/returns'
     | '/sales'
+    | '/settings'
     | '/transfers'
+    | '/invoices/$saleId'
+    | '/invoices/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/activate'
     | '/forgot-password'
     | '/activity'
+    | '/branches'
     | '/inventory'
     | '/overview'
+    | '/returns'
     | '/sales'
+    | '/settings'
     | '/transfers'
+    | '/invoices/$saleId'
+    | '/invoices'
   id:
     | '__root__'
     | '/'
@@ -124,10 +179,15 @@ export interface FileRouteTypes {
     | '/activate'
     | '/forgot-password'
     | '/_workspace/activity'
+    | '/_workspace/branches'
     | '/_workspace/inventory'
     | '/_workspace/overview'
+    | '/_workspace/returns'
     | '/_workspace/sales'
+    | '/_workspace/settings'
     | '/_workspace/transfers'
+    | '/_workspace/invoices/$saleId'
+    | '/_workspace/invoices/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -174,6 +234,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceActivityRouteImport
       parentRoute: typeof WorkspaceRoute
     }
+    '/_workspace/branches': {
+      id: '/_workspace/branches'
+      path: '/branches'
+      fullPath: '/branches'
+      preLoaderRoute: typeof WorkspaceBranchesRouteImport
+      parentRoute: typeof WorkspaceRoute
+    }
     '/_workspace/inventory': {
       id: '/_workspace/inventory'
       path: '/inventory'
@@ -188,11 +255,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceOverviewRouteImport
       parentRoute: typeof WorkspaceRoute
     }
+    '/_workspace/returns': {
+      id: '/_workspace/returns'
+      path: '/returns'
+      fullPath: '/returns'
+      preLoaderRoute: typeof WorkspaceReturnsRouteImport
+      parentRoute: typeof WorkspaceRoute
+    }
     '/_workspace/sales': {
       id: '/_workspace/sales'
       path: '/sales'
       fullPath: '/sales'
       preLoaderRoute: typeof WorkspaceSalesRouteImport
+      parentRoute: typeof WorkspaceRoute
+    }
+    '/_workspace/settings': {
+      id: '/_workspace/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof WorkspaceSettingsRouteImport
       parentRoute: typeof WorkspaceRoute
     }
     '/_workspace/transfers': {
@@ -202,23 +283,47 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkspaceTransfersRouteImport
       parentRoute: typeof WorkspaceRoute
     }
+    '/_workspace/invoices/': {
+      id: '/_workspace/invoices/'
+      path: '/invoices'
+      fullPath: '/invoices/'
+      preLoaderRoute: typeof WorkspaceInvoicesIndexRouteImport
+      parentRoute: typeof WorkspaceRoute
+    }
+    '/_workspace/invoices/$saleId': {
+      id: '/_workspace/invoices/$saleId'
+      path: '/invoices/$saleId'
+      fullPath: '/invoices/$saleId'
+      preLoaderRoute: typeof WorkspaceInvoicesSaleIdRouteImport
+      parentRoute: typeof WorkspaceRoute
+    }
   }
 }
 
 interface WorkspaceRouteChildren {
   WorkspaceActivityRoute: typeof WorkspaceActivityRoute
+  WorkspaceBranchesRoute: typeof WorkspaceBranchesRoute
   WorkspaceInventoryRoute: typeof WorkspaceInventoryRoute
   WorkspaceOverviewRoute: typeof WorkspaceOverviewRoute
+  WorkspaceReturnsRoute: typeof WorkspaceReturnsRoute
   WorkspaceSalesRoute: typeof WorkspaceSalesRoute
+  WorkspaceSettingsRoute: typeof WorkspaceSettingsRoute
   WorkspaceTransfersRoute: typeof WorkspaceTransfersRoute
+  WorkspaceInvoicesSaleIdRoute: typeof WorkspaceInvoicesSaleIdRoute
+  WorkspaceInvoicesIndexRoute: typeof WorkspaceInvoicesIndexRoute
 }
 
 const WorkspaceRouteChildren: WorkspaceRouteChildren = {
   WorkspaceActivityRoute: WorkspaceActivityRoute,
+  WorkspaceBranchesRoute: WorkspaceBranchesRoute,
   WorkspaceInventoryRoute: WorkspaceInventoryRoute,
   WorkspaceOverviewRoute: WorkspaceOverviewRoute,
+  WorkspaceReturnsRoute: WorkspaceReturnsRoute,
   WorkspaceSalesRoute: WorkspaceSalesRoute,
+  WorkspaceSettingsRoute: WorkspaceSettingsRoute,
   WorkspaceTransfersRoute: WorkspaceTransfersRoute,
+  WorkspaceInvoicesSaleIdRoute: WorkspaceInvoicesSaleIdRoute,
+  WorkspaceInvoicesIndexRoute: WorkspaceInvoicesIndexRoute,
 }
 
 const WorkspaceRouteWithChildren = WorkspaceRoute._addFileChildren(
