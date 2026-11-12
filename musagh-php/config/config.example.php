@@ -7,12 +7,19 @@
  */
 
 return [
+    'app_url' => 'http://localhost:8000',   // Used to build links in emails
+
     'database' => [
         'host'     => '127.0.0.1',
         'port'     => 5432,
         'name'     => 'musagh',
         'user'     => 'musagh_app',
         'password' => '',   // Put the database user's password here (local file only).
+    ],
+
+    // 'outbox' writes emails to musagh-php/storage/outbox/ instead of sending them (development).
+    'mail' => [
+        'mode' => 'outbox',
     ],
 
     // Filled in during later stages (gold-price API, AI assistant).

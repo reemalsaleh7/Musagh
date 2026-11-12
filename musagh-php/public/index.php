@@ -1,16 +1,27 @@
+<?php
+require_once __DIR__ . '/../src/page_bootstrap.php';
+require_once __DIR__ . '/../src/permissions.php';
+require_once __DIR__ . '/../src/views/page_head.php';
+
+start_secure_session();
+
+// Already signed in: go straight to the account's home page.
+try {
+    $signed_in_account = load_config() === null ? null : get_signed_in_account();
+} catch (Throwable $error) {
+    error_log('Login page could not check the session: ' . $error->getMessage());
+    $signed_in_account = null;   // Still show the login form; the API reports the real error
+}
+if ($signed_in_account !== null) {
+    header('Location: ' . get_home_path($signed_in_account));
+    exit;
+}
+?>
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sign in · Musagh | مُصاغ</title>
+  <?php render_page_head('Sign in · Musagh | مُصاغ'); ?>
   <meta name="description" content="Gold shop operations for Bahrain: pricing, sales, invoices, inventory and transfers.">
-  <meta name="theme-color" content="#4B191B">
-  <link rel="icon" type="image/png" href="/favicon.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="/assets/css/main.css">
 </head>
 <body>
   <div class="login-page">
@@ -72,7 +83,7 @@
             <div id="form-message-text"></div>
           </div>
 
-          <button type="submit" class="button button-primary button-touch button-full-width" data-ar="تسجيل الدخول" data-en="Sign in"></button>
+          <button type="submit" id="login-button" class="button button-primary button-touch button-full-width" data-ar="تسجيل الدخول" data-en="Sign in"></button>
 
           <p class="login-footer-text">
             <span data-ar="لديك دعوة تفعيل؟" data-en="Have an activation invite?"></span>
@@ -83,8 +94,7 @@
     </main>
   </div>
 
-  <script src="/assets/js/translations.js"></script>
-  <script src="/assets/js/i18n.js"></script>
+  <?php render_common_scripts(); ?>
   <script src="/assets/js/login.js"></script>
 </body>
 </html>

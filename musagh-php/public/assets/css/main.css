@@ -390,7 +390,82 @@ input {
   }
 }
 
-/* ---------- 5. Print ---------- */
+/* ---------- 5. Centered card pages (activation, forgot password, no access) ---------- */
+/* Same layout as the original AuthFrame component */
+.auth-frame {
+  display: flex;
+  min-height: 100vh;
+  align-items: center;
+  justify-content: center;
+  padding: 2.5rem 1rem;
+}
+
+.auth-frame-inner {
+  width: 100%;
+  max-width: 420px;
+}
+
+.auth-frame-wide {
+  max-width: 560px;
+}
+
+.auth-frame-logo {
+  width: fit-content;
+  margin: 0 auto 1.5rem;
+  padding: 0.75rem 1.25rem;
+  border-radius: calc(var(--radius) + 2px);
+  background-color: var(--primary);
+}
+
+.auth-frame-logo .logo {
+  height: 2.75rem;
+}
+
+.auth-frame-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.5rem;
+}
+
+.auth-frame-title {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.auth-frame-footer {
+  font-size: 0.875rem;
+}
+
+.eyebrow {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.capability-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  padding: 0;
+  list-style: none;
+}
+
+.capability-list li {
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  background-color: var(--gold-soft);
+  font-size: 0.75rem;
+  color: var(--primary);
+}
+
+.placeholder-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+/* ---------- 6. Print ---------- */
 @media print {
   @page {
     size: A4;

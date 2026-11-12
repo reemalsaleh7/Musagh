@@ -189,5 +189,17 @@ const TRANSLATIONS = {
   "err.VALIDATION": ["تحقق من البيانات المدخلة.", "Please check the entered details."],
   "err.SESSION_EXPIRED": ["انتهت صلاحية الجلسة.", "The session has expired."],
   "err.generic": ["حدث خطأ غير متوقع.", "Something went wrong."],
+
+  // Added for the PHP version (sign-in and activation)
+  "err.INVALID_CREDENTIALS": ["البريد الإلكتروني أو كلمة المرور غير صحيحة.", "The email or password is incorrect."],
+  "err.TOO_MANY_ATTEMPTS": ["محاولات كثيرة غير ناجحة. حاول مرة أخرى بعد 15 دقيقة.", "Too many unsuccessful attempts. Try again in 15 minutes."],
+  "err.ACCOUNT_INACTIVE": ["هذا الحساب أو المحل أو الفرع غير مفعّل. تواصل مع المدير أو مسؤول المنصة.", "This account, shop or branch is not active. Contact your manager or the platform administrator."],
+  "err.CSRF_INVALID": ["انتهت صلاحية الصفحة. حدّث الصفحة وحاول مرة أخرى.", "This page has expired. Refresh it and try again."],
+  "err.SERVER_ERROR": ["تعذّر الاتصال بالخادم. حاول مرة أخرى.", "The server could not complete the request. Try again."],
+  "err.NETWORK": ["لا يوجد اتصال بالخادم.", "Cannot reach the server."],
+  "err.TOKEN_INVALID": ["رابط التفعيل غير صالح أو منتهي أو مستخدم مسبقًا.", "This activation link is invalid, expired or already used."],
+  "err.PASSWORD_TOO_SHORT": ["كلمة المرور 8 أحرف على الأقل.", "Password must be at least 8 characters."],
+  "err.PASSWORD_TOO_LONG": ["كلمة المرور طويلة جدًا (72 حرفًا كحد أقصى).", "Password is too long (72 characters maximum)."],
+  "err.PASSWORDS_DONT_MATCH": ["كلمتا المرور غير متطابقتين.", "The passwords do not match."],
 };
 

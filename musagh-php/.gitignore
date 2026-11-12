@@ -1,2 +1,5 @@
 # Local secrets: never commit
 config/config.local.php
+
+# Local emails, uploads and other runtime files
+storage/
