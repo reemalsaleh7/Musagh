@@ -1,0 +1,101 @@
+<?php
+/*
+ * Sidebar navigation for each role (same items and order as the original app),
+ * plus the "active branch" a manager is working on.
+ */
+
+require_once __DIR__ . '/permissions.php';
+
+/** Returns the menu items this account may see: [path, translation key, icon name]. */
+function get_navigation_items(array $account): array
+{
+    if ($account['role'] === 'admin') {
+        return [
+            ['/admin.php',          'nav.overview', 'layout-dashboard'],
+            ['/admin-shops.php',    'nav.shops',    'store'],
+            ['/admin-renewals.php', 'nav.renewals', 'refresh-ccw'],
+            ['/support.php',        'nav.support',  'life-buoy'],
+            ['/account.php',        'nav.account',  'circle-user'],
+        ];
+    }
+
+    if ($account['role'] === 'manager') {
+        return [
+            ['/overview.php',     'nav.overview',         'layout-dashboard'],
+            ['/sales.php',        'nav.sales',            'scan-barcode'],
+            ['/inventory.php',    'nav.inventory',        'package'],
+            ['/transfers.php',    'nav.transfers',        'arrow-left-right'],
+            ['/invoices.php',     'nav.invoices',         'receipt-text'],
+            ['/returns.php',      'nav.returnsApprovals', 'undo-2'],
+            ['/branches.php',     'nav.branches',         'building-2'],
+            ['/insights.php',     'nav.insights',         'sparkles'],
+            ['/activity.php',     'nav.activity',         'history'],
+            ['/support.php',      'nav.support',          'life-buoy'],
+            ['/subscription.php', 'nav.subscription',     'credit-card'],
+            ['/settings.php',     'nav.settings',         'settings'],
+        ];
+    }
+
+    // Branch account: items depend on its permissions
+    $items = [];
+    if (account_can($account, 'sell')) {
+        $items[] = ['/sales.php', 'nav.sales', 'scan-barcode'];
+    }
+    $items[] = ['/inventory.php', 'nav.inventory', 'package'];
+    if (account_can($account, 'transfer')) {
+        $items[] = ['/transfers.php', 'nav.transfers', 'arrow-left-right'];
+    }
+    $items[] = ['/invoices.php', 'nav.invoices', 'receipt-text'];
+    if (account_can($account, 'sell')) {
+        $items[] = ['/returns.php', 'nav.returns', 'undo-2'];
+    }
+    if (account_can($account, 'use_support')) {
+        $items[] = ['/support.php', 'nav.support', 'life-buoy'];
+    }
+    return $items;
+}
+
+/** The branches an account works with (all shop branches for a manager, its own for a branch). */
+function list_account_branches(array $account): array
+{
+    $branch_ids = get_allowed_branch_ids($account);
+    if ($branch_ids === []) {
+        return [];
+    }
+    $placeholders = implode(',', array_fill(0, count($branch_ids), '?'));
+    $statement = get_database_connection()->prepare(
+        "SELECT id, name_ar, name_en, is_active FROM branches WHERE id IN ({$placeholders}) ORDER BY created_at, id"
+    );
+    $statement->execute($branch_ids);
+    return $statement->fetchAll();
+}
+
+/**
+ * The branch the account is acting on: fixed for a branch account; for a manager, the one
+ * chosen in the top bar (stored in the session), or the first branch.
+ */
+function get_active_branch(array $account, array $branches): ?array
+{
+    if ($branches === []) {
+        return null;
+    }
+    $chosen_id = (int) ($_SESSION['active_branch_id'] ?? 0);
+    foreach ($branches as $branch) {
+        if ((int) $branch['id'] === $chosen_id) {
+            return $branch;
+        }
+    }
+    return $branches[0];
+}
+
+/** Shop name for the top bar (null for the platform administrator). */
+function get_account_shop(array $account): ?array
+{
+    if ($account['shop_id'] === null) {
+        return null;
+    }
+    $statement = get_database_connection()->prepare('SELECT id, name_ar, name_en FROM shops WHERE id = :id');
+    $statement->execute(['id' => $account['shop_id']]);
+    $row = $statement->fetch();
+    return $row === false ? null : $row;
+}

@@ -1,0 +1,4 @@
+﻿type,karat,weight_g,cost_bhd,description_ar,description_en,supplier,making_basis,making_value,fees_bhd
+ring,21,4.250,150.000,خاتم ناعم,Plain band,Al Noor Gold,,,
+bracelet,22,12.800,520.500,إسوارة مشغولة,Engraved bangle,Al Noor Gold,per_gram,2.500,1.000
+necklace,18,8.100,260.000,عقد بحجر,Pendant necklace,Gulf Supplies,percent_gold,12,

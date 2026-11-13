@@ -1,0 +1,170 @@
+<?php
+/*
+ * Shop manager: branches, discount limits and each branch's shared employee account
+ * with its permissions (FR05, FR06, FR08). Same layout as the original "Branches & Access" page.
+ */
+
+require_once __DIR__ . '/../src/page_bootstrap.php';
+require_once __DIR__ . '/../src/permissions.php';
+require_once __DIR__ . '/../src/views/app_shell.php';
+require_once __DIR__ . '/../src/branches.php';
+
+$account = require_capability_page('manage_branches');
+$branches = list_branches_with_accounts((int) $account['shop_id']);
+
+/** Values for the edit dialog, as JSON in a data attribute. */
+function branch_form_values(array $branch): string
+{
+    $values = [
+        'branch_id'              => (int) $branch['id'],
+        'name_ar'                => $branch['name_ar'],
+        'name_en'                => $branch['name_en'],
+        'address_ar'             => $branch['address_ar'],
+        'address_en'             => $branch['address_en'],
+        'phone'                  => $branch['phone'],
+        'discount_limit_percent' => rtrim(rtrim(number_format($branch['discount_limit_bp'] / 100, 2, '.', ''), '0'), '.'),
+        'is_active'              => (bool) $branch['is_active'],
+    ];
+    return escape_html(json_encode($values, JSON_UNESCAPED_UNICODE));
+}
+
+/** Current permission switches of a branch account (defaults for a new account). */
+function branch_permission_states(array $branch): array
+{
+    if ($branch['account_id'] === null) {
+        return DEFAULT_BRANCH_PERMISSIONS;
+    }
+    $states = [];
+    foreach (BRANCH_PERMISSIONS as $name => $column) {
+        $states[$name] = (bool) $branch[$column];
+    }
+    return $states;
+}
+
+const PERMISSION_LABELS = [
+    'inventory'     => 'perm.inventory',
+    'transfers'     => 'perm.transfers',
+    'sales'         => 'perm.sales',
+    'invoice_print' => 'perm.invoicePrint',
+    'support'       => 'perm.support',
+];
+
+render_app_start($account, '/branches.php', 'Branches & Access');
+render_page_header('الفروع والصلاحيات', 'Branches & Access',
+    'أضف الفروع، وحدد حد الخصم، وأنشئ حسابًا مشتركًا واحدًا لكل فرع بصلاحياته.',
+    'Add branches, set discount limits, and create one shared account per branch with its permissions.',
+    '<button type="button" class="button button-primary" data-action="new-branch">' . icon('plus') . bilingual('فرع جديد', 'New branch') . '</button>');
+?>
+
+<?php if ($branches === []): ?>
+  <div class="panel">
+    <?php render_empty_state('building-2', 'لا توجد فروع بعد', 'No branches yet',
+        'أضف أول فرع، ثم أنشئ حساب الموظفين المشترك له.', 'Add your first branch, then create its shared employee account.'); ?>
+  </div>
+<?php endif; ?>
+
+<div class="card-grid">
+  <?php foreach ($branches as $branch): ?>
+    <?php $has_account = $branch['account_id'] !== null; ?>
+    <article class="panel branch-card">
+      <div class="branch-card-header">
+        <div>
+          <div class="branch-card-title">
+            <?= bilingual_field($branch, 'name', 'span', 'strong-text') ?>
+            <?= $branch['is_active'] ? '' : status_badge('acc', 'disabled') ?>
+          </div>
+          <div class="muted-text small-text">
+            <?= bilingual_field($branch, 'address') ?>
+            <?php if ($branch['phone'] !== ''): ?> · <span class="ltr num"><?= escape_html($branch['phone']) ?></span><?php endif; ?>
+          </div>
+        </div>
+        <button type="button" class="button button-outline button-small" data-action="edit-branch" data-branch="<?= branch_form_values($branch) ?>">
+          <?= icon('pencil') ?><?= translated('common.edit') ?>
+        </button>
+      </div>
+
+      <p class="small-text">
+        <?= bilingual('حد الخصم بدون موافقة', 'Discount limit without approval') ?>:
+        <strong><?= format_percent((int) $branch['discount_limit_bp']) ?></strong>
+      </p>
+
+      <form class="branch-account-form" data-branch-id="<?= (int) $branch['id'] ?>" novalidate>
+        <div class="branch-account-heading">
+          <?= bilingual('حساب الفرع المشترك', 'Shared branch account', 'span', 'eyebrow') ?>
+          <?= $has_account ? status_badge('acc', $branch['account_status']) : '' ?>
+        </div>
+
+        <div class="form-field">
+          <label class="visually-hidden" for="email-<?= (int) $branch['id'] ?>"><?= translated('common.email') ?></label>
+          <input class="form-input form-input-small" id="email-<?= (int) $branch['id'] ?>" name="email" type="email" dir="ltr"
+                 placeholder="branch@shop.bh" maxlength="254" value="<?= escape_html($branch['account_email'] ?? '') ?>"
+                 <?= $has_account && $branch['account_status'] !== 'invited' ? 'readonly' : '' ?>>
+          <p class="field-error" role="alert"></p>
+        </div>
+
+        <div class="permission-grid">
+          <?php foreach (branch_permission_states($branch) as $name => $is_allowed): ?>
+            <?php $label = get_translations()[PERMISSION_LABELS[$name]]; ?>
+            <?php render_switch('perm_' . $name, $label[0], $label[1], $is_allowed); ?>
+          <?php endforeach; ?>
+        </div>
+
+        <div class="branch-account-actions">
+          <button type="submit" class="button button-primary button-small">
+            <?= $has_account ? translated('common.save') : bilingual('إنشاء الحساب وإرسال الدعوة', 'Create account and send invite') ?>
+          </button>
+          <?php if ($has_account && $branch['account_status'] === 'invited'): ?>
+            <button type="button" class="button button-outline button-small" data-action="resend-activation" data-account-id="<?= (int) $branch['account_id'] ?>">
+              <?= icon('mail') ?><?= bilingual('إعادة إرسال التفعيل', 'Resend activation') ?>
+            </button>
+          <?php endif; ?>
+          <?php if ($has_account && $branch['account_status'] !== 'disabled'): ?>
+            <button type="button" class="button button-ghost button-small danger-text" data-action="set-account-status" data-status="disabled">
+              <?= bilingual('تعطيل الحساب', 'Disable account') ?>
+            </button>
+          <?php elseif ($has_account): ?>
+            <button type="button" class="button button-ghost button-small" data-action="set-account-status" data-status="enabled">
+              <?= bilingual('تفعيل الحساب من جديد', 'Enable account') ?>
+            </button>
+          <?php endif; ?>
+        </div>
+      </form>
+    </article>
+  <?php endforeach; ?>
+</div>
+
+<!-- New / edit branch dialog -->
+<dialog class="dialog" id="branch-dialog" aria-labelledby="branch-dialog-title">
+  <form id="branch-form" novalidate>
+    <div class="dialog-header">
+      <h2 class="dialog-title" id="branch-dialog-title"></h2>
+      <button type="button" class="button button-ghost button-icon" data-action="close-dialog" data-ar-title="إغلاق" data-en-title="Close"><?= icon('x') ?></button>
+    </div>
+    <div class="dialog-body">
+      <input type="hidden" name="branch_id">
+      <div class="form-grid">
+        <?php render_form_field('name_ar', 'اسم الفرع (عربي)', 'Branch name (Arabic)', 'text', 'maxlength="120" autofocus'); ?>
+        <?php render_form_field('name_en', 'اسم الفرع (EN)', 'Branch name (English)', 'text', 'dir="ltr" maxlength="120"'); ?>
+        <?php render_form_field('address_ar', 'العنوان (عربي)', 'Address (Arabic)', 'text', 'maxlength="250"'); ?>
+        <?php render_form_field('address_en', 'العنوان (EN)', 'Address (English)', 'text', 'dir="ltr" maxlength="250"'); ?>
+        <?php render_form_field('phone', 'الهاتف', 'Phone', 'tel', 'dir="ltr" maxlength="20"'); ?>
+        <?php render_form_field('discount_limit_percent', 'حد الخصم %', 'Discount limit %', 'text', 'dir="ltr" inputmode="decimal" maxlength="6"'); ?>
+      </div>
+      <?php render_switch('is_active', 'الفرع نشط', 'Branch is active', true); ?>
+      <div class="note">
+        <?= icon('info') ?>
+        <?= bilingual('الخصم الأعلى من هذا الحد يحتاج موافقة المدير قبل إتمام البيع.',
+            'A discount above this limit needs manager approval before the sale can be completed.', 'div') ?>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="button button-outline" data-action="close-dialog"><?= translated('common.cancel') ?></button>
+      <button type="submit" class="button button-primary"><?= translated('common.save') ?></button>
+    </div>
+  </form>
+</dialog>
+
+<?php require __DIR__ . '/../src/views/activation_link_dialog.php'; ?>
+
+<?php
+render_app_end(['/assets/js/branches.js']);
