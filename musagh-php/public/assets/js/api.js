@@ -41,6 +41,22 @@ function getJson(url) {
   return callApi(url, "GET");
 }
 
+/** Uploads a FormData (files) with the CSRF token. The browser sets the multipart content type. */
+async function postFormData(url, formData) {
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "X-CSRF-Token": getCsrfToken() },
+      body: formData,
+    });
+    const data = await response.json().catch(function () { return {}; });
+    return { ok: response.ok, status: response.status, data: data };
+  } catch {
+    return { ok: false, status: 0, data: { error: "NETWORK" } };
+  }
+}
+
 /** Turns an API error code into a translated message. */
 function errorMessage(code) {
   const key = "err." + code;

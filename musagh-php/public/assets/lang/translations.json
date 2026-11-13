@@ -324,8 +324,8 @@
         "Supplier"
     ],
     "item.cost": [
-        "سعر التكلفة",
-        "Cost price"
+        "تكلفة شراء القطعة (د.ب)",
+        "Purchase cost per item (BHD)"
     ],
     "item.making": [
         "المصنعية",
@@ -799,8 +799,84 @@
         "لا يمكن تعديل هذا الحقل الآن.",
         "This field cannot be changed now."
     ],
+    "field.invalid_amount": [
+        "أدخل مبلغًا صحيحًا بالدينار (حتى 3 أرقام عشرية).",
+        "Enter a valid amount in BHD (up to 3 decimals)."
+    ],
+    "field.invalid_weight": [
+        "أدخل وزنًا أكبر من صفر بالغرام (حتى 3 أرقام عشرية).",
+        "Enter a weight above zero in grams (up to 3 decimals)."
+    ],
+    "field.out_of_range": [
+        "أدخل رقمًا صحيحًا ضمن الحدود المسموحة.",
+        "Enter a whole number within the allowed range."
+    ],
+    "err.EMPTY_BATCH": [
+        "أضف قطعة واحدة على الأقل.",
+        "Add at least one item."
+    ],
+    "err.TOO_MANY_ROWS": [
+        "الحد الأقصى 200 قطعة في الدفعة الواحدة.",
+        "The maximum is 200 items per batch."
+    ],
+    "err.ROWS_HAVE_ERRORS": [
+        "لم يُحفظ شيء: بعض الصفوف بها أخطاء. صحّحها ثم احفظ مرة أخرى.",
+        "Nothing was saved: some rows have errors. Correct them, then save again."
+    ],
+    "err.NO_ACTIVE_BRANCH": [
+        "لا يوجد فرع نشط لتسجيل القطع فيه.",
+        "There is no active branch to register items in."
+    ],
+    "err.FILE_MISSING": [
+        "اختر ملفًا أولًا.",
+        "Choose a file first."
+    ],
+    "err.FILE_TOO_LARGE": [
+        "الملف أكبر من الحجم المسموح.",
+        "The file is larger than allowed."
+    ],
+    "err.FILE_TYPE": [
+        "نوع الملف غير مقبول.",
+        "This file type is not accepted."
+    ],
+    "err.FILE_UNREADABLE": [
+        "تعذّرت قراءة الملف. احفظه بصيغة ‎.xlsx‎ أو CSV UTF-8 وحاول مرة أخرى.",
+        "The file could not be read. Save it as .xlsx or CSV UTF-8 and try again."
+    ],
+    "err.FILE_EMPTY": [
+        "الملف لا يحتوي على قطع.",
+        "The file contains no items."
+    ],
+    "err.FILE_COLUMNS": [
+        "لم يتم العثور على عمود الوزن. استخدم أسماء الأعمدة كما في النموذج.",
+        "No weight column was found. Use the column names from the template."
+    ],
+    "err.PROVIDER_UNAVAILABLE": [
+        "تعذّر الاتصال بمزود سعر الذهب.",
+        "The gold price provider could not be reached."
+    ],
     "err.BRANCH_HAS_ACCOUNT": [
         "لهذا الفرع حساب مشترك بالفعل. حدّث الصفحة.",
         "This branch already has a shared account. Refresh the page."
+    ],
+    "warn.cost_low": [
+        "تكلفة الشراء أقل بكثير من قيمة الذهب بسعر اليوم (≈ {value} د.ب). تأكد من المبلغ.",
+        "The purchase cost is much lower than the gold value at today's rate (≈ {value} BHD). Please check the amount."
+    ],
+    "warn.cost_high": [
+        "تكلفة الشراء أعلى بكثير من قيمة الذهب بسعر اليوم (≈ {value} د.ب). قد يكون هذا صحيحًا بسبب الأحجار أو المصنعية.",
+        "The purchase cost is much higher than the gold value at today's rate (≈ {value} BHD). This can be correct because of stones or workmanship."
+    ],
+    "err.COST_NEEDS_CONFIRMATION": [
+        "لم يُحفظ شيء: تكلفة الشراء غير معتادة وتحتاج تأكيدًا.",
+        "Nothing was saved: the purchase cost is unusual and needs confirmation."
+    ],
+    "err.ITEM_NOT_EDITABLE": [
+        "لا يمكن تعديل هذه القطعة لأنها لم تعد متوفرة.",
+        "This item cannot be edited because it is no longer available."
+    ],
+    "field.too_many": [
+        "وصلت إلى الحد الأقصى لعدد الأنواع.",
+        "The maximum number of types has been reached."
     ]
 }

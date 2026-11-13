@@ -90,6 +90,20 @@ function render_switch(string $name, string $label_ar, string $label_en, bool $c
     <?php
 }
 
+/** Item photo (served by photo.php with a permission check), or a gold placeholder. */
+function render_item_thumbnail(array $item, int $size = 44): void
+{
+    ?>
+    <div class="item-thumb" style="width: <?= $size ?>px; height: <?= $size ?>px">
+      <?php if ($item['photo_path'] !== null): ?>
+        <img src="/photo.php?item=<?= (int) $item['id'] ?>" alt="" loading="lazy" width="<?= $size ?>" height="<?= $size ?>">
+      <?php else: ?>
+        <?= icon('package') ?>
+      <?php endif; ?>
+    </div>
+    <?php
+}
+
 /** Dates are shown as YYYY-MM-DD, left-to-right even inside Arabic text. */
 function format_date(?string $date): string
 {

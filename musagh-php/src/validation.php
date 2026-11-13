@@ -11,6 +11,7 @@
  */
 
 require_once __DIR__ . '/json_response.php';
+require_once __DIR__ . '/money.php';
 
 const MAX_NAME_LENGTH = 120;
 const MAX_ADDRESS_LENGTH = 250;
@@ -94,6 +95,37 @@ function read_percent_as_basis_points(array $data, string $field, array &$errors
         return 0;
     }
     return $basis_points;
+}
+
+/** Reads an amount in BHD such as "12.5" (at most 3 decimals) and returns whole fils. */
+function read_bhd_as_fils(array $data, string $field, array &$errors, bool $required = true): int
+{
+    $value = $data[$field] ?? '';
+    $text = is_string($value) || is_int($value) || is_float($value) ? trim((string) $value) : '';
+    if ($text === '') {
+        if ($required) {
+            $errors[$field] = 'required';
+        }
+        return 0;
+    }
+    $fils = parse_bhd_to_fils($text);
+    if ($fils === null) {
+        $errors[$field] = 'invalid_amount';
+        return 0;
+    }
+    return $fils;
+}
+
+/** Reads a whole number between $minimum and $maximum. */
+function read_whole_number(array $data, string $field, int $minimum, int $maximum, array &$errors): int
+{
+    $value = $data[$field] ?? '';
+    $text = is_string($value) || is_int($value) ? trim((string) $value) : '';
+    if (!ctype_digit($text) || (int) $text < $minimum || (int) $text > $maximum) {
+        $errors[$field] = 'out_of_range';
+        return 0;
+    }
+    return (int) $text;
 }
 
 function read_boolean(array $data, string $field): bool

@@ -12,6 +12,7 @@ require_once __DIR__ . '/permissions.php';
 require_once __DIR__ . '/activity.php';
 
 ini_set('display_errors', '0');
+date_default_timezone_set('Asia/Bahrain');   // Times are shown in Bahrain time
 
 set_exception_handler(function (Throwable $error) {
     error_log('Musagh API error: ' . $error->getMessage() . ' in ' . $error->getFile() . ':' . $error->getLine());

@@ -33,11 +33,21 @@ async function chooseBranch(event) {
 
 /* ---------- Toast messages ---------- */
 
-function showToast(message, type) {
+/**
+ * Shows a short message for 4 seconds.
+ * The same notice is never shown twice: a toast with the same text, or with the same
+ * group name (optional third argument, e.g. "review-check"), replaces the one already shown.
+ */
+function showToast(message, type, group) {
+  const area = document.getElementById("toast-area");
+  area.querySelectorAll(".toast").forEach(function (oldToast) {
+    if (oldToast.textContent === message || (group && oldToast.dataset.group === group)) oldToast.remove();
+  });
   const toast = document.createElement("div");
   toast.className = "toast toast-" + (type || "success");
   toast.textContent = message;
-  document.getElementById("toast-area").appendChild(toast);
+  if (group) toast.dataset.group = group;
+  area.appendChild(toast);
   setTimeout(function () { toast.remove(); }, 4000);
 }
 

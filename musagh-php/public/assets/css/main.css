@@ -1171,7 +1171,298 @@ select.form-input { cursor: pointer; }
 .toast-success { background-color: var(--success-soft); color: var(--success); border: 1px solid var(--success); }
 .toast-error   { background-color: var(--danger-soft);  color: var(--destructive); border: 1px solid var(--destructive); }
 
-/* ---------- 9. Print ---------- */
+/* ---------- 9. Stage 4: settings, gold rate, inventory, labels ---------- */
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.form-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.form-field-switch { justify-content: flex-end; }
+
+.read-only-value {
+  padding: 0.625rem 0.75rem;
+  border-radius: calc(var(--radius) - 2px);
+  background-color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.success-note {
+  border-color: oklch(0.479 0.078 161.1 / 0.5);
+  background-color: var(--success-soft);
+}
+
+.success-note svg { color: var(--success); }
+
+.branch-note { margin-bottom: 1rem; }
+.code-text { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: 0.8125rem; direction: ltr; unicode-bidi: isolate; }
+
+/* Settings page */
+.settings-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.settings-form { padding: 1.25rem; }
+
+.settings-side {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* Gold rate panel */
+.gold-rate-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+}
+
+.gold-rate-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.gold-rate-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.gold-rate-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.gold-rate-tile {
+  padding: 0.625rem;
+  border-radius: var(--radius);
+  background-color: var(--gold-soft);
+  text-align: center;
+}
+
+.gold-rate-karat { font-size: 0.75rem; font-weight: 600; color: var(--gold); }
+.gold-rate-value { font-size: 1.0625rem; font-weight: 600; }
+.gold-rate-source { line-height: 1.6; }
+
+/* Price breakdown */
+.price-example { padding: 1rem; }
+
+.price-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0.75rem 0;
+}
+
+.price-breakdown div {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.875rem;
+}
+
+.price-breakdown dt { color: var(--muted-foreground); }
+.price-breakdown dd { margin: 0; }
+
+.price-total {
+  padding-top: 0.375rem;
+  border-top: 1px solid var(--border);
+  font-weight: 600;
+}
+
+.price-total dt { color: var(--foreground) !important; }
+
+/* Inventory list */
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem;
+}
+
+.filter-bar .form-input { width: auto; }
+.filter-search { flex: 1; min-width: 14rem; }
+.filter-search .form-input { width: 100%; }
+
+.selection-bar {
+  position: sticky;
+  top: 4rem;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius);
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.selection-bar[hidden] { display: none; }
+.selection-bar .button-primary { background-color: var(--champagne); color: var(--primary); }
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.pagination-links {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.item-thumb {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background-color: var(--gold-soft);
+  color: var(--gold);
+}
+
+.item-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.item-thumb svg { width: 40%; height: 40%; }
+
+/* Quick entry and import */
+.shared-details,
+.import-form { margin-bottom: 1rem; padding: 1rem; }
+
+.import-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.import-row .form-input { flex: 1; min-width: 16rem; padding-top: 0.5rem; }
+.import-help { margin-top: 0.75rem; font-size: 0.875rem; }
+.import-help summary { cursor: pointer; color: var(--primary); }
+
+.review-panel { padding: 1rem; }
+.review-table-wrapper { margin-top: 0.5rem; border: 1px solid var(--border); border-radius: var(--radius); }
+.review-table td { padding: 0.375rem; }
+.review-table .form-input { min-width: 6.5rem; }
+.review-table select.form-input { min-width: 6rem; }
+.row-number { color: var(--muted-foreground); text-align: center; }
+.review-empty { padding: 1rem; text-align: center; }
+
+.row-has-error { background-color: var(--danger-soft); }
+
+.row-errors-line td {
+  padding: 0.25rem 0.75rem 0.5rem;
+  background-color: var(--danger-soft);
+  font-size: 0.75rem;
+  color: var(--destructive);
+}
+
+/* Item page */
+.item-layout {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.item-photo-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem;
+}
+
+.photo-form { text-align: center; }
+.file-button { cursor: pointer; }
+
+.item-barcode {
+  width: 100%;
+  text-align: center;
+}
+
+.item-barcode .barcode { width: 100%; height: 50px; }
+
+.item-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.history-panel { grid-column: 2 / -1; padding: 1rem; }
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.history-list li { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+
+/* Barcode labels (about 50 x 25 mm each) */
+.label-sheet {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 50mm);
+  gap: 4mm;
+}
+
+.item-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 50mm;
+  height: 25mm;
+  padding: 1.5mm 2mm;
+  overflow: hidden;
+  border: 1px dashed var(--input);
+  border-radius: 2mm;
+  background: #fff;
+  color: #000;
+  break-inside: avoid;
+}
+
+.item-label-shop { font-size: 6.5pt; font-weight: 600; white-space: nowrap; }
+.item-label .barcode { width: 100%; height: 10mm; }
+.item-label-code { font-family: ui-monospace, monospace; font-size: 8pt; font-weight: 600; direction: ltr; }
+.item-label-details { font-size: 6.5pt; }
+
+@media (max-width: 1100px) {
+  .settings-layout,
+  .item-layout { grid-template-columns: 1fr; }
+  .history-panel { grid-column: auto; }
+  .form-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 640px) {
+  .gold-rate-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .form-grid-4 { grid-template-columns: 1fr; }
+}
+
+/* ---------- 10. Print ---------- */
 @media print {
   @page {
     size: A4;
@@ -1182,7 +1473,31 @@ select.form-input { cursor: pointer; }
     background: white !important;
   }
 
-  .no-print {
+  .no-print,
+  .page-header,
+  .toast-area,
+  .skip-link {
     display: none !important;
   }
+
+  .page-content { padding: 0; }
+  .item-label { border-color: transparent; }
 }
+
+/* ---------- 10. Stage 4 fixes: cost warnings, item editing ---------- */
+
+/* An unusual purchase cost: a warning (amber), not an error (red) */
+.review-table .form-input.has-warning { border-color: var(--warning); background-color: var(--warning-soft); }
+
+.row-warning-line td {
+  padding: 0.25rem 0.75rem 0.5rem;
+  background-color: var(--warning-soft);
+  font-size: 0.75rem;
+  color: var(--warning);
+}
+
+/* Results being reloaded by the filters */
+#inventory-results[aria-busy="true"] { opacity: 0.6; transition: opacity 0.15s; }
+
+/* Edit item page: the details that cannot be changed */
+.edit-fixed-details { margin-bottom: 1rem; }

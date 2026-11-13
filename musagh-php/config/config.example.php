@@ -22,11 +22,17 @@ return [
         'mode' => 'outbox',
     ],
 
-    // Filled in during later stages (gold-price API, AI assistant).
+    // Live gold price (international spot XAU/USD). gold-api.com needs no API key for /price.
+    // The USD -> BHD rate is the Central Bank of Bahrain's fixed peg (0.376, unchanged since 1980).
     'gold_price_api' => [
-        'provider' => '',
-        'api_key'  => '',
+        'provider_name'   => 'gold-api.com',
+        'url'             => 'https://api.gold-api.com/price/XAU',
+        'api_key'         => '',      // Only for providers/endpoints that need one; stays on the server
+        'refresh_minutes' => 10,      // Fetch a new price when the saved one is older than this
+        'usd_to_bhd'      => '0.376',
     ],
+
+    // Filled in during a later stage.
     'ai_assistant' => [
         'provider' => '',
         'api_key'  => '',

@@ -98,6 +98,40 @@ function http_request(array &$browser, string $method, string $path, ?array $jso
     ];
 }
 
+/** Sends a multipart form with one file (like a browser file upload), with the CSRF token. */
+function upload_file(array &$browser, string $path, array $fields, string $file_field, string $file_path, string $file_name, string $mime_type): array
+{
+    $curl = curl_init(BASE_URL . $path);
+    $fields[$file_field] = new CURLFile($file_path, $mime_type, $file_name);
+    curl_setopt_array($curl, [
+        CURLOPT_POST           => true,
+        CURLOPT_POSTFIELDS     => $fields,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_COOKIEFILE     => $browser['cookie_file'],
+        CURLOPT_COOKIEJAR      => $browser['cookie_file'],
+        CURLOPT_HTTPHEADER     => ['X-CSRF-Token: ' . $browser['csrf']],
+    ]);
+    $body = (string) curl_exec($curl);
+    $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+    curl_close($curl);
+    return ['status' => $status, 'body' => $body, 'json' => json_decode($body, true)];
+}
+
+/** GET that also returns the Content-Type (for checking images). */
+function http_get_with_type(array &$browser, string $path): array
+{
+    $curl = curl_init(BASE_URL . $path);
+    curl_setopt_array($curl, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_COOKIEFILE     => $browser['cookie_file'],
+        CURLOPT_COOKIEJAR      => $browser['cookie_file'],
+    ]);
+    $body = (string) curl_exec($curl);
+    $result = ['status' => curl_getinfo($curl, CURLINFO_RESPONSE_CODE), 'type' => (string) curl_getinfo($curl, CURLINFO_CONTENT_TYPE), 'body' => $body];
+    curl_close($curl);
+    return $result;
+}
+
 function post_api(array &$browser, string $path, array $json): array
 {
     return http_request($browser, 'POST', $path, $json);
