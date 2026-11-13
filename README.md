@@ -48,3 +48,16 @@ The project is currently in the planning and documentation stage. Features liste
 - Reem Saleh Saleh
 - Mariam Sharif Adnan Yousef
 - Shahad Mustafa Ahmed Mohamed
+
+## Repository Structure
+
+| Folder | Contents |
+|---|---|
+| [`musagh-php/`](musagh-php/) | The Musagh web application: HTML, CSS, vanilla JavaScript, PHP and PostgreSQL. Setup, database and test instructions are in [`musagh-php/README.md`](musagh-php/README.md). |
+| Repository root (`src/`, `public/`, `package.json`, ...) | The earlier React prototype, built with [Lovable](https://lovable.dev). It is kept for reference while the PHP version replaces it. |
+
+### Running the PHP application locally
+
+1. Follow the database setup in [`musagh-php/README.md`](musagh-php/README.md).
+2. Copy `musagh-php/config/config.example.php` to `musagh-php/config/config.local.php` and fill in your own values. This file holds passwords and is never committed.
+3. Run `musagh-php\scripts\start-app.cmd` and open http://localhost:8000.
