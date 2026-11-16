@@ -87,7 +87,11 @@ Open http://localhost:8000 · health check: http://localhost:8000/api/health.php
 | Shop manager, branch accounts | `gold-prices.php` | Live gold prices in BHD per gram (24K, 22K, 21K, 18K, 14K), last update time, gold value calculator (FR17) |
 | Signed-in users | all pages | Role-based sidebar, top bar (shop name, branch selector for managers), Arabic/English with RTL |
 
-Other menu items open a "being migrated" page inside the layout until their stage is done.
+Branch employee sales/pricing, invoices, transfers, returns and text support requests now have
+PHP workflows. Apply migration `006_employee_operation_requests.sql` before using them.
+See [Employee workflow contracts and tests](EMPLOYEE_WORKFLOWS.md) for approval integration,
+retry behavior and the isolated test procedure. Manager/admin sections outside the table above
+continue to show a "being migrated" page until their stages are implemented.
 
 In local development (`'mail' => ['mode' => 'outbox']`), invitation emails are saved in
 `storage/outbox/` and the activation link is also shown on screen after inviting someone.
