@@ -22,8 +22,8 @@ if (isset($result['error'])) {
     send_json(['error' => $result['error']], 422);
 }
 
-$old_photo = $item['photo_path'];
-set_item_photo($account, $item, $result['file_name']);
-delete_item_photo_file($old_photo);
+if (!set_item_photo($account, $item, $result['file_name'])) {
+    send_json(['error' => 'NOT_FOUND'], 404);
+}
 
 send_json(['saved' => true]);

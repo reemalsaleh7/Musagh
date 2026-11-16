@@ -51,3 +51,24 @@ function delete_item_photo_file(?string $file_name): void
         @unlink(get_photo_folder() . '/' . $file_name);
     }
 }
+
+/**
+ * Best-effort retirement after commit/rollback. Upload names are fresh server-generated
+ * names, never reused by replacements. Thus another replacement cannot reattach a retired
+ * name between this reference check and unlink. Retain the file if its safety is unknown.
+ */
+function delete_unreferenced_item_photo_file(PDO $database, ?string $file_name): void
+{
+    if ($file_name === null) {
+        return;
+    }
+    try {
+        $statement = $database->prepare('SELECT 1 FROM items WHERE photo_path = :path LIMIT 1');
+        $statement->execute(['path' => $file_name]);
+        if ($statement->fetchColumn() === false) {
+            delete_item_photo_file($file_name);
+        }
+    } catch (Throwable $error) {
+        error_log('Photo cleanup deferred: could not verify that the file is unreferenced');
+    }
+}

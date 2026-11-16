@@ -1768,6 +1768,9 @@ select.form-input { cursor: pointer; }
 }
 
 .history-list li { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.item-history-list li { padding-block: 0.75rem; border-bottom: 1px solid var(--border); }
+.item-history-list li:last-child { border-bottom: 0; }
+.item-history-details { flex-basis: 100%; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Barcode labels (about 50 x 25 mm each) */
 .label-sheet {

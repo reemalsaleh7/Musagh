@@ -49,24 +49,31 @@ function price_item_line(array $item, int $karat_rate_fils): array
     ];
 }
 
-/** Splits a sale discount across lines by their subtotal; the last line takes the remainder. */
+/** Largest-remainder allocation: exact total, stable ties, no negative line discounts. */
 function allocate_discount(array $subtotals, int $discount_fils): array
 {
     $sum = array_sum($subtotals);
+    if ($discount_fils < 0 || $discount_fils > $sum) {
+        throw new InvalidArgumentException('DISCOUNT_EXCEEDS_SUBTOTAL');
+    }
     if ($sum === 0 || $discount_fils === 0) {
         return array_fill(0, count($subtotals), 0);
     }
     $shares = [];
-    $used = 0;
-    $last_index = count($subtotals) - 1;
+    $remainders = [];
     foreach ($subtotals as $index => $subtotal) {
-        if ($index === $last_index) {
-            $shares[] = $discount_fils - $used;
-        } else {
-            $share = round_div($discount_fils * $subtotal, $sum);
-            $used += $share;
-            $shares[] = $share;
+        $product = $discount_fils * $subtotal;
+        if (!is_int($product)) {
+            throw new InvalidArgumentException('PRICE_TOO_LARGE');
         }
+        $shares[$index] = intdiv($product, $sum);
+        $remainders[$index] = $product % $sum;
+    }
+    $order = array_keys($subtotals);
+    usort($order, fn ($a, $b) => ($remainders[$b] <=> $remainders[$a]) ?: ($a <=> $b));
+    $remaining = $discount_fils - array_sum($shares);
+    for ($i = 0; $i < $remaining; $i++) {
+        $shares[$order[$i]]++;
     }
     return $shares;
 }
@@ -93,7 +100,11 @@ function price_quote(array $lines, int $discount_fils, array $tax): array
         $taxable = $tax['base'] === 'value_add'
             ? max(0, $line['making_fils'] + $line['fees_fils'] - $discount)
             : $line['subtotal_fils'] - $discount;
-        $vat = $tax['enabled'] ? round_div($taxable * $tax['rate_bp'], 10000) : 0;
+        // Split before multiplying: valid large monetary values must not silently become
+        // floats merely because the intermediate basis-point product exceeds PHP_INT_MAX.
+        $vat = $tax['enabled']
+            ? intdiv($taxable, 10000) * $tax['rate_bp'] + round_div(($taxable % 10000) * $tax['rate_bp'], 10000)
+            : 0;
 
         $priced[] = $line + [
             'discount_fils' => $discount,
@@ -118,5 +129,24 @@ function price_quote(array $lines, int $discount_fils, array $tax): array
 /** True when the discount is within the branch limit (exact whole-number comparison). */
 function is_within_discount_limit(int $discount_fils, int $subtotal_fils, int $limit_bp): bool
 {
-    return $discount_fils * 10000 <= $limit_bp * $subtotal_fils;
+    if ($discount_fils < 0 || $subtotal_fils < 0 || $limit_bp < 0 || $limit_bp > 10000) {
+        return false;
+    }
+    // Decimal multiplication avoids PHP silently converting an overflowing product to float.
+    $left = pricing_scaled_digits($discount_fils, 10000);
+    $right = pricing_scaled_digits($subtotal_fils, $limit_bp);
+    return strlen($left) === strlen($right) ? strcmp($left, $right) <= 0 : strlen($left) < strlen($right);
+}
+
+function pricing_scaled_digits(int $amount, int $scale): string
+{
+    $digits = (string) $amount;
+    $result = '';
+    $carry = 0;
+    for ($i = strlen($digits) - 1; $i >= 0; $i--) {
+        $product = (int) $digits[$i] * $scale + $carry;
+        $result = (string) ($product % 10) . $result;
+        $carry = intdiv($product, 10);
+    }
+    return ltrim(($carry === 0 ? '' : (string) $carry) . $result, '0') ?: '0';
 }
