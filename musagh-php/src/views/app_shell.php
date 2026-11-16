@@ -113,7 +113,14 @@ function render_app_start(array $account, string $current_path, string $browser_
         <details class="account-menu">
           <summary class="button button-ghost button-small" data-ar-title="قائمة الحساب" data-en-title="Account menu">
             <span class="avatar"><?= icon('user-round') ?></span>
-            <?= bilingual_field($account, 'display_name', 'span', 'account-name') ?>
+            <?php
+            // The name is cut with "…" when long (.account-name); the tooltip shows it in full.
+            $name_ar = (string) $account['display_name_ar'] !== '' ? (string) $account['display_name_ar'] : (string) $account['display_name_en'];
+            $name_en = (string) $account['display_name_en'] !== '' ? (string) $account['display_name_en'] : (string) $account['display_name_ar'];
+            ?>
+            <span class="account-name" data-ar="<?= escape_html($name_ar) ?>" data-en="<?= escape_html($name_en) ?>"
+                  data-ar-title="<?= escape_html($name_ar) ?>" data-en-title="<?= escape_html($name_en) ?>"
+                  title="<?= escape_html(tx($name_ar, $name_en)) ?>"><?= escape_html(tx($name_ar, $name_en)) ?></span>
           </summary>
           <div class="account-menu-panel panel">
             <div class="account-menu-header">

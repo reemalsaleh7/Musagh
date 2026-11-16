@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../src/page_bootstrap.php';
 require_once __DIR__ . '/../src/permissions.php';
 require_once __DIR__ . '/../src/views/page_head.php';
+require_once __DIR__ . '/../src/views/password_field.php';
 
 start_secure_session();
 
@@ -64,7 +65,8 @@ if ($signed_in_account !== null) {
         <form id="login-form" class="login-form" novalidate>
           <div class="form-field">
             <label class="form-label" for="email" data-i18n="common.email"></label>
-            <input class="form-input" id="email" name="email" type="email" dir="ltr" autocomplete="email" required>
+            <!-- autocomplete="username": password managers pair the saved password with this email -->
+            <input class="form-input" id="email" name="email" type="email" dir="ltr" autocomplete="username" autocapitalize="none" spellcheck="false" required>
             <p class="field-error" id="email-error"></p>
           </div>
 
@@ -73,7 +75,7 @@ if ($signed_in_account !== null) {
               <label class="form-label" for="password" data-ar="كلمة المرور" data-en="Password"></label>
               <a class="small-link" href="/forgot-password.php" data-ar="نسيت كلمة المرور؟" data-en="Forgot password?"></a>
             </div>
-            <input class="form-input" id="password" name="password" type="password" dir="ltr" autocomplete="current-password" required>
+            <?php render_password_input('password', 'name="password" autocomplete="current-password" required'); ?>
             <p class="field-error" id="password-error"></p>
           </div>
 
@@ -95,6 +97,7 @@ if ($signed_in_account !== null) {
   </div>
 
   <?php render_common_scripts(); ?>
+  <script src="/assets/js/password-toggle.js"></script>
   <script src="/assets/js/login.js"></script>
 </body>
 </html>

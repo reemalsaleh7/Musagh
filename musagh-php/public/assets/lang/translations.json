@@ -890,5 +890,89 @@
     "field.too_many": [
         "وصلت إلى الحد الأقصى لعدد الأنواع.",
         "The maximum number of types has been reached."
+    ],
+    "activity.login_succeeded": [
+        "تسجيل دخول",
+        "Signed in"
+    ],
+    "activity.logout": [
+        "تسجيل خروج",
+        "Signed out"
+    ],
+    "activity.account_activated": [
+        "تفعيل حساب",
+        "Account activated"
+    ],
+    "activity.activation_resent": [
+        "إعادة إرسال رابط التفعيل",
+        "Activation link resent"
+    ],
+    "activity.branch_created": [
+        "إضافة فرع",
+        "Branch added"
+    ],
+    "activity.branch_updated": [
+        "تعديل فرع",
+        "Branch updated"
+    ],
+    "activity.branch_account_created": [
+        "إنشاء حساب فرع",
+        "Branch account created"
+    ],
+    "activity.branch_account_updated": [
+        "تعديل حساب فرع",
+        "Branch account updated"
+    ],
+    "activity.item_registered": [
+        "تسجيل قطعة",
+        "Item registered"
+    ],
+    "activity.item_edited": [
+        "تعديل قطعة",
+        "Item edited"
+    ],
+    "activity.item_photo_changed": [
+        "تغيير صورة قطعة",
+        "Item photo changed"
+    ],
+    "activity.item_type_created": [
+        "إضافة نوع قطع",
+        "Item type added"
+    ],
+    "activity.settings_changed": [
+        "تعديل إعدادات التسعير",
+        "Pricing settings changed"
+    ],
+    "activity.shop_registered": [
+        "تسجيل المحل",
+        "Shop registered"
+    ],
+    "record.account": [
+        "حساب",
+        "Account"
+    ],
+    "record.branch": [
+        "فرع",
+        "Branch"
+    ],
+    "record.item": [
+        "قطعة",
+        "Item"
+    ],
+    "record.item_type": [
+        "نوع قطع",
+        "Item type"
+    ],
+    "record.shop_settings": [
+        "إعدادات المحل",
+        "Shop settings"
+    ],
+    "record.shop": [
+        "محل",
+        "Shop"
+    ],
+    "nav.reports": [
+        "التقارير",
+        "Reports"
     ]
 }

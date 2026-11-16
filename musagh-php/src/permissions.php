@@ -9,7 +9,7 @@
  *   sell, register_inventory, transfer, print_invoices, use_support   (branch permissions)
  *   view_inventory, view_invoices, view_gold_prices                  (all shop accounts)
  *   approve, manage_branches, settings, insights, activity, subscription,
- *   view_cost, overview                                              (manager only)
+ *   view_cost, overview, reports                                     (manager only)
  *   admin                                                            (platform administrator)
  */
 
@@ -18,7 +18,7 @@ require_once __DIR__ . '/json_response.php';
 
 const MANAGER_ONLY_CAPABILITIES = [
     'approve', 'manage_branches', 'settings', 'insights', 'activity',
-    'subscription', 'view_cost', 'overview',
+    'subscription', 'view_cost', 'overview', 'reports',
 ];
 
 const BRANCH_PERMISSION_COLUMNS = [
@@ -136,6 +136,7 @@ function get_public_account_details(array $account): array
         'sell', 'register_inventory', 'transfer', 'print_invoices', 'use_support',
         'view_inventory', 'view_invoices', 'view_gold_prices', 'approve', 'manage_branches', 'settings',
         'insights', 'activity', 'subscription', 'view_cost', 'overview', 'admin',
+        'reports',
     ];
 
     return [

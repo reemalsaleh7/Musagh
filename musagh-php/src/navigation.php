@@ -30,6 +30,7 @@ function get_navigation_items(array $account): array
             ['/returns.php',      'nav.returnsApprovals', 'undo-2'],
             ['/branches.php',     'nav.branches',         'building-2'],
             ['/insights.php',     'nav.insights',         'sparkles'],
+            ['/reports.php',      'nav.reports',          'chart-column'],
             ['/activity.php',     'nav.activity',         'history'],
             ['/support.php',      'nav.support',          'life-buoy'],
             ['/subscription.php', 'nav.subscription',     'credit-card'],
