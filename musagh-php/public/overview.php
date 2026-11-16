@@ -263,7 +263,10 @@ render_page_header('لوحة المدير', 'Manager dashboard',
 
     <!-- ---------- Stock per karat ---------- -->
     <section class="panel dashboard-panel" id="dashboard-karats">
-      <?= bilingual('المخزون حسب العيار', 'Stock by karat', 'h2', 'section-title') ?>
+      <div class="section-title-row">
+        <?= bilingual('المخزون حسب العيار', 'Stock by karat', 'h2', 'section-title') ?>
+        <a class="button button-ghost button-small" href="/reports.php"><?= bilingual('تقارير المخزون', 'Inventory reports') ?></a>
+      </div>
       <?php if ($inventory['available_count'] === 0): ?>
         <?php render_empty_state('package', 'لا توجد قطع متاحة', 'No items in stock'); ?>
       <?php else: ?>
@@ -292,6 +295,7 @@ render_page_header('لوحة المدير', 'Manager dashboard',
         <a class="button button-outline button-small" href="/inventory.php"><?= icon('package') ?><?= translated('nav.inventory') ?></a>
         <a class="button button-outline button-small" href="/branches.php"><?= icon('building-2') ?><?= translated('nav.branches') ?></a>
         <a class="button button-outline button-small" href="/settings.php"><?= icon('settings') ?><?= translated('nav.settings') ?></a>
+        <a class="button button-outline button-small" href="/reports.php"><?= icon('chart-column') ?><?= translated('nav.reports') ?></a>
         <a class="button button-outline button-small" href="/activity.php"><?= icon('history') ?><?= translated('nav.activity') ?></a>
       </div>
     </section>

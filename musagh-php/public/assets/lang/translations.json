@@ -958,5 +958,9 @@
     "record.shop": [
         "محل",
         "Shop"
+    ],
+    "nav.reports": [
+        "التقارير",
+        "Reports"
     ]
 }
