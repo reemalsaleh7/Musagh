@@ -7,6 +7,7 @@
 require_once __DIR__ . '/../src/page_bootstrap.php';
 require_once __DIR__ . '/../src/auth.php';
 require_once __DIR__ . '/../src/views/page_head.php';
+require_once __DIR__ . '/../src/views/password_field.php';
 
 start_secure_session();
 
@@ -32,19 +33,24 @@ $invited_account = ($token !== '' && ctype_xdigit($token)) ? find_account_for_ac
           <p class="muted-text" data-i18n="err.TOKEN_INVALID"></p>
           <p class="auth-frame-footer"><a href="/index.php" data-ar="العودة لتسجيل الدخول" data-en="Back to sign in"></a></p>
         <?php else: ?>
-          <p class="muted-text">
-            <span data-ar="أنشئ كلمة مرور للحساب:" data-en="Create a password for:"></span>
-            <strong class="ltr"><?= escape_html($invited_account['email']) ?></strong>
-          </p>
+          <p class="muted-text" data-ar="أنشئ كلمة مرور لحسابك. ستستخدمها مع هذا البريد لتسجيل الدخول."
+             data-en="Create a password for your account. You will sign in with it and this email."></p>
 
           <form id="activate-form" class="login-form" novalidate data-token="<?= escape_html($token) ?>">
+            <!-- The account email as the form's username: browsers and password managers then save
+                 the new password for THIS account (not for another account used on the same site). -->
+            <div class="form-field">
+              <label class="form-label" for="activate-email" data-i18n="common.email"></label>
+              <input class="form-input" id="activate-email" name="username" type="email" dir="ltr" autocomplete="username"
+                     value="<?= escape_html($invited_account['email']) ?>" readonly>
+            </div>
             <div class="form-field">
               <label class="form-label" for="password" data-ar="كلمة المرور الجديدة" data-en="New password"></label>
-              <input class="form-input" id="password" type="password" dir="ltr" autocomplete="new-password" minlength="8" maxlength="72" required>
+              <?php render_password_input('password', 'name="new-password" autocomplete="new-password" minlength="8" maxlength="72" required'); ?>
             </div>
             <div class="form-field">
               <label class="form-label" for="password-confirm" data-ar="تأكيد كلمة المرور" data-en="Confirm password"></label>
-              <input class="form-input" id="password-confirm" type="password" dir="ltr" autocomplete="new-password" required>
+              <?php render_password_input('password-confirm', 'name="confirm-password" autocomplete="new-password" maxlength="72" required'); ?>
             </div>
 
             <p class="field-error" id="activate-error" role="alert"></p>
@@ -65,6 +71,7 @@ $invited_account = ($token !== '' && ctype_xdigit($token)) ? find_account_for_ac
   </div>
 
   <?php render_common_scripts(); ?>
+  <script src="/assets/js/password-toggle.js"></script>
   <script src="/assets/js/activate.js"></script>
 </body>
 </html>
