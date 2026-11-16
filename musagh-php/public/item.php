@@ -8,6 +8,7 @@ require_once __DIR__ . '/../src/page_bootstrap.php';
 require_once __DIR__ . '/../src/permissions.php';
 require_once __DIR__ . '/../src/views/app_shell.php';
 require_once __DIR__ . '/../src/views/item_type_views.php';
+require_once __DIR__ . '/../src/views/item_history_views.php';
 require_once __DIR__ . '/../src/inventory.php';
 require_once __DIR__ . '/../src/shop_settings.php';
 require_once __DIR__ . '/../src/gold_rates.php';
@@ -56,7 +57,7 @@ function describe_making(array $item): string
 }
 
 $estimate = estimate_item_price($item, $rate, $rate_status, $settings);
-$history = get_item_history($item);
+$history = get_item_history($account, (int) $item['id']);
 $can_edit_photo = account_can($account, 'register_inventory');
 $can_edit_item = $can_edit_photo && item_can_be_edited($item);
 $types = list_item_types((int) $account['shop_id']);
@@ -140,30 +141,7 @@ render_page_header($item['code'], $item['code'], '', '', $header_actions);
     <?php endif; ?>
   </section>
 
-  <section class="panel history-panel">
-    <?= bilingual('سجل القطعة', 'Item history', 'h2', 'section-title') ?>
-    <ul class="history-list">
-      <?php foreach ($history as $entry): ?>
-        <li>
-          <span class="num ltr small-text muted-text"><?= escape_html(date('Y-m-d H:i', strtotime($entry['created_at']))) ?></span>
-          <span><?= escape_html(describe_item_action($entry['action'])) ?></span>
-          <span class="muted-text small-text"><?= bilingual_field($entry, 'display_name') ?></span>
-        </li>
-      <?php endforeach; ?>
-    </ul>
-  </section>
+  <?php render_item_history($history); ?>
 </div>
 <?php
 render_app_end($can_edit_photo ? ['/assets/js/item.js'] : []);
-
-/** Human words for activity log actions shown in the item history. */
-function describe_item_action(string $action): string
-{
-    $labels = [
-        'item_registered'    => ['تم تسجيل القطعة', 'Item registered'],
-        'item_photo_changed' => ['تم تحديث الصورة', 'Photo updated'],
-        'item_edited'        => ['تم تعديل بيانات القطعة', 'Item details edited'],
-    ];
-    $label = $labels[$action] ?? [$action, $action];
-    return tx($label[0], $label[1]);
-}
