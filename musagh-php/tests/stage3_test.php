@@ -82,9 +82,10 @@ function delete_test_data(PDO $database, array $created, string $suffix): void
 
     $database->exec("DELETE FROM activity_log WHERE account_id IN ({$accounts}) OR shop_id IN ({$shops})");
     $database->exec("DELETE FROM account_tokens WHERE account_id IN ({$accounts})");
+    // Subscriptions first: they record the administrator who created them (created_by -> accounts)
+    $database->exec("DELETE FROM subscriptions WHERE shop_id IN ({$shops})");
     $database->exec("DELETE FROM accounts WHERE id IN ({$accounts})");
     $database->exec("DELETE FROM branches WHERE shop_id IN ({$shops})");
-    $database->exec("DELETE FROM subscriptions WHERE shop_id IN ({$shops})");
     $database->exec("DELETE FROM shop_settings WHERE shop_id IN ({$shops})");
     $database->exec("DELETE FROM invoice_counters WHERE shop_id IN ({$shops})");
     $database->exec("DELETE FROM shops WHERE id IN ({$shops})");

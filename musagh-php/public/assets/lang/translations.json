@@ -480,19 +480,19 @@
         "Used in sale"
     ],
     "tkt.open": [
-        "مفتوحة",
-        "Open"
+        "جديد",
+        "New"
     ],
     "tkt.in_progress": [
         "قيد المعالجة",
         "In progress"
     ],
     "tkt.resolved": [
-        "تم الحل",
+        "تم حل المشكلة",
         "Resolved"
     ],
     "tkt.closed": [
-        "مغلقة",
+        "مغلق",
         "Closed"
     ],
     "sub.active": [
@@ -500,8 +500,8 @@
         "Active"
     ],
     "sub.expiring": [
-        "قارب على الانتهاء",
-        "Expiring soon"
+        "ينتهي خلال 30 يومًا",
+        "Expiring within 30 days"
     ],
     "sub.expired": [
         "منتهي",
@@ -878,5 +878,97 @@
     "field.too_many": [
         "وصلت إلى الحد الأقصى لعدد الأنواع.",
         "The maximum number of types has been reached."
+    ],
+    "shop.cancelled": [
+        "ملغى",
+        "Cancelled"
+    ],
+    "err.SHOP_STATUS_CHANGED": [
+        "تغيّرت حالة المحل ولا يمكن تنفيذ هذا الإجراء الآن. حدّث الصفحة.",
+        "The shop status has changed, so this action is not possible now. Refresh the page."
+    ],
+    "err.SHOP_ALREADY_ACTIVATED": [
+        "تم تفعيل حساب في هذا المحل، لذلك لا يمكن إلغاء تسجيله. يمكنك إيقافه بدلًا من ذلك.",
+        "An account of this shop has already been activated, so its registration cannot be cancelled. You can suspend it instead."
+    ],
+    "err.SUBSCRIPTION_EXPIRED": [
+        "انتهى اشتراك هذا المحل. جدّد الاشتراك أولًا ثم أعد التفعيل.",
+        "This shop's subscription has ended. Renew the subscription first, then reactivate."
+    ],
+    "sub.upcoming": [
+        "لم يبدأ بعد",
+        "Upcoming"
+    ],
+    "sub.valid": [
+        "ساري",
+        "Valid"
+    ],
+    "sub.none": [
+        "لا يوجد اشتراك",
+        "No subscription"
+    ],
+    "field.date_in_past": [
+        "لا يمكن أن يكون التاريخ في الماضي.",
+        "The date cannot be in the past."
+    ],
+    "field.overlaps": [
+        "هذه الفترة تتداخل مع اشتراك موجود. ابدأ بعد نهاية آخر اشتراك.",
+        "This period overlaps an existing subscription. Start after the last subscription ends."
+    ],
+    "field.period_too_long": [
+        "المدة أطول من المسموح (5 سنوات كحد أقصى).",
+        "The period is longer than allowed (5 years at most)."
+    ],
+    "tic.open": [
+        "جديد",
+        "New"
+    ],
+    "tic.in_progress": [
+        "قيد المعالجة",
+        "In progress"
+    ],
+    "tic.resolved": [
+        "تم حل المشكلة",
+        "Resolved"
+    ],
+    "tic.closed": [
+        "مغلق",
+        "Closed"
+    ],
+    "err.TICKET_CLOSED": [
+        "هذا الطلب مغلق، لذلك لا يمكن الرد عليه أو تغيير حالته.",
+        "This ticket is closed, so it cannot get replies or status changes."
+    ],
+    "err.TICKET_STATUS_NOT_ALLOWED": [
+        "لا يمكن تغيير الطلب إلى هذه الحالة الآن. حدّث الصفحة.",
+        "The ticket cannot be changed to this status now. Refresh the page."
+    ],
+    "err.DISPLAY_NOT_OPEN": [
+        "شاشة العميل غير مفتوحة. اضغط \"فتح شاشة العميل\".",
+        "The customer display is not open. Press \"Open customer display\"."
+    ],
+    "err.DISPLAY_BRANCH_CHANGED": [
+        "تغيّر الفرع بعد فتح شاشة العميل. افتح شاشة العميل من جديد.",
+        "The branch changed after the customer display was opened. Open the customer display again."
+    ],
+    "err.SALE_SAVE_FAILED": [
+        "تعذّر حفظ البيع. لم يكتمل البيع، وبقيت الأسعار على شاشة العميل.",
+        "The sale could not be saved. It was not completed, and the prices stay on the customer display."
+    ],
+    "err.STALE_UPDATE": [
+        "تم تجاهل تحديث قديم.",
+        "An older update was ignored."
+    ],
+    "err.CONTEXT_MOVED": [
+        "انتقلت شاشة العميل الخاصة بهذا التبويب إلى تبويب آخر. افتح شاشة عميل جديدة لهذا التبويب.",
+        "This tab's customer display moved to another tab. Open a new customer display for this tab."
+    ],
+    "err.CONTEXT_IN_USE": [
+        "هذه الشاشة مستخدمة في تبويب آخر.",
+        "This customer display is used by another tab."
+    ],
+    "err.TOO_MANY_DISPLAYS": [
+        "تم فتح عدد كبير من شاشات العميل في هذه الجلسة. أغلق بعضها ثم حاول مرة أخرى.",
+        "Too many customer displays are open in this session. Close some, then try again."
     ]
 }
