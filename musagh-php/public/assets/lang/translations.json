@@ -735,6 +735,18 @@
         "تعذّر الاتصال بالخادم. حاول مرة أخرى.",
         "The server could not complete the request. Try again."
     ],
+    "err.QUESTION_REQUIRED": [
+        "اكتب سؤالك أولًا.",
+        "Type your question first."
+    ],
+    "err.QUESTION_TOO_LONG": [
+        "السؤال طويل جدًا (300 حرف كحد أقصى).",
+        "The question is too long (300 characters at most)."
+    ],
+    "err.RATE_LIMITED": [
+        "أسئلة كثيرة خلال دقيقة. انتظر قليلًا ثم حاول مرة أخرى.",
+        "Too many questions in a minute. Wait a moment and try again."
+    ],
     "err.NETWORK": [
         "لا يوجد اتصال بالخادم.",
         "Cannot reach the server."
