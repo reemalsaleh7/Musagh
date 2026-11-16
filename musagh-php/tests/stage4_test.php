@@ -7,7 +7,7 @@
  * 1. Start the app:  musagh-php\scripts\start-app.cmd
  * 2. Run:            C:\xampp\php\php.exe musagh-php/tests/stage4_test.php
  *
- * The gold rate test talks to the real provider (gold-api.com). Everything the test creates
+ * The gold rate test talks to the real provider set in config.local.php (goldapi.dev or gold-api.com). Everything the test creates
  * (emails @musagh-test.invalid, CR numbers TEST-...) is deleted at the end; gold rates are real
  * data and are kept.
  */
@@ -167,16 +167,79 @@ function test_gold_rate(PDO $database, array $shop): void
     $rate = $data['rate'];
     $latest = get_latest_gold_rate();
     check('the shown 24K price is the latest saved real rate', $rate['fils_per_gram']['24'] === (int) $latest['price_per_unit_fils']);
-    check('the saved price equals the provider\'s USD price converted at the peg (nothing invented)',
-        (int) $latest['price_per_unit_fils'] === convert_usd_per_ounce_to_fils_per_gram((float) $latest['spot_usd_per_ounce'], (string) $latest['usd_to_bhd']));
-    check('the conversion rate used is the official 0.376 peg', abs((float) $latest['usd_to_bhd'] - 0.376) < 1e-9);
+    if ($latest['source'] === 'goldapi.dev') {
+        // goldapi.dev converts to BHD itself; Musagh checks it against USD x the official peg before saving
+        check('the saved BHD price matches the provider\'s USD price x 0.376 (nothing invented)',
+            check_bhd_conversion((int) $latest['price_per_unit_fils'], (float) $latest['spot_usd_per_ounce'], '0.376') === null);
+        check('the provider\'s conversion rate is the official 0.376 peg (within 0.5%)', abs((float) $latest['usd_to_bhd'] - 0.376) < 0.376 * 0.005);
+    } else {
+        check('the saved price equals the provider\'s USD price converted at the peg (nothing invented)',
+            (int) $latest['price_per_unit_fils'] === convert_usd_per_ounce_to_fils_per_gram((float) $latest['spot_usd_per_ounce'], (string) $latest['usd_to_bhd']));
+        check('the conversion rate used is the official 0.376 peg', abs((float) $latest['usd_to_bhd'] - 0.376) < 1e-9);
+    }
     check('22K, 21K and 18K are derived from 24K (rate x karat / 24)',
         $rate['fils_per_gram']['22'] === round_div($rate['fils_per_gram']['24'] * 22, 24)
         && $rate['fils_per_gram']['21'] === round_div($rate['fils_per_gram']['24'] * 21, 24)
         && $rate['fils_per_gram']['18'] === round_div($rate['fils_per_gram']['24'] * 18, 24));
-    check('source and both update times are given', $rate['source'] === 'gold-api.com' && $rate['provider_updated_at'] !== null && $rate['fetched_at'] !== null);
-    check('the API key / provider URL are never sent to the browser', !str_contains($response['body'], 'api_key') && !str_contains($response['body'], 'api.gold-api.com'));
+    check('source and both update times are given', in_array($rate['source'], ['gold-api.com', 'goldapi.dev'], true) && $rate['provider_updated_at'] !== null && $rate['fetched_at'] !== null);
+    $api_key = get_gold_price_settings()['api_key'];
+    check('the API key / provider URL are never sent to the browser', !str_contains($response['body'], 'api_key') && !str_contains($response['body'], 'api.gold-api.com')
+        && !str_contains($response['body'], 'goldapi.dev/api') && ($api_key === '' || !str_contains($response['body'], $api_key)));
+    check('all 5 display karats are given (24K, 22K, 21K, 18K, 14K)', ($data['karats'] ?? null) === [24, 22, 21, 18, 14]
+        && array_keys($rate['display_fils_per_gram'] ?? []) === [24, 22, 21, 18, 14]);
+    check('the item karats used for calculations are unchanged (24K, 22K, 21K, 18K)', array_keys($rate['fils_per_gram']) === [24, 22, 21, 18]);
     check('the 24K price is plausible (20 to 200 BHD per gram)', $rate['fils_per_gram']['24'] > 20000 && $rate['fils_per_gram']['24'] < 200000);
+}
+
+function test_gold_prices_page(PDO $database, array $shop): void
+{
+    echo "\nGold Prices page\n";
+    $visitor = new_browser();
+    $response = http_request($visitor, 'GET', '/gold-prices.php', null, false);
+    check('visitors are sent to sign in', $response['status'] === 302 && $response['location'] === '/index.php');
+    check('platform administrators have no Gold Prices page', !account_can(['role' => 'admin', 'status' => 'active'], 'view_gold_prices'));
+
+    $api_key = get_gold_price_settings()['api_key'];
+    foreach (['manager' => 'the shop manager', 'seller' => 'a branch account that sells', 'view_only' => 'a branch account that cannot register items'] as $who => $label) {
+        $browser = signed_in($shop, $who);
+        $page = http_request($browser, 'GET', '/gold-prices.php', null, false);
+        check("{$label} opens Gold Prices from the menu", $page['status'] === 200 && str_contains($page['body'], 'href="/gold-prices.php"')
+            && str_contains($page['body'], 'id="gold-rate-panel"'));
+        if ($who === 'manager') {
+            $manager_page = $page['body'];
+        }
+    }
+    check('the page checks for a new price every 60 seconds', str_contains($manager_page, 'data-auto-check-seconds="60"'));
+    check('the page says the prices are the raw gold value only', str_contains($manager_page, 'Raw gold value only') || str_contains($manager_page, 'قيمة الذهب الخام فقط'));
+    check('the page never contains the API key or the provider\'s API address', !str_contains($manager_page, 'goldapi.dev/api')
+        && !str_contains($manager_page, 'X-API-Key') && ($api_key === '' || !str_contains($manager_page, $api_key)));
+    check('the calculator offers the item karats only (no 14K)', !str_contains($manager_page, '<option value="14"'));
+
+    $manager = signed_in($shop, 'manager');
+    $page = http_request($manager, 'GET', '/gold-prices.php?weight=abc&karat=21', null, false)['body'];
+    check('an invalid weight shows an error and no price', str_contains($page, 'class="field-error"') && !str_contains($page, 'id="gold-estimate"'));
+
+    $page = http_request($manager, 'GET', '/gold-prices.php?weight=10&karat=21', null, false)['body'];
+    $rate = get_latest_gold_rate();
+    if (get_gold_rate_status($rate, 24) === 'fresh') {
+        $settings = get_shop_settings((int) $shop['id']);
+        $karat_rate = karat_rate_from_24k((int) $rate['price_per_unit_fils'], 21);
+        $line = price_item_line(['weight_mg' => 10000, 'making_basis' => $settings['making_basis'],
+            'making_value' => (int) $settings['making_value'], 'fees_fils' => (int) $settings['fees_default_fils']], $karat_rate);
+        $totals = price_quote([$line], 0, get_tax_rule($settings))['totals'];
+        check('calculator: 10 g of 21K uses 24K x 21 / 24 and the existing pricing (raw gold, making, fees, VAT on separate lines)',
+            str_contains($page, 'id="gold-estimate"') && str_contains($page, format_fils_as_bhd($karat_rate))
+            && str_contains($page, format_fils_as_bhd($totals['gold_fils'])) && str_contains($page, format_fils_as_bhd($totals['making_fils']))
+            && str_contains($page, format_fils_as_bhd($totals['vat_fils'])) && str_contains($page, format_fils_as_bhd($totals['total_fils'])));
+    } else {
+        check('calculator: without a fresh real rate no price is calculated', !str_contains($page, 'id="gold-estimate"'));
+    }
+
+    check('items can still only be 24K, 22K, 21K or 18K', KARATS === [24, 22, 21, 18]);
+    $seller = signed_in($shop, 'seller');
+    $before = count_items($database, $shop['id']);
+    $response = post_api($seller, '/api/inventory/register-items.php', ['rows' => [item_row(['karat' => '14'])]]);
+    check('registering a 14K item is refused', $response['status'] !== 200 && count_items($database, $shop['id']) === $before);
 }
 
 function test_registration(PDO $database, array &$shop, array $other): void
@@ -286,7 +349,7 @@ function test_listing_and_privacy(PDO $database, array $shop, array $other): voi
     $rate = get_latest_gold_rate();
     if (get_gold_rate_status($rate, 24) === 'fresh') {
         check('with a fresh real rate the item page shows the price breakdown and its source',
-            str_contains($page, 'class="price-breakdown"') && str_contains($page, format_fils_as_bhd((int) $rate['price_per_unit_fils'])) && str_contains($page, 'gold-api.com'));
+            str_contains($page, 'class="price-breakdown"') && str_contains($page, format_fils_as_bhd((int) $rate['price_per_unit_fils'])) && str_contains($page, $rate['source']));
     } else {
         check('without a fresh real rate the item page shows no price', !str_contains($page, 'class="price-breakdown"'));
     }
@@ -529,6 +592,7 @@ try {
 
     test_pricing_settings($database, $shop);
     test_gold_rate($database, $shop);
+    test_gold_prices_page($database, $shop);
     test_registration($database, $shop, $other);
     test_import($database, $shop);
     test_listing_and_privacy($database, $shop, $other);

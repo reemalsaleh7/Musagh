@@ -24,6 +24,7 @@ function get_navigation_items(array $account): array
             ['/overview.php',     'nav.overview',         'layout-dashboard'],
             ['/sales.php',        'nav.sales',            'scan-barcode'],
             ['/inventory.php',    'nav.inventory',        'package'],
+            ['/gold-prices.php',  'nav.goldPrices',       'trending-up'],
             ['/transfers.php',    'nav.transfers',        'arrow-left-right'],
             ['/invoices.php',     'nav.invoices',         'receipt-text'],
             ['/returns.php',      'nav.returnsApprovals', 'undo-2'],
@@ -42,6 +43,9 @@ function get_navigation_items(array $account): array
         $items[] = ['/sales.php', 'nav.sales', 'scan-barcode'];
     }
     $items[] = ['/inventory.php', 'nav.inventory', 'package'];
+    if (account_can($account, 'view_gold_prices')) {
+        $items[] = ['/gold-prices.php', 'nav.goldPrices', 'trending-up'];
+    }
     if (account_can($account, 'transfer')) {
         $items[] = ['/transfers.php', 'nav.transfers', 'arrow-left-right'];
     }
