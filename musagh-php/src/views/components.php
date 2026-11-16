@@ -13,6 +13,7 @@ const STATUS_BADGE_COLOURS = [
     'open' => 'warning', 'pending_inspection' => 'warning',
     'in_transit' => 'info', 'approved' => 'info', 'in_progress' => 'info', 'in_review' => 'info',
     'rejected' => 'danger', 'expired' => 'danger', 'issue_reported' => 'danger',
+    'used' => 'success', 'refunded' => 'success', 'resolved' => 'success', 'released' => 'success',
 ];
 
 /** e.g. status_badge('acc', 'invited') shows "مدعو / Invited" in amber. */

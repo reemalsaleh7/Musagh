@@ -12,6 +12,7 @@
 require_once __DIR__ . '/page_head.php';
 require_once __DIR__ . '/components.php';
 require_once __DIR__ . '/../navigation.php';
+require_once __DIR__ . '/../approvals.php';
 
 function is_sidebar_collapsed(): bool
 {
@@ -32,6 +33,9 @@ function render_app_start(array $account, string $current_path, string $browser_
     $branches = list_account_branches($account);
     $active_branch = get_active_branch($account, $branches);
     $collapsed_class = is_sidebar_collapsed() ? ' sidebar-collapsed' : '';
+    // Requests waiting for the manager, shown as a number next to "Returns & Approvals"
+    $pending_approvals = account_can($account, 'approve') && $account['shop_id'] !== null
+        ? array_sum(count_pending_approvals((int) $account['shop_id'])) : 0;
     ?>
 <!doctype html>
 <?= html_open_tag() ?>
@@ -59,6 +63,10 @@ function render_app_start(array $account, string $current_path, string $browser_
                  <?= $is_current ? 'aria-current="page"' : '' ?> title="<?= escape_html(t($label_key)) ?>">
                 <?= icon($icon_name, 'sidebar-icon') ?>
                 <?= translated($label_key, 'span', 'sidebar-label') ?>
+                <?php if ($path === '/approvals.php' && $pending_approvals > 0): ?>
+                  <span class="sidebar-badge num" id="sidebar-pending-approvals"><?= $pending_approvals ?><span class="visually-hidden"
+                        data-ar=" طلبات بانتظار قرارك" data-en=" requests waiting for you"><?= tx(' طلبات بانتظار قرارك', ' requests waiting for you') ?></span></span>
+                <?php endif; ?>
               </a>
             </li>
           <?php endforeach; ?>

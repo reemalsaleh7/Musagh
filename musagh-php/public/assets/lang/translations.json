@@ -974,5 +974,97 @@
     "nav.reports": [
         "التقارير",
         "Reports"
+    ],
+    "activity.discount_approved": [
+        "الموافقة على خصم",
+        "Discount approved"
+    ],
+    "activity.discount_rejected": [
+        "رفض خصم",
+        "Discount rejected"
+    ],
+    "activity.return_approved": [
+        "الموافقة على مرتجع",
+        "Return approved"
+    ],
+    "activity.return_rejected": [
+        "رفض مرتجع",
+        "Return rejected"
+    ],
+    "activity.transfer_resolved": [
+        "حسم مشكلة تحويل",
+        "Transfer issue resolved"
+    ],
+    "activity.item_released": [
+        "إعادة قطعة إلى المخزون بعد الفحص",
+        "Item released after inspection"
+    ],
+    "record.discount": [
+        "طلب خصم",
+        "Discount request"
+    ],
+    "record.return": [
+        "طلب مرتجع",
+        "Return request"
+    ],
+    "record.transfer": [
+        "تحويل",
+        "Transfer"
+    ],
+    "approval.pending": [
+        "بانتظار القرار",
+        "Waiting"
+    ],
+    "approval.approved": [
+        "تمت الموافقة",
+        "Approved"
+    ],
+    "approval.rejected": [
+        "مرفوض",
+        "Rejected"
+    ],
+    "approval.used": [
+        "استُخدم في البيع",
+        "Used in a sale"
+    ],
+    "approval.refunded": [
+        "تم الاسترداد",
+        "Refunded"
+    ],
+    "approval.issue_reported": [
+        "مشكلة مُبلَّغ عنها",
+        "Issue reported"
+    ],
+    "approval.resolved": [
+        "تم الحسم",
+        "Resolved"
+    ],
+    "approval.released": [
+        "أُعيدت للمخزون",
+        "Released"
+    ],
+    "err.ALREADY_DECIDED": [
+        "تم اتخاذ قرار في هذا الطلب مسبقًا.",
+        "A decision has already been made on this request."
+    ],
+    "err.ITEM_NOT_SOLD": [
+        "القطعة لم تعد مباعة، فلا يمكن الموافقة على إرجاعها.",
+        "The item is no longer sold, so its return cannot be approved."
+    ],
+    "err.ITEM_NOT_IN_INSPECTION": [
+        "القطعة ليست بانتظار الفحص.",
+        "The item is not awaiting inspection."
+    ],
+    "err.ITEM_IN_TRANSFER": [
+        "القطعة في تحويل مفتوح بين الفروع.",
+        "The item is in an open transfer between branches."
+    ],
+    "err.TRANSFER_STATE_MISMATCH": [
+        "حالة القطعة لا تطابق حالة التحويل. راجع القطعة قبل الحسم.",
+        "The item does not match the transfer state. Check the item before resolving."
+    ],
+    "err.BRANCH_INACTIVE": [
+        "الفرع موقوف.",
+        "The branch is inactive."
     ]
 }
