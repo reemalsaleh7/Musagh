@@ -83,6 +83,10 @@
         "شاشة العميل",
         "Customer display"
     ],
+    "nav.goldPrices": [
+        "أسعار الذهب",
+        "Gold Prices"
+    ],
     "role.manager": [
         "مدير المحل",
         "Shop manager"
@@ -610,6 +614,14 @@
     "rate.source": [
         "المصدر",
         "Source"
+    ],
+    "rate.notCurrent": [
+        "قد لا يكون محدّثًا",
+        "May not be current"
+    ],
+    "rate.derived": [
+        "محسوب من 24K",
+        "Calculated from 24K"
     ],
     "err.NO_RATE": [
         "لا يتوفر سعر ذهب مطابق لهذا العيار.",

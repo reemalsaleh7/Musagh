@@ -1240,7 +1240,7 @@ select.form-input { cursor: pointer; }
 
 .gold-rate-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
   gap: 0.5rem;
 }
 
@@ -1254,6 +1254,27 @@ select.form-input { cursor: pointer; }
 .gold-rate-karat { font-size: 0.75rem; font-weight: 600; color: var(--gold); }
 .gold-rate-value { font-size: 1.0625rem; font-weight: 600; }
 .gold-rate-source { line-height: 1.6; }
+.gold-rate-updated { margin: 0; font-weight: 600; }
+
+/* Gold Prices page */
+.gold-prices-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.gold-calculator { padding: 1rem; }
+
+.gold-calculator-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.gold-calculator-form .form-field { flex: 1; min-width: 8rem; }
 
 /* Price breakdown */
 .price-example { padding: 1rem; }
@@ -1452,6 +1473,7 @@ select.form-input { cursor: pointer; }
 
 @media (max-width: 1100px) {
   .settings-layout,
+  .gold-prices-layout,
   .item-layout { grid-template-columns: 1fr; }
   .history-panel { grid-column: auto; }
   .form-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
