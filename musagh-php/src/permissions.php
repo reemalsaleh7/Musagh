@@ -7,9 +7,9 @@
  *
  * Capabilities:
  *   sell, register_inventory, transfer, print_invoices, use_support   (branch permissions)
- *   view_inventory, view_invoices                                    (all shop accounts)
+ *   view_inventory, view_invoices, view_gold_prices                  (all shop accounts)
  *   approve, manage_branches, settings, insights, activity, subscription,
- *   view_cost, overview                                              (manager only)
+ *   view_cost, overview, reports                                     (manager only)
  *   admin                                                            (platform administrator)
  */
 
@@ -18,7 +18,7 @@ require_once __DIR__ . '/json_response.php';
 
 const MANAGER_ONLY_CAPABILITIES = [
     'approve', 'manage_branches', 'settings', 'insights', 'activity',
-    'subscription', 'view_cost', 'overview',
+    'subscription', 'view_cost', 'overview', 'reports',
 ];
 
 const BRANCH_PERMISSION_COLUMNS = [
@@ -44,7 +44,7 @@ function account_can(?array $account, string $capability): bool
     }
 
     // Branch account
-    if ($capability === 'view_inventory' || $capability === 'view_invoices') {
+    if ($capability === 'view_inventory' || $capability === 'view_invoices' || $capability === 'view_gold_prices') {
         return true;
     }
     $column = BRANCH_PERMISSION_COLUMNS[$capability] ?? null;
@@ -134,8 +134,9 @@ function get_public_account_details(array $account): array
 {
     $capabilities = [
         'sell', 'register_inventory', 'transfer', 'print_invoices', 'use_support',
-        'view_inventory', 'view_invoices', 'approve', 'manage_branches', 'settings',
+        'view_inventory', 'view_invoices', 'view_gold_prices', 'approve', 'manage_branches', 'settings',
         'insights', 'activity', 'subscription', 'view_cost', 'overview', 'admin',
+        'reports',
     ];
 
     return [

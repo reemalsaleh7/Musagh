@@ -11,6 +11,7 @@ const MAX_FAILED_LOGINS_PER_EMAIL = 5;     // within the window below
 const MAX_FAILED_LOGINS_PER_IP = 20;
 const FAILED_LOGIN_WINDOW_MINUTES = 15;
 const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_BYTES = 72;             // bcrypt uses only the first 72 bytes
 const ACTIVATION_LINK_HOURS = 72;
 
 /** SQL condition: activation links do not work for accounts of a suspended or cancelled shop. */
@@ -35,7 +36,11 @@ function attempt_login(string $email, string $password, string $ip_address): arr
     $stored_hash = $account['password_hash'] ?? null;
 
     // Always run password_verify, even for unknown emails, so both cases take the same time.
-    $password_is_correct = password_verify($password, $stored_hash ?? get_dummy_password_hash());
+    // bcrypt only reads the first 72 bytes, so a longer password would match a stored password
+    // that is just its first 72 bytes. No stored password is longer than 72 bytes
+    // (check_new_password), so a longer one can never be right: it is refused.
+    $password_is_correct = password_verify($password, $stored_hash ?? get_dummy_password_hash())
+        && strlen($password) <= MAX_PASSWORD_BYTES;
 
     if ($account === null || $stored_hash === null || !$password_is_correct) {
         record_failed_login($email, $ip_address);
@@ -135,7 +140,7 @@ function check_new_password(string $password): ?string
     if (strlen($password) < MIN_PASSWORD_LENGTH) {
         return 'PASSWORD_TOO_SHORT';
     }
-    if (strlen($password) > 72) {   // bcrypt only uses the first 72 bytes
+    if (strlen($password) > MAX_PASSWORD_BYTES) {   // bcrypt only uses the first 72 bytes
         return 'PASSWORD_TOO_LONG';
     }
     return null;

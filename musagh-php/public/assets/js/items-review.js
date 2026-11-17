@@ -28,6 +28,32 @@ const FIELD_NAMES = {
 // True while a check or save request is running: stops double clicks sending it twice
 let reviewRequestRunning = false;
 
+// Keep the same key across uncertain network results and reloads in this tab.
+// Successful saves clear it, so a later intentional batch may contain identical rows.
+const registrationStorageKey = "musagh.registration.pending." + window.location.pathname;
+let pendingRegistration = null;
+try { pendingRegistration = JSON.parse(sessionStorage.getItem(registrationStorageKey)); } catch {}
+
+function registrationKeyFor(rows) {
+  const payload = JSON.stringify(rows);
+  if (!pendingRegistration || pendingRegistration.payload !== payload
+      || typeof pendingRegistration.key !== "string") {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    pendingRegistration = {
+      key: Array.from(bytes, function (byte) { return byte.toString(16).padStart(2, "0"); }).join(""),
+      payload: payload,
+    };
+    try { sessionStorage.setItem(registrationStorageKey, JSON.stringify(pendingRegistration)); } catch {}
+  }
+  return pendingRegistration.key;
+}
+
+function clearRegistrationKey() {
+  pendingRegistration = null;
+  try { sessionStorage.removeItem(registrationStorageKey); } catch {}
+}
+
 /** The item rows only (error message lines are separate rows in between). */
 function getItemRows() {
   return Array.from(reviewBody.querySelectorAll("tr.item-row"));
@@ -276,17 +302,19 @@ async function saveReviewRows() {
   if (rows.length === 0) { showToast(errorMessage("EMPTY_BATCH"), "error", "review-check"); return; }
 
   setReviewBusy(true);
-  let result = await postJson("/api/inventory/register-items.php", { rows: rows });
+  const key = registrationKeyFor(rows);
+  let result = await postJson("/api/inventory/register-items.php", { rows: rows, idempotency_key: key });
   if (result.data.error === "COST_NEEDS_CONFIRMATION") {
     showRowMessages({}, result.data.row_warnings);
     if (!confirmCostWarnings(result.data.row_warnings)) {
       setReviewBusy(false);
       return;
     }
-    result = await postJson("/api/inventory/register-items.php", { rows: rows, confirm_cost_warnings: true });
+    result = await postJson("/api/inventory/register-items.php", { rows: rows, idempotency_key: key, confirm_cost_warnings: true });
   }
 
   if (result.ok) {
+    clearRegistrationKey();
     // Keep the buttons disabled: the page is moving to the labels, and nothing must be saved twice
     const ids = result.data.items.map(function (item) { return item.id; });
     window.location.href = "/labels.php?new=1&ids=" + ids.join(",");

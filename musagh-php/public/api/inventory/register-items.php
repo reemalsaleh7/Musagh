@@ -1,6 +1,7 @@
 <?php
 /*
- * POST /api/inventory/register-items.php   body: { "rows": [ ... ], "confirm_cost_warnings": true|false }
+ * POST /api/inventory/register-items.php
+ * body: { "rows": [ ... ], "idempotency_key": "...", "confirm_cost_warnings": true|false }
  * Saves a batch of items in the signed-in account's branch (FR09-FR11).
  * The rows are checked again here; if ANY row has an error, nothing is saved.
  * If a purchase cost looks unusual, nothing is saved until the employee confirms it.
@@ -27,13 +28,6 @@ if ($branch === null) {
     send_json(['error' => 'NO_ACTIVE_BRANCH'], 409);
 }
 
-$result = check_item_rows($rows, get_item_check_context((int) $account['shop_id']));
-if ($result['row_errors'] !== []) {
-    send_json(['error' => 'ROWS_HAVE_ERRORS', 'row_errors' => (object) $result['row_errors']], 422);
-}
-if ($result['row_warnings'] !== [] && ($body['confirm_cost_warnings'] ?? false) !== true) {
-    send_json(['error' => 'COST_NEEDS_CONFIRMATION', 'row_warnings' => (object) $result['row_warnings']], 409);
-}
-
-$saved = register_items($account, (int) $branch['id'], $result['items']);
-send_json(['items' => $saved, 'branch_id' => (int) $branch['id']]);
+$result = register_items($account, (int) $branch['id'], $rows,
+    get_string_field($body, 'idempotency_key'), ($body['confirm_cost_warnings'] ?? false) === true);
+send_json($result['body'], $result['status']);

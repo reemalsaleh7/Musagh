@@ -22,14 +22,22 @@ return [
         'mode' => 'outbox',
     ],
 
-    // Live gold price (international spot XAU/USD). gold-api.com needs no API key for /price.
-    // The USD -> BHD rate is the Central Bank of Bahrain's fixed peg (0.376, unchanged since 1980).
+    // Live gold prices (see src/gold_rates.php).
+    //   'goldapi.dev'  : BHD per gram for 24K, 22K, 21K, 18K and 14K. Needs an API key from
+    //                    https://goldapi.dev (free plan: 100 requests per hour; a link to goldapi.dev
+    //                    is shown next to the prices, as the free plan requires).
+    //   'gold-api.com' : 24K only, no API key (the original provider).
+    // The API key is used by PHP only and is never sent to the browser.
+    // 'usd_to_bhd' is the Central Bank of Bahrain's fixed peg (0.376); goldapi.dev's BHD prices are
+    // checked against it before they are saved.
     'gold_price_api' => [
-        'provider_name'   => 'gold-api.com',
-        'url'             => 'https://api.gold-api.com/price/XAU',
-        'api_key'         => '',      // Only for providers/endpoints that need one; stays on the server
-        'refresh_minutes' => 10,      // Fetch a new price when the saved one is older than this
-        'usd_to_bhd'      => '0.376',
+        'provider'              => 'goldapi.dev',
+        'api_key'               => '',      // Your goldapi.dev key (local file only)
+        'base_url'              => 'https://goldapi.dev/api/v1',
+        'url'                   => 'https://api.gold-api.com/price/XAU',   // Only used by 'gold-api.com'
+        'refresh_minutes'       => 10,      // Fetch a new price when the saved one is older than this
+        'max_requests_per_hour' => 80,      // Safety limit below the provider's 100 per hour
+        'usd_to_bhd'            => '0.376',
     ],
 
     // Filled in during a later stage.

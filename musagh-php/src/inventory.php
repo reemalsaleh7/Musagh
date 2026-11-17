@@ -15,6 +15,7 @@ require_once __DIR__ . '/permissions.php';
 require_once __DIR__ . '/item_types.php';
 require_once __DIR__ . '/shop_settings.php';
 require_once __DIR__ . '/gold_rates.php';
+require_once __DIR__ . '/item_history.php';
 
 const ITEM_STATUSES = ['available', 'sold', 'in_transit', 'pending_inspection'];
 const MAX_ITEMS_PER_BATCH = 200;
@@ -224,16 +225,85 @@ function resolve_types_in_rows(array $rows, array $type_lookup): array
 
 /* ---------- Registering items (FR11) ---------- */
 
-/**
- * Saves all items in one transaction: every item gets a unique code, the branch and "available".
- * Returns [['id' => .., 'code' => ..], ...].
- */
-function register_items(array $account, int $branch_id, array $items): array
+/** JSON object key order is irrelevant; row order and value types remain significant. */
+function canonical_registration_payload($value)
 {
+    if (!is_array($value)) {
+        return $value;
+    }
+    if (!array_is_list($value)) {
+        ksort($value, SORT_STRING);
+    }
+    return array_map('canonical_registration_payload', $value);
+}
+
+/**
+ * Returns an HTTP status/body pair. A key belongs to one account and exact branch/row
+ * payload. Confirmation is a validation control, not part of the item data fingerprint.
+ * Failed validation rolls back the reservation, allowing correction/confirmation.
+ */
+function register_items(array $account, int $branch_id, array $rows, string $idempotency_key, bool $confirm_cost_warnings = false): array
+{
+    if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9._:-]{15,127}$/D', $idempotency_key)) {
+        return ['status' => 422, 'body' => ['error' => 'IDEMPOTENCY_KEY_INVALID']];
+    }
+    if (!account_can($account, 'register_inventory') || !account_can_act_on_branch($account, $branch_id)) {
+        return ['status' => 403, 'body' => ['error' => 'FORBIDDEN']];
+    }
+    if ($rows === [] || count($rows) > MAX_ITEMS_PER_BATCH) {
+        return ['status' => 422, 'body' => ['error' => $rows === [] ? 'EMPTY_BATCH' : 'TOO_MANY_ROWS']];
+    }
+    $payload_hash = hash('sha256', json_encode(canonical_registration_payload([
+        'branch_id' => $branch_id, 'rows' => array_values($rows),
+    ]), JSON_THROW_ON_ERROR));
     $database = get_database_connection();
     $database->beginTransaction();
 
     try {
+        $branch = $database->prepare('SELECT id FROM branches WHERE id = :id AND shop_id = :shop AND is_active FOR SHARE');
+        $branch->execute(['id' => $branch_id, 'shop' => $account['shop_id']]);
+        if ($branch->fetchColumn() === false) {
+            $database->rollBack();
+            return ['status' => 409, 'body' => ['error' => 'NO_ACTIVE_BRANCH']];
+        }
+        $reservation = $database->prepare(
+            'INSERT INTO inventory_registration_requests (account_id, idempotency_key, shop_id, branch_id, payload_hash)
+             VALUES (:account, :key, :shop, :branch, :hash)
+             ON CONFLICT (account_id, idempotency_key) DO NOTHING RETURNING account_id'
+        );
+        $reservation->execute(['account' => $account['id'], 'key' => $idempotency_key,
+            'shop' => $account['shop_id'], 'branch' => $branch_id, 'hash' => $payload_hash]);
+        if ($reservation->fetchColumn() === false) {
+            // Under READ COMMITTED, this next statement sees the competing committed response.
+            $previous = $database->prepare(
+                'SELECT shop_id, payload_hash, response FROM inventory_registration_requests
+                  WHERE account_id = :account AND idempotency_key = :key'
+            );
+            $previous->execute(['account' => $account['id'], 'key' => $idempotency_key]);
+            $record = $previous->fetch();
+            if ((int) $record['shop_id'] !== (int) $account['shop_id'] || !hash_equals($record['payload_hash'], $payload_hash)) {
+                $database->rollBack();
+                return ['status' => 409, 'body' => ['error' => 'IDEMPOTENCY_KEY_CONFLICT']];
+            }
+            if ($record['response'] === null) {
+                throw new RuntimeException('Registration response is missing');
+            }
+            $response = json_decode($record['response'], true, 512, JSON_THROW_ON_ERROR);
+            $database->commit();
+            return ['status' => 200, 'body' => $response];
+        }
+
+        // Validate only new requests. Replays retain the original result even if defaults
+        // or rates have changed since the first successful registration.
+        $checked = check_item_rows($rows, get_item_check_context((int) $account['shop_id']));
+        if ($checked['row_errors'] !== []) {
+            $database->rollBack();
+            return ['status' => 422, 'body' => ['error' => 'ROWS_HAVE_ERRORS', 'row_errors' => (object) $checked['row_errors']]];
+        }
+        if ($checked['row_warnings'] !== [] && !$confirm_cost_warnings) {
+            $database->rollBack();
+            return ['status' => 409, 'body' => ['error' => 'COST_NEEDS_CONFIRMATION', 'row_warnings' => (object) $checked['row_warnings']]];
+        }
         $statement = $database->prepare(
             "INSERT INTO items (code, shop_id, branch_id, item_type, description_ar, description_en, karat, weight_mg,
                                 supplier, cost_fils, making_basis, making_value, fees_fils, status, created_by)
@@ -242,7 +312,7 @@ function register_items(array $account, int $branch_id, array $items): array
              RETURNING id, code"
         );
         $saved = [];
-        foreach ($items as $item) {
+        foreach ($checked['items'] as $item) {
             $statement->execute($item + [
                 'shop_id'    => $account['shop_id'],
                 'branch_id'  => $branch_id,
@@ -253,10 +323,18 @@ function register_items(array $account, int $branch_id, array $items): array
             log_activity(['branch_id' => $branch_id] + $account, 'item_registered', 'item', (string) $row['id'],
                 sprintf('%s · %dK · %s g', $row['code'], $item['karat'], format_mg_as_grams($item['weight_mg'])));
         }
+        $response = ['items' => $saved, 'branch_id' => $branch_id];
+        $database->prepare(
+            'UPDATE inventory_registration_requests SET response = :response
+              WHERE account_id = :account AND idempotency_key = :key'
+        )->execute(['response' => json_encode($response, JSON_THROW_ON_ERROR),
+            'account' => $account['id'], 'key' => $idempotency_key]);
         $database->commit();
-        return $saved;
+        return ['status' => 200, 'body' => $response];
     } catch (Throwable $error) {
-        $database->rollBack();
+        if ($database->inTransaction()) {
+            $database->rollBack();
+        }
         throw $error;
     }
 }
@@ -359,24 +437,66 @@ function find_items_for_account(array $account, array $item_ids): array
     return $items;
 }
 
-/** The item's history from the activity log (registration, photo, later transfers and sales). */
-function get_item_history(array $item): array
+/**
+ * Takes ownership of a newly uploaded file. Only the ID from the earlier item lookup is used:
+ * its current branch and previous photo must be read again under the row lock.
+ */
+function set_item_photo(array $account, array $item, string $photo_file_name): bool
 {
-    $statement = get_database_connection()->prepare(
-        "SELECT l.action, l.details, l.created_at, a.display_name_ar, a.display_name_en
-           FROM activity_log l LEFT JOIN accounts a ON a.id = l.account_id
-          WHERE l.record_type = 'item' AND l.record_id = :id AND l.shop_id = :shop_id
-          ORDER BY l.created_at DESC, l.id DESC"
-    );
-    $statement->execute(['id' => (string) $item['id'], 'shop_id' => $item['shop_id']]);
-    return $statement->fetchAll();
-}
+    require_once __DIR__ . '/item_photos.php';
 
-function set_item_photo(array $account, array $item, string $photo_file_name): void
-{
-    get_database_connection()->prepare('UPDATE items SET photo_path = :path WHERE id = :id')
-        ->execute(['path' => $photo_file_name, 'id' => $item['id']]);
-    log_activity(['branch_id' => $item['branch_id']] + $account, 'item_photo_changed', 'item', (string) $item['id'], $item['code']);
+    $database = null;
+    $owns_transaction = false;
+    $commit_attempted = false;
+    try {
+        $database = get_database_connection();
+        // This operation must commit before it can retire the old file.
+        if ($database->inTransaction()) {
+            throw new LogicException('Photo replacement requires its own transaction');
+        }
+        $database->beginTransaction();
+        $owns_transaction = true;
+
+        $statement = $database->prepare('SELECT * FROM items WHERE id = :id FOR UPDATE');
+        $statement->execute(['id' => $item['id']]);
+        $current = $statement->fetch();
+        if ($current === false || !account_can($account, 'register_inventory')
+            || (int) $current['shop_id'] !== (int) $account['shop_id']
+            || !account_can_act_on_branch($account, (int) $current['branch_id'])) {
+            $database->rollBack();
+            delete_item_photo_file($photo_file_name);
+            return false;
+        }
+
+        $database->prepare('UPDATE items SET photo_path = :path WHERE id = :id')
+            ->execute(['path' => $photo_file_name, 'id' => $current['id']]);
+        log_activity(['branch_id' => $current['branch_id']] + $account,
+            'item_photo_changed', 'item', (string) $current['id'], $current['code']);
+        $commit_attempted = true;
+        $database->commit();
+    } catch (Throwable $error) {
+        if ($owns_transaction && $database->inTransaction()) {
+            try {
+                $database->rollBack();
+            } catch (Throwable $rollback_error) {
+                error_log('Photo replacement rollback failed; retaining uploaded file');
+                throw $error;
+            }
+        }
+        if (!$commit_attempted) {
+            // No commit was sent, so this fresh upload cannot have become the saved photo.
+            delete_item_photo_file($photo_file_name);
+        } else {
+            // A lost COMMIT response is ambiguous: never delete a possibly committed photo.
+            delete_unreferenced_item_photo_file($database, $photo_file_name);
+        }
+        throw $error;
+    }
+
+    // A concurrent replacement may already have superseded ours. Retire only the photo
+    // read under our lock, never the endpoint's stale snapshot or our new filename.
+    delete_unreferenced_item_photo_file($database, $current['photo_path']);
+    return true;
 }
 
 /* ---------- Editing a saved item ---------- */

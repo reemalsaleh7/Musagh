@@ -24,11 +24,13 @@ function get_navigation_items(array $account): array
             ['/overview.php',     'nav.overview',         'layout-dashboard'],
             ['/sales.php',        'nav.sales',            'scan-barcode'],
             ['/inventory.php',    'nav.inventory',        'package'],
+            ['/gold-prices.php',  'nav.goldPrices',       'trending-up'],
             ['/transfers.php',    'nav.transfers',        'arrow-left-right'],
             ['/invoices.php',     'nav.invoices',         'receipt-text'],
-            ['/returns.php',      'nav.returnsApprovals', 'undo-2'],
+            ['/approvals.php',    'nav.returnsApprovals', 'undo-2'],   // returns.php stays the branch page
             ['/branches.php',     'nav.branches',         'building-2'],
             ['/insights.php',     'nav.insights',         'sparkles'],
+            ['/reports.php',      'nav.reports',          'chart-column'],
             ['/activity.php',     'nav.activity',         'history'],
             ['/support.php',      'nav.support',          'life-buoy'],
             ['/subscription.php', 'nav.subscription',     'credit-card'],
@@ -42,6 +44,9 @@ function get_navigation_items(array $account): array
         $items[] = ['/sales.php', 'nav.sales', 'scan-barcode'];
     }
     $items[] = ['/inventory.php', 'nav.inventory', 'package'];
+    if (account_can($account, 'view_gold_prices')) {
+        $items[] = ['/gold-prices.php', 'nav.goldPrices', 'trending-up'];
+    }
     if (account_can($account, 'transfer')) {
         $items[] = ['/transfers.php', 'nav.transfers', 'arrow-left-right'];
     }

@@ -84,12 +84,62 @@ Open http://localhost:8000 · health check: http://localhost:8000/api/health.php
 | Platform administrator | `admin.php` | Overview: shops, subscriptions ending soon, open renewals and support requests |
 | Platform administrator | `admin-shops.php` | Register a shop + subscription + invited manager; resend activation (FR02–FR04) |
 | Shop manager | `branches.php` | Add/edit branches and discount limits; create each branch's shared account, set permissions, disable/enable, resend activation (FR05, FR06, FR08) |
+| Shop manager, branch accounts | `gold-prices.php` | Live gold prices in BHD per gram (24K, 22K, 21K, 18K, 14K), last update time, gold value calculator (FR17) |
 | Signed-in users | all pages | Role-based sidebar, top bar (shop name, branch selector for managers), Arabic/English with RTL |
 
-Other menu items open a "being migrated" page inside the layout until their stage is done.
+Branch employee sales/pricing, invoices, transfers, returns and text support requests now have
+PHP workflows. Apply migration `006_employee_operation_requests.sql` before using them.
+See [Employee workflow contracts and tests](EMPLOYEE_WORKFLOWS.md) for approval integration,
+retry behavior and the isolated test procedure. Manager/admin sections outside the table above
+continue to show a "being migrated" page until their stages are implemented.
 
 In local development (`'mail' => ['mode' => 'outbox']`), invitation emails are saved in
 `storage/outbox/` and the activation link is also shown on screen after inviting someone.
+
+## Live gold prices
+
+Provider: [goldapi.dev](https://goldapi.dev) (the original gold-api.com is still supported).
+Code: `src/gold_rates.php` · internal endpoint `public/api/gold-rate.php` · page `public/gold-prices.php`.
+
+**Set up** (once): get an API key at goldapi.dev, then in `config/config.local.php`:
+
+```php
+'gold_price_api' => [
+    'provider'              => 'goldapi.dev',
+    'api_key'               => 'your-key',   // stays on the server; never sent to the browser
+    'base_url'              => 'https://goldapi.dev/api/v1',
+    'refresh_minutes'       => 10,
+    'max_requests_per_hour' => 80,
+    'usd_to_bhd'            => '0.376',
+],
+```
+
+and apply the database change: `C:\xampp\php\php.exe musagh-php/database/migrate.php`.
+
+**How it works**
+
+- Each refresh makes 2 calls: `/karat?currency=BHD` (BHD per gram for all 5 karats) and
+  `/price/XAU/USD` (spot price, used to check the BHD prices against the 0.376 peg). An answer is
+  saved only if every check passes. Each karat is stored as its own row in `gold_rates`, and
+  every call is recorded in `gold_price_fetch_attempts`.
+- The provider is called when the saved price is 10 minutes old: by any page or the scheduled
+  task, one at a time. Calls also stop when the provider sends a Retry-After or after an error
+  back-off, and at the hourly limit. "Refresh" works at most every 30 seconds. The Gold Prices
+  page asks Musagh's own endpoint every 60 seconds.
+- If the provider is down, the last saved prices are shown with a "may not be current" warning.
+  Sales and price examples still refuse a rate older than the shop's maximum rate age.
+- Prices are always calculated from the 24K rate × karat / 24 (unchanged). 14K is display only.
+- The goldapi.dev free plan requires the link to goldapi.dev that is shown under the prices.
+
+**Automatic refresh without an open page** (optional, the database must be running):
+
+| Task | Command |
+|---|---|
+| Refresh every 10 minutes (Windows Task Scheduler) | `musagh-php\scripts\install-gold-price-task.cmd` |
+| Remove the scheduled task | `musagh-php\scripts\uninstall-gold-price-task.cmd` |
+| Refresh once by hand | `C:\xampp\php\php.exe musagh-php/scripts/refresh-gold-price.php` |
+
+Log: `%LOCALAPPDATA%\Musagh\gold-price-refresh.log`.
 
 ## Language
 
@@ -104,6 +154,8 @@ With the app running:
 ```
 C:\xampp\php\php.exe musagh-php/tests/auth_test.php     (sign-in, sessions, permissions)
 C:\xampp\php\php.exe musagh-php/tests/stage3_test.php   (shop registration, activation, branches, branch accounts)
+C:\xampp\php\php.exe musagh-php/tests/stage4_test.php   (pricing settings, gold rate, Gold Prices page, inventory)
+C:\xampp\php\php.exe musagh-php/tests/gold_prices_test.php   (goldapi.dev checks, karats, BHD, storage, auto-refresh, fallback; database only)
 ```
 
 The tests create temporary data (emails ending in `@musagh-test.invalid`, CR numbers starting

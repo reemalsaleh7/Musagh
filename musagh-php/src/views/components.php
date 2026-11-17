@@ -14,6 +14,7 @@ const STATUS_BADGE_COLOURS = [
     'in_transit' => 'info', 'approved' => 'info', 'in_progress' => 'info', 'in_review' => 'info',
     'rejected' => 'danger', 'expired' => 'danger', 'issue_reported' => 'danger', 'suspended' => 'danger',
     'valid' => 'success', 'upcoming' => 'info', 'resolved' => 'success',
+    'used' => 'success', 'refunded' => 'success', 'released' => 'success',
 ];
 
 /** e.g. status_badge('acc', 'invited') shows "مدعو / Invited" in amber. */
@@ -103,6 +104,39 @@ function render_item_thumbnail(array $item, int $size = 44): void
       <?php endif; ?>
     </div>
     <?php
+}
+
+/**
+ * A dashboard stat card: icon, label, main value and an optional hint line.
+ * $value_html and $hint_html are HTML built by the caller (already escaped).
+ * $tone: '' | 'success' | 'warning' | 'danger' colours the hint line.
+ */
+function render_stat_card(string $icon_name, string $label_ar, string $label_en, string $value_html,
+                          string $hint_html = '', string $tone = '', string $id = ''): void
+{
+    $id_attribute = $id === '' ? '' : ' id="' . escape_html($id) . '"';
+    ?>
+    <div class="panel stat-card"<?= $id_attribute ?>>
+      <div class="stat-card-icon" aria-hidden="true"><?= icon($icon_name) ?></div>
+      <div class="stat-card-body">
+        <?= bilingual($label_ar, $label_en, 'div', 'stat-label') ?>
+        <div class="stat-card-value num"><?= $value_html ?></div>
+        <?php if ($hint_html !== ''): ?>
+          <div class="stat-card-hint<?= $tone === '' ? '' : ' stat-card-hint-' . escape_html($tone) ?>"><?= $hint_html ?></div>
+        <?php endif; ?>
+      </div>
+    </div>
+    <?php
+}
+
+/** A date and time (Bahrain time) as YYYY-MM-DD HH:MM, left-to-right even inside Arabic text. */
+function format_date_time(?string $time): string
+{
+    if ($time === null) {
+        return '—';
+    }
+    $moment = (new DateTimeImmutable($time))->setTimezone(new DateTimeZone('Asia/Bahrain'));
+    return '<span class="ltr num">' . $moment->format('Y-m-d H:i') . '</span>';
 }
 
 /** Dates are shown as YYYY-MM-DD, left-to-right even inside Arabic text. */
