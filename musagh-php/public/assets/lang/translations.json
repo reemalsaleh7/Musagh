@@ -983,6 +983,100 @@
         "التقارير",
         "Reports"
     ],
+
+    "activity.discount_approved": [
+        "الموافقة على خصم",
+        "Discount approved"
+    ],
+    "activity.discount_rejected": [
+        "رفض خصم",
+        "Discount rejected"
+    ],
+    "activity.return_approved": [
+        "الموافقة على مرتجع",
+        "Return approved"
+    ],
+    "activity.return_rejected": [
+        "رفض مرتجع",
+        "Return rejected"
+    ],
+    "activity.transfer_resolved": [
+        "حسم مشكلة تحويل",
+        "Transfer issue resolved"
+    ],
+    "activity.item_released": [
+        "إعادة قطعة إلى المخزون بعد الفحص",
+        "Item released after inspection"
+    ],
+    "record.discount": [
+        "طلب خصم",
+        "Discount request"
+    ],
+    "record.return": [
+        "طلب مرتجع",
+        "Return request"
+    ],
+    "record.transfer": [
+        "تحويل",
+        "Transfer"
+    ],
+    "approval.pending": [
+        "بانتظار القرار",
+        "Waiting"
+    ],
+    "approval.approved": [
+        "تمت الموافقة",
+        "Approved"
+    ],
+    "approval.rejected": [
+        "مرفوض",
+        "Rejected"
+    ],
+    "approval.used": [
+        "استُخدم في البيع",
+        "Used in a sale"
+    ],
+    "approval.refunded": [
+        "تم الاسترداد",
+        "Refunded"
+    ],
+    "approval.issue_reported": [
+        "مشكلة مُبلَّغ عنها",
+        "Issue reported"
+    ],
+    "approval.resolved": [
+        "تم الحسم",
+        "Resolved"
+    ],
+    "approval.released": [
+        "أُعيدت للمخزون",
+        "Released"
+    ],
+    "err.ALREADY_DECIDED": [
+        "تم اتخاذ قرار في هذا الطلب مسبقًا.",
+        "A decision has already been made on this request."
+    ],
+"err.ITEM_NOT_SOLD": [
+  "القطعة ليست في حالة مباع، ولا يمكن معالجة إرجاعها.",
+  "The item is not in the sold state, so its return cannot be processed."
+],
+    "err.ITEM_NOT_IN_INSPECTION": [
+        "القطعة ليست بانتظار الفحص.",
+        "The item is not awaiting inspection."
+    ],
+    "err.ITEM_IN_TRANSFER": [
+        "القطعة في تحويل مفتوح بين الفروع.",
+        "The item is in an open transfer between branches."
+    ],
+    "err.TRANSFER_STATE_MISMATCH": [
+        "حالة القطعة لا تطابق حالة التحويل. راجع القطعة قبل الحسم.",
+        "The item does not match the transfer state. Check the item before resolving."
+    ],
+    "err.BRANCH_INACTIVE": [
+        "الفرع موقوف.",
+        "The branch is inactive."
+    ],
+
     "err.SETTINGS_UNAVAILABLE": ["إعدادات التسعير غير متوفرة. تواصل مع المدير.", "Pricing settings are unavailable. Contact your manager."],
     "err.RATE_STALE": ["سعر الذهب غير متوفر أو قديم. حدّثه قبل التسعير.", "The gold rate is missing or stale. Refresh it before pricing."],
     "err.PRICE_TOO_LARGE": ["المبلغ يتجاوز نطاق الحساب الآمن.", "The amount exceeds the safe calculation range."],
@@ -991,7 +1085,6 @@
     "err.QUOTE_CHANGED": ["تغير السعر أو بيانات القطعة. حدّث السعر وراجع الإجمالي.", "The quote or item details changed. Refresh the quote and review the total."],
     "err.QUOTE_REQUIRED": ["أضف القطع وحدّث السعر أولًا.", "Add items and refresh the quote first."],
     "err.PAYMENT_INVALID": ["اختر طريقة الدفع وأدخل مرجع البطاقة أو التحويل.", "Choose a payment method and provide a card or transfer reference."],
-    "err.ITEM_NOT_SOLD": ["حالة القطعة لا تسمح بإرجاعها من هذه الفاتورة.", "The item state does not allow a return from this invoice."],
     "err.RETURN_INVALID": ["بيانات طلب الإرجاع لا تطابق البيع الأصلي.", "The return request does not match the original sale."],
     "err.CONDITION_REQUIRED": ["أكّد حالة القطعة واستلامها وتوفرها.", "Confirm receipt, condition and availability of the returned item."],
     "activity.item_sold": ["بيع القطعة", "Item sold"],
@@ -999,4 +1092,5 @@
     "activity.item_received": ["استلام القطعة", "Item received"],
     "activity.item_return_requested": ["طلب إرجاع القطعة", "Item return requested"],
     "activity.item_refunded": ["رد مبلغ القطعة", "Item refunded"]
+
 }

@@ -130,10 +130,13 @@ render_page_header('لوحة المدير', 'Manager dashboard',
           : count_html($sales['today_count'], 'فاتورة', 'invoices') . ' · ' . weight_html($sales['today_weight_mg']) . ' ' . bilingual('ذهب', 'gold'),
       '', 'stat-sales-today');
 
-  $waiting = $pending['discounts'] + $pending['returns'];
+  $waiting = $pending['discounts'] + $pending['returns'] + $pending['transfer_issues'] + $pending['inspection'];
   render_stat_card('clock', 'بانتظار الموافقة', 'Awaiting approval', '<span class="ltr">' . $waiting . '</span>',
       count_html($pending['discounts'], 'خصم', 'discounts') . ' · ' . count_html($pending['returns'], 'إرجاع', 'returns') . ' · '
-      . count_html($pending['transfers'], 'تحويل في الطريق', 'transfers in transit'),
+      . count_html($pending['transfers'], 'تحويل في الطريق', 'transfers in transit')
+      . ($pending['transfer_issues'] > 0 ? ' · ' . count_html($pending['transfer_issues'], 'مشكلة تحويل', 'transfer issues') : '')
+      . ($pending['inspection'] > 0 ? ' · ' . count_html($pending['inspection'], 'بانتظار الفحص', 'awaiting inspection') : '')
+      . ' · <a class="small-link" href="/approvals.php">' . bilingual('مراجعة الطلبات', 'Review requests') . '</a>',
       $waiting > 0 ? 'warning' : '', 'stat-pending');
 
   render_stat_card('building-2', 'الفروع النشطة', 'Active branches',
