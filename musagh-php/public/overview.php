@@ -194,7 +194,10 @@ render_page_header('لوحة المدير', 'Manager dashboard',
     <section class="panel dashboard-panel" id="dashboard-sales">
       <div class="section-title-row">
         <?= bilingual('آخر المبيعات', 'Recent sales', 'h2', 'section-title') ?>
-        <a class="button button-ghost button-small" href="/invoices.php"><?= translated('nav.invoices') ?></a>
+        <span>
+          <a class="button button-ghost button-small" href="/sales-reports.php"><?= bilingual('تقارير المبيعات', 'Sales reports') ?></a>
+          <a class="button button-ghost button-small" href="/invoices.php"><?= translated('nav.invoices') ?></a>
+        </span>
       </div>
       <?php if ($dashboard['recent'] === []): ?>
         <?php render_empty_state('receipt-text', 'لا توجد مبيعات بعد', 'No sales yet',
