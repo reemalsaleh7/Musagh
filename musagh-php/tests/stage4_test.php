@@ -20,6 +20,13 @@ require_once __DIR__ . '/../src/inventory.php';
 
 $suffix = bin2hex(random_bytes(4));
 
+/** Existing registration cases submit a fresh intent, as the review form now does. */
+function post_stage4_registration(array &$browser, array $body): array
+{
+    $body['idempotency_key'] = bin2hex(random_bytes(16));
+    return post_api($browser, '/api/inventory/register-items.php', $body);
+}
+
 /* ---------- Test data ---------- */
 
 function insert_row(PDO $database, string $sql, array $params): int
@@ -69,6 +76,7 @@ function delete_test_data(PDO $database, string $suffix): void
     $database->exec("DELETE FROM activity_log WHERE shop_id IN ({$shops})");
     $database->exec("DELETE FROM items WHERE shop_id IN ({$shops})");
     $database->exec("DELETE FROM item_types WHERE shop_id IN ({$shops})");
+    $database->exec("DELETE FROM inventory_registration_requests WHERE shop_id IN ({$shops})");
     $database->exec("DELETE FROM accounts WHERE shop_id IN ({$shops})");
     $database->exec("DELETE FROM branches WHERE shop_id IN ({$shops})");
     $database->exec("DELETE FROM shop_settings WHERE shop_id IN ({$shops})");
@@ -238,7 +246,7 @@ function test_gold_prices_page(PDO $database, array $shop): void
     check('items can still only be 24K, 22K, 21K or 18K', KARATS === [24, 22, 21, 18]);
     $seller = signed_in($shop, 'seller');
     $before = count_items($database, $shop['id']);
-    $response = post_api($seller, '/api/inventory/register-items.php', ['rows' => [item_row(['karat' => '14'])]]);
+    $response = post_stage4_registration($seller, ['rows' => [item_row(['karat' => '14'])]]);
     check('registering a 14K item is refused', $response['status'] !== 200 && count_items($database, $shop['id']) === $before);
 }
 
@@ -248,7 +256,7 @@ function test_registration(PDO $database, array &$shop, array $other): void
     $view_only = signed_in($shop, 'view_only');
     check('a branch without the inventory permission can still view inventory', http_request($view_only, 'GET', '/inventory.php', null, false)['status'] === 200);
     check('... but cannot open Quick entry (403)', http_request($view_only, 'GET', '/inventory-new.php', null, false)['status'] === 403);
-    check('... or register items through the API (403)', post_api($view_only, '/api/inventory/register-items.php', ['rows' => [item_row()]])['status'] === 403);
+    check('... or register items through the API (403)', post_stage4_registration($view_only, ['rows' => [item_row()]])['status'] === 403);
 
     $seller = signed_in($shop, 'seller');
     $page = http_request($seller, 'GET', '/inventory-new.php', null, false);
@@ -260,10 +268,10 @@ function test_registration(PDO $database, array &$shop, array $other): void
         && !isset($errors['0']) && ($errors['1']['weight_g'] ?? '') === 'required' && ($errors['1']['karat'] ?? '') === 'invalid_choice');
     check('checking saves nothing', count_items($database, $shop['id']) === 0);
 
-    $response = post_api($seller, '/api/inventory/register-items.php', ['rows' => [item_row(), item_row(['cost_bhd' => 'free'])]]);
+    $response = post_stage4_registration($seller, ['rows' => [item_row(), item_row(['cost_bhd' => 'free'])]]);
     check('one bad row means nothing is saved (all or nothing)', $response['status'] === 422 && count_items($database, $shop['id']) === 0);
 
-    $response = post_api($seller, '/api/inventory/register-items.php', ['rows' => [
+    $response = post_stage4_registration($seller, ['rows' => [
         item_row(['description_ar' => '<img src=x onerror=alert(1)>']),
         item_row(['type' => 'bracelet', 'karat' => '22', 'weight_g' => '12.8', 'cost_bhd' => '520.5', 'making_basis' => 'per_item', 'making_value' => '15']),
         item_row(['type' => 'necklace', 'karat' => '18', 'weight_g' => '8.1', 'cost_bhd' => '260', 'fees_bhd' => '0']),
@@ -283,7 +291,7 @@ function test_registration(PDO $database, array &$shop, array $other): void
 
     $manager = signed_in($shop, 'manager');
     post_api($manager, '/api/set-active-branch.php', ['branch_id' => $shop['branch_b']]);
-    $response = post_api($manager, '/api/inventory/register-items.php', ['rows' => [item_row(['weight_g' => '3'])]]);
+    $response = post_stage4_registration($manager, ['rows' => [item_row(['weight_g' => '3'])]]);
     $shop['branch_b_item'] = $response['json']['items'][0] ?? ['id' => 0, 'code' => ''];
     check('a manager registers into the branch chosen in the top bar',
         count_items($database, $shop['id'], 'AND branch_id = :branch', ['branch' => $shop['branch_b']]) === 1);
@@ -420,7 +428,7 @@ function test_item_types(PDO $database, array &$shop, array $other): void
     $page = http_request($manager, 'GET', '/inventory.php', null, false)['body'];
     check('the type appears in the inventory type filter', str_contains($page, 'value="' . $type['key'] . '"'));
 
-    $response = post_api($seller, '/api/inventory/register-items.php', ['rows' => [
+    $response = post_stage4_registration($seller, ['rows' => [
         item_row(['type' => $type['key']]), item_row(['type' => 'anklet']), item_row(['type' => 'خلخال']),
     ]]);
     check('items can be saved with the new type (by key, English or Arabic name)', $response['status'] === 200
@@ -573,10 +581,10 @@ function test_cost_warning(PDO $database, array $shop): void
         && (array) $response['json']['row_errors'] === []);
 
     $rows = [item_row(['weight_g' => '10', 'cost_bhd' => $low_cost])];
-    $response = post_api($seller, '/api/inventory/register-items.php', ['rows' => $rows]);
+    $response = post_stage4_registration($seller, ['rows' => $rows]);
     check('saving an unusual cost needs confirmation (nothing saved yet)', $response['status'] === 409
         && ($response['json']['error'] ?? '') === 'COST_NEEDS_CONFIRMATION' && count_items($database, $shop['id']) === $before);
-    $response = post_api($seller, '/api/inventory/register-items.php', ['rows' => $rows, 'confirm_cost_warnings' => true]);
+    $response = post_stage4_registration($seller, ['rows' => $rows, 'confirm_cost_warnings' => true]);
     check('after confirming, the item is saved with the cost exactly as entered', $response['status'] === 200
         && count_items($database, $shop['id'], 'AND cost_fils = :cost', ['cost' => parse_bhd_to_fils($low_cost)]) === 1);
 }

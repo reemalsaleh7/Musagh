@@ -827,6 +827,14 @@
         "أضف قطعة واحدة على الأقل.",
         "Add at least one item."
     ],
+    "err.IDEMPOTENCY_KEY_INVALID": [
+        "مفتاح الحفظ مفقود أو غير صالح. أعد تحميل صفحة تسجيل القطع.",
+        "The save request key is missing or invalid. Reload the item registration page."
+    ],
+    "err.IDEMPOTENCY_KEY_CONFLICT": [
+        "استُخدم مفتاح الحفظ لبيانات أو فرع مختلف. راجع القطع المحفوظة قبل بدء دفعة جديدة.",
+        "This save key was already used for different item data or a different branch. Check the saved items before starting a new batch."
+    ],
     "err.TOO_MANY_ROWS": [
         "الحد الأقصى 200 قطعة في الدفعة الواحدة.",
         "The maximum is 200 items per batch."
@@ -975,6 +983,7 @@
         "التقارير",
         "Reports"
     ],
+
     "activity.discount_approved": [
         "الموافقة على خصم",
         "Discount approved"
@@ -1047,10 +1056,10 @@
         "تم اتخاذ قرار في هذا الطلب مسبقًا.",
         "A decision has already been made on this request."
     ],
-    "err.ITEM_NOT_SOLD": [
-        "القطعة لم تعد مباعة، فلا يمكن الموافقة على إرجاعها.",
-        "The item is no longer sold, so its return cannot be approved."
-    ],
+"err.ITEM_NOT_SOLD": [
+  "القطعة ليست في حالة مباع، ولا يمكن معالجة إرجاعها.",
+  "The item is not in the sold state, so its return cannot be processed."
+],
     "err.ITEM_NOT_IN_INSPECTION": [
         "القطعة ليست بانتظار الفحص.",
         "The item is not awaiting inspection."
@@ -1066,5 +1075,22 @@
     "err.BRANCH_INACTIVE": [
         "الفرع موقوف.",
         "The branch is inactive."
-    ]
+    ],
+
+    "err.SETTINGS_UNAVAILABLE": ["إعدادات التسعير غير متوفرة. تواصل مع المدير.", "Pricing settings are unavailable. Contact your manager."],
+    "err.RATE_STALE": ["سعر الذهب غير متوفر أو قديم. حدّثه قبل التسعير.", "The gold rate is missing or stale. Refresh it before pricing."],
+    "err.PRICE_TOO_LARGE": ["المبلغ يتجاوز نطاق الحساب الآمن.", "The amount exceeds the safe calculation range."],
+    "err.DISCOUNT_NEGATIVE": ["لا يمكن أن يكون الخصم سالبًا.", "The discount cannot be negative."],
+    "err.APPROVAL_NOT_REQUIRED": ["هذا الخصم لا يحتاج موافقة إضافية.", "This discount does not require additional approval."],
+    "err.QUOTE_CHANGED": ["تغير السعر أو بيانات القطعة. حدّث السعر وراجع الإجمالي.", "The quote or item details changed. Refresh the quote and review the total."],
+    "err.QUOTE_REQUIRED": ["أضف القطع وحدّث السعر أولًا.", "Add items and refresh the quote first."],
+    "err.PAYMENT_INVALID": ["اختر طريقة الدفع وأدخل مرجع البطاقة أو التحويل.", "Choose a payment method and provide a card or transfer reference."],
+    "err.RETURN_INVALID": ["بيانات طلب الإرجاع لا تطابق البيع الأصلي.", "The return request does not match the original sale."],
+    "err.CONDITION_REQUIRED": ["أكّد حالة القطعة واستلامها وتوفرها.", "Confirm receipt, condition and availability of the returned item."],
+    "activity.item_sold": ["بيع القطعة", "Item sold"],
+    "activity.item_dispatched": ["إرسال القطعة", "Item dispatched"],
+    "activity.item_received": ["استلام القطعة", "Item received"],
+    "activity.item_return_requested": ["طلب إرجاع القطعة", "Item return requested"],
+    "activity.item_refunded": ["رد مبلغ القطعة", "Item refunded"]
+
 }
