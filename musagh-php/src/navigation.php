@@ -14,7 +14,7 @@ function get_navigation_items(array $account): array
             ['/admin.php',          'nav.overview', 'layout-dashboard'],
             ['/admin-shops.php',    'nav.shops',    'store'],
             ['/admin-renewals.php', 'nav.renewals', 'refresh-ccw'],
-            ['/support.php',        'nav.support',  'life-buoy'],
+            ['/admin-support.php',  'nav.support',  'life-buoy'],   // The administrator's view of all shops' tickets
             ['/account.php',        'nav.account',  'circle-user'],
         ];
     }

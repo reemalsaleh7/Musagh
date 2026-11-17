@@ -12,8 +12,9 @@ const STATUS_BADGE_COLOURS = [
     'pending' => 'warning', 'pending_activation' => 'warning', 'invited' => 'warning', 'expiring' => 'warning',
     'open' => 'warning', 'pending_inspection' => 'warning',
     'in_transit' => 'info', 'approved' => 'info', 'in_progress' => 'info', 'in_review' => 'info',
-    'rejected' => 'danger', 'expired' => 'danger', 'issue_reported' => 'danger',
-    'used' => 'success', 'refunded' => 'success', 'resolved' => 'success', 'released' => 'success',
+    'rejected' => 'danger', 'expired' => 'danger', 'issue_reported' => 'danger', 'suspended' => 'danger',
+    'valid' => 'success', 'upcoming' => 'info', 'resolved' => 'success',
+    'used' => 'success', 'refunded' => 'success', 'released' => 'success',
 ];
 
 /** e.g. status_badge('acc', 'invited') shows "مدعو / Invited" in amber. */
@@ -142,6 +143,12 @@ function format_date_time(?string $time): string
 function format_date(?string $date): string
 {
     return $date === null ? '—' : '<span class="ltr num">' . escape_html(substr($date, 0, 10)) . '</span>';
+}
+
+/** Text that stays left-to-right inside Arabic text: CR numbers, ticket numbers, dates (see .isolate-ltr). */
+function ltr_text(string $text): string
+{
+    return '<bdi class="isolate-ltr">' . escape_html($text) . '</bdi>';
 }
 
 /** Basis points as a percentage, e.g. 750 -> "7.5%". */

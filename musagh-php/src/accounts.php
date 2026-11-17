@@ -36,7 +36,7 @@ function can_manage_account(array $actor, array $target): bool
  */
 function resend_activation(array $actor, array $target): ?string
 {
-    if ($target['status'] !== 'invited') {
+    if ($target['status'] !== 'invited' || shop_is_closed($target['shop_id'])) {
         return null;
     }
 
@@ -58,6 +58,17 @@ function resend_activation(array $actor, array $target): ?string
 
     send_activation_email($target['email'], $target['display_name_ar'], $token);
     return $token;
+}
+
+/** True when the account's shop is suspended or its registration was cancelled (no new activation links). */
+function shop_is_closed($shop_id): bool
+{
+    if ($shop_id === null) {
+        return false;
+    }
+    $statement = get_database_connection()->prepare("SELECT status IN ('suspended', 'cancelled') FROM shops WHERE id = :id");
+    $statement->execute(['id' => $shop_id]);
+    return $statement->fetchColumn() === true;
 }
 
 /**

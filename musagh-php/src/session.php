@@ -63,6 +63,12 @@ function sign_in_session(int $account_id): void
 
 function sign_out_current_session(): void
 {
+    // A customer display paired with this session stops working at once (logout, expiry or lost access)
+    if (!empty($_SESSION['customer_display_key'])) {
+        get_database_connection()->prepare(
+            'UPDATE customer_display_sessions SET revoked_at = now() WHERE cashier_key_hash = :key AND revoked_at IS NULL'
+        )->execute(['key' => hash('sha256', $_SESSION['customer_display_key'])]);
+    }
     $_SESSION = [];
     if (ini_get('session.use_cookies')) {
         $cookie = session_get_cookie_params();

@@ -2060,3 +2060,94 @@ select.form-input { cursor: pointer; }
 
 /* Edit item page: the details that cannot be changed */
 .edit-fixed-details { margin-bottom: 1rem; }
+
+/* ---------- 11. Platform administrator: shop actions ---------- */
+
+.row-actions { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+.status-reason { max-width: 14rem; margin-top: 0.25rem; overflow-wrap: anywhere; }
+
+.button-danger {
+  background-color: var(--destructive);
+  border-color: var(--destructive);
+  color: #fff;
+}
+.button-danger:hover { filter: brightness(0.92); }
+
+.form-textarea { min-height: 4.5rem; resize: vertical; font-family: inherit; }
+
+/* ---------- 12. Shared fixes ---------- */
+
+/*
+ * The HTML "hidden" attribute must always hide an element. Without this rule, a class that sets
+ * "display" (e.g. .dialog-body { display: flex } or .button { display: inline-flex }) wins over it,
+ * and elements the scripts hide stay visible.
+ */
+[hidden] { display: none !important; }
+
+/* Text in the other writing direction inside a sentence (CR numbers, dates in Arabic text) */
+.isolate-ltr { direction: ltr; unicode-bidi: isolate; white-space: nowrap; }   /* Never split a code across lines */
+
+/* Coloured variants of .note for messages inside dialogs */
+.note-error   { border-color: var(--destructive); background-color: var(--danger-soft); color: var(--destructive); }
+.note-success { border-color: var(--success); background-color: var(--success-soft); color: var(--success); }
+.note-error svg, .note-success svg { color: inherit; }
+
+/* ---------- 13. Platform administrator: support tickets ---------- */
+.ticket-layout { display: grid; grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); gap: 1rem; align-items: start; margin-top: 1rem; }
+@media (max-width: 900px) { .ticket-layout { grid-template-columns: 1fr; } }
+
+.conversation { display: flex; flex-direction: column; gap: 0.75rem; margin: 0.75rem 0 1rem; padding: 0; list-style: none; }
+.message { padding: 0.625rem 0.875rem; border: 1px solid var(--border); border-radius: var(--radius); }
+.message-shop { background-color: var(--card); }
+.message-admin { background-color: oklch(0.94 0.035 84 / 0.6); border-color: oklch(0.652 0.086 80.4 / 0.5); }
+.message-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.375rem; margin-bottom: 0.25rem; font-size: 0.8125rem; }
+.message-text { margin: 0; white-space: normal; overflow-wrap: anywhere; }
+
+.ticket-conversation { padding: 1rem 1.25rem; }
+.reply-form, .status-form { margin-top: 0.75rem; }
+.status-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.5rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
+.status-form .form-field { min-width: 12rem; }
+/* The ticket details panel is narrow: a smaller label column leaves room for codes and dates */
+.ticket-layout .details-list div { grid-template-columns: 6.5rem minmax(0, 1fr); }
+.ticket-layout .details-list dd { min-width: 0; overflow-wrap: anywhere; }
+/* Codes stay on one line elsewhere, but inside the narrow ticket details they may wrap rather than overflow */
+.ticket-layout .details-list .isolate-ltr { white-space: normal; overflow-wrap: anywhere; }   /* Breaks at hyphens first */
+
+/* ---------- 14. Customer display (second monitor, read-only) ---------- */
+body.customer-display { min-height: 100vh; display: flex; flex-direction: column; background-color: var(--background); }
+.cd-header { display: flex; align-items: center; gap: 1.5rem; padding: 1rem 2rem; background-color: #4B191B; color: #f6efe3; }
+.cd-logo { height: 3rem; }
+.cd-shop { flex: 1; }
+.cd-shop-name { font-size: 1.5rem; font-weight: 600; }
+.cd-branch-name { font-size: 1rem; opacity: 0.85; }
+.cd-header-actions { display: flex; gap: 0.5rem; }
+.cd-header-button { color: #f6efe3; border: 1px solid rgb(246 239 227 / 0.4); }
+.cd-header-button:hover { background-color: rgb(246 239 227 / 0.12); }
+.cd-main { flex: 1; display: flex; padding: 1.5rem 2rem; }
+.cd-screen { flex: 1; display: flex; flex-direction: column; gap: 1rem; }
+.cd-message { align-items: center; justify-content: center; text-align: center; }
+.cd-message h1 { font-size: clamp(1.75rem, 4vw, 3rem); font-weight: 600; }
+.cd-message p { font-size: 1.25rem; color: var(--muted-foreground); }
+.cd-warning h1 { color: var(--destructive); }
+.cd-quotation-banner { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.75rem; padding: 0.75rem 1rem;
+  border: 1px solid var(--warning); border-radius: var(--radius); background-color: var(--warning-soft); color: var(--warning); font-size: 1.125rem; }
+.cd-table-wrapper { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background-color: var(--card); }
+.cd-table { width: 100%; border-collapse: collapse; font-size: 1.125rem; }
+.cd-table th { padding: 0.625rem 0.75rem; text-align: start; font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground); border-bottom: 1px solid var(--border); }
+.cd-table td { padding: 0.75rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+.cd-table .num { direction: ltr; text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cd-item-name { font-weight: 600; }
+.cd-item-detail { font-size: 0.9375rem; color: var(--muted-foreground); }
+.cd-line-total { font-weight: 600; }
+.cd-totals { display: grid; gap: 0.375rem; width: min(100%, 28rem); margin: 0 0 0 auto; font-size: 1.25rem; }
+[dir="rtl"] .cd-totals { margin: 0 auto 0 0; }
+.cd-totals div { display: flex; justify-content: space-between; gap: 1rem; }
+.cd-totals dd { margin: 0; direction: ltr; font-variant-numeric: tabular-nums; }
+.cd-grand-total { padding-top: 0.5rem; border-top: 2px solid var(--foreground); font-size: 1.75rem; font-weight: 700; }
+.cd-rate-note { font-size: 0.875rem; color: var(--muted-foreground); }
+
+/* Development harness for the customer display */
+.dev-display-panel { padding: 1rem 1.25rem; display: flex; flex-direction: column; gap: 0.75rem; margin-top: 1rem; }
+.dev-display-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.dev-display-row .form-input { width: auto; min-width: 12rem; }
+.dev-display-row .dev-discount { min-width: 7rem; }
