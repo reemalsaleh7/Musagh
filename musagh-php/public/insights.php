@@ -26,7 +26,8 @@ $account = require_capability_page('insights');
 $history = assistant_history();
 
 /** Icons for the suggested questions, in the order of assistant_examples(). */
-const ASSISTANT_EXAMPLE_ICONS = ['trending-up', 'coins', 'package', 'scale', 'building-2', 'clock', 'history'];
+const ASSISTANT_EXAMPLE_ICONS = ['chart-column', 'circle-check', 'trending-up', 'package', 'store', 'undo-2', 'arrow-left-right',
+                                 'coins', 'scale', 'building-2', 'clock', 'history'];
 const ASSISTANT_SIDEBAR_VISIBLE = 5;
 
 function bot_avatar(string $class): string
@@ -89,7 +90,7 @@ function render_assistant_message(array $message): void
             <?= bilingual($caption[0], $caption[1], 'p', 'ai-caption') ?>
           <?php endif; ?>
           <?php if (!empty($message['link'])): ?>
-            <a class="ai-link" href="<?= escape_html($message['link']) ?>"><?= bilingual('فتح صفحة القطعة', 'Open the item page') ?></a>
+            <a class="ai-link" href="<?= escape_html($message['link']) ?>"><?= bilingual(...($message['link_label'] ?? ['فتح صفحة القطعة', 'Open the item page'])) ?></a>
           <?php endif; ?>
           <?php if ($has_details): ?>
             <details class="ai-details">
@@ -165,8 +166,8 @@ render_app_start($account, '/insights.php', 'MUSAGH AI Assistant');
         <?= bilingual('عرض المزيد', 'Show more') ?><?= icon('chevron-down') ?>
       </button>
       <p class="ai-side-note"><?= bilingual(
-          'مساعد قائم على قواعد ثابتة، دون أي خدمة ذكاء اصطناعي خارجية. لا يقدّم توقعات، ولا يجيب عن المبيعات أو الموافقات في هذه النسخة. تُحفظ آخر 30 رسالة في جلستك فقط.',
-          'A rule-based assistant with no external AI service. It gives no forecasts, and does not answer about sales or approvals in this version. The last 30 messages are kept in your session only.') ?></p>
+          'مساعد قائم على قواعد ثابتة، دون أي خدمة ذكاء اصطناعي خارجية. يقرأ بيانات محلك فقط ولا يغيّر شيئًا، ولا يقدّم توقعات أو أرباحًا. تُحفظ آخر 30 رسالة في جلستك فقط.',
+          'A rule-based assistant with no external AI service. It only reads your shop\'s data and never changes it, and gives no forecasts or profit figures. The last 30 messages are kept in your session only.') ?></p>
     </aside>
 
     <section class="ai-main" aria-label="<?= tx('المحادثة', 'Conversation') ?>" data-ar-title="المحادثة" data-en-title="Conversation">
