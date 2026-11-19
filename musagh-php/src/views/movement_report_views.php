@@ -12,15 +12,7 @@
  */
 
 require_once __DIR__ . '/components.php';
-
-const REPORT_PERIOD_LABELS = [
-    'today'      => ['اليوم', 'Today'],
-    'this_week'  => ['هذا الأسبوع', 'This week'],
-    'this_month' => ['هذا الشهر', 'This month'],
-    'last_month' => ['الشهر الماضي', 'Last month'],
-    'this_year'  => ['هذه السنة', 'This year'],
-    'custom'     => ['فترة مخصصة', 'Custom range'],
-];
+require_once __DIR__ . '/../report_periods.php';   // REPORT_PERIOD_LABELS
 
 /**
  * Movements this report does NOT include, and why. Shown as "Not available" instead of a zero,

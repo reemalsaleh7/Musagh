@@ -17,6 +17,8 @@ require_once __DIR__ . '/test_helpers.php';
 require_once __DIR__ . '/../src/database.php';
 require_once __DIR__ . '/../src/gold_rates.php';
 require_once __DIR__ . '/../src/activity_log.php';
+require_once __DIR__ . '/../src/dashboard.php';
+require_once __DIR__ . '/../src/sales_reports.php';
 require_once __DIR__ . '/../src/permissions.php';
 
 date_default_timezone_set('Asia/Bahrain');
@@ -380,6 +382,114 @@ function test_filter_reading(): void
     check('LIKE wildcards are escaped', escape_like('50%_off\\') === '50\\%\\_off\\\\');
 }
 
+/* ---------- Gross / refunds / net, shop-wide branch card ---------- */
+
+function test_dashboard_period_sales(PDO $database, array $main, array $other, array $data): void
+{
+    echo "\nDashboard: gross sales, completed refunds and net sales in the period\n";
+    $manager = signed_in($main, 'manager', 'musagh_lang=en');
+    $old_day = date('Y-m-d', strtotime('-40 days'));
+    $old_same_year = date('Y', strtotime('-40 days')) === date('Y');
+
+    $body = http_request($manager, 'GET', '/overview.php', null, false)['body'];
+    check('default period (this month): gross = 123.456 BHD (the 40-day-old invoice and the other shop are excluded)',
+        str_starts_with(stat_value($body, 'stat-gross-sales'), '123.456') && str_starts_with(stat_hint($body, 'stat-gross-sales'), '1 '));
+    check('no refunds completed: refunds = 0.000, net = gross',
+        str_starts_with(stat_value($body, 'stat-refunds'), '0.000') && str_starts_with(stat_value($body, 'stat-net-sales'), '123.456'));
+    check('existing invoice totals are unchanged (sales today 123.456 BHD)', str_starts_with(stat_value($body, 'stat-sales-today'), '123.456'));
+    check('the period line names the period and the branch scope',
+        str_contains(section_html($body, 'dashboard-period-sales'), 'This month') && str_contains(section_html($body, 'dashboard-period-sales'), 'All branches'));
+
+    $body = http_request($manager, 'GET', '/overview.php?period=custom&from=' . $old_day . '&to=' . $old_day, null, false)['body'];
+    check('custom range on the old invoice\'s day: gross = 50.000 BHD from 1 invoice',
+        str_starts_with(stat_value($body, 'stat-gross-sales'), '50.000') && str_starts_with(stat_hint($body, 'stat-gross-sales'), '1 '));
+    check('custom range: the dates are kept in the filter', str_contains($body, 'value="' . $old_day . '"'));
+    check('custom range: sales today still shows 123.456 BHD', str_starts_with(stat_value($body, 'stat-sales-today'), '123.456'));
+
+    $body = http_request($manager, 'GET', '/overview.php?period=this_year&branch=' . $main['branches']['B'], null, false)['body'];
+    check('branch filter + period: branch B this year = ' . ($old_same_year ? '50.000' : '0.000'),
+        str_starts_with(stat_value($body, 'stat-gross-sales'), $old_same_year ? '50.000' : '0.000'));
+    $body = http_request($manager, 'GET', '/overview.php?period=this_year&branch=' . $main['branches']['A'], null, false)['body'];
+    check('branch filter + period: branch A this year = 123.456', str_starts_with(stat_value($body, 'stat-gross-sales'), '123.456'));
+    check('the sales reports link keeps the period and branch',
+        str_contains($body, 'href="/sales-reports.php?period=this_year&amp;branch=' . $main['branches']['A'] . '"'));
+
+    $body = http_request($manager, 'GET', '/overview.php?period=this_year&branch=' . $other['branches']['X'], null, false)['body'];
+    check("another shop's branch is ignored: never the other shop's 999.999", !str_contains(section_html($body, 'dashboard-period-sales'), '999.999'));
+    $body = http_request($manager, 'GET', '/overview.php?period=custom&from=bad', null, false)['body'];
+    check('an incomplete custom range shows a note and falls back to this month',
+        str_contains($body, 'For a custom range, choose both') && str_starts_with(stat_value($body, 'stat-gross-sales'), '123.456'));
+    check('Arabic labels are present for switching', str_contains($body, 'data-ar="صافي المبيعات" data-en="Net sales"')
+        && str_contains($body, 'data-ar="المبالغ المستردة" data-en="Completed refunds"'));
+
+    // Refund rules on real rows, inside a transaction that is rolled back (no gold rate or sale is left behind)
+    $database->beginTransaction();
+    try {
+        $rate_id = insert_row($database, "INSERT INTO gold_rates (karat, price_per_unit_fils, source) VALUES (24, 40000, 'test')", []);
+        $sale_id = add_sale($database, $main, 'A', 'TEST-INV-' . $main['suffix'] . '-R', 30000, 0, date('c'));
+        $add_refund = function (string $branch, string $status, int $fils, ?string $refunded_at) use ($database, $main, $sale_id, $rate_id) {
+            $item = add_item($database, $main, $branch, 22, 1000, 1000, 'sold');
+            $line = add_sale_line($database, $sale_id, $item, 1000, $rate_id);
+            insert_row($database, "INSERT INTO return_requests (shop_id, branch_id, sale_id, sale_line_id, item_id, reason, paid_fils, status, requested_by, refund_fils, refunded_at)
+                                   VALUES (:shop, :branch, :sale, :line, :item, 'test', :fils, :status, :by, :refund, CAST(:at AS timestamptz))",
+                ['shop' => $main['id'], 'branch' => $main['branches'][$branch], 'sale' => $sale_id, 'line' => $line, 'item' => $item,
+                 'fils' => $fils, 'status' => $status, 'by' => $main['accounts']['manager'], 'refund' => $refunded_at === null ? null : $fils, 'at' => $refunded_at]);
+        };
+        $add_refund('A', 'refunded', 20000, date('c'));                          // completed now, branch A
+        $add_refund('B', 'refunded', 7000, date('c', strtotime('-40 days')));    // completed 40 days ago, branch B
+        $add_refund('A', 'approved', 5000, null);                                // approved, not refunded yet
+
+        $month = get_period_sales_summary($main['id'], null, resolve_report_period(['period' => 'this_month']));
+        check('this month: gross 153.456, 1 completed refund of 20.000, net 133.456 (approved-only and older refunds excluded)',
+            $month['gross_fils'] === 153456 && $month['refunds'] === 1 && $month['refund_fils'] === 20000 && $month['net_fils'] === 133456);
+        $branch_b = get_period_sales_summary($main['id'], $main['branches']['B'], resolve_report_period(['period' => 'custom', 'from' => $old_day, 'to' => $old_day]));
+        check('custom day 40 days ago, branch B: gross 50.000, refund 7.000, net 43.000',
+            $branch_b['gross_fils'] === 50000 && $branch_b['refund_fils'] === 7000 && $branch_b['net_fils'] === 43000);
+        $branch_a_old = get_period_sales_summary($main['id'], $main['branches']['A'], resolve_report_period(['period' => 'custom', 'from' => $old_day, 'to' => $old_day]));
+        check('branch A on that day: no refunds (branch B\'s refund is not counted)', $branch_a_old['refund_fils'] === 0 && $branch_a_old['refunds'] === 0);
+        $other_shop = get_period_sales_summary($other['id'], null, resolve_report_period(['period' => 'this_month']));
+        check("the other shop's summary has none of this shop's refunds", $other_shop['refund_fils'] === 0 && $other_shop['gross_fils'] === 999999);
+        // The dashboard and the sales reports must give the same totals for the same period and branch
+        $branches = list_shop_branches($main['id']);
+        $sellers = list_shop_sellers($main['id']);
+        foreach ([
+            'this month, all branches' => ['period' => 'this_month'],
+            'today, branch A'          => ['period' => 'today', 'branch' => (string) $main['branches']['A']],
+            'old day, branch B'        => ['period' => 'custom', 'from' => $old_day, 'to' => $old_day, 'branch' => (string) $main['branches']['B']],
+            'this year, all branches'  => ['period' => 'this_year'],
+        ] as $label => $query) {
+            $filters = read_sales_filters($query, $branches, $sellers);
+            $report = build_sales_report($main['id'], $filters, $branches);
+            $dash = get_period_sales_summary($main['id'], $filters['branch_id'], $filters['period']);
+            check("dashboard = sales reports ({$label}): gross, invoices and refunds",
+                $dash['gross_fils'] === (int) $report['summary']['total_fils'] && $dash['invoices'] === (int) $report['summary']['invoices']
+                && $dash['refund_fils'] === (int) $report['refunds']['refund_fils'] && $dash['refunds'] === (int) $report['refunds']['refunds']);
+        }
+        $filters = read_sales_filters(['period' => 'today'], $branches, $sellers);
+        $report = build_sales_report($main['id'], $filters, $branches);
+        check('sales reports include a sale and a refund recorded in this same second (microsecond period end)',
+            (int) $report['summary']['total_fils'] === 153456 && (int) $report['refunds']['refund_fils'] === 20000);
+        $today_a = get_period_sales_summary($main['id'], $main['branches']['A'], resolve_report_period(['period' => 'today']));
+        $add_refund('A', 'refunded', 200000, date('c'));
+        $negative = get_period_sales_summary($main['id'], $main['branches']['A'], resolve_report_period(['period' => 'today']));
+        check('net can go below zero when refunds exceed the period\'s sales', $negative['net_fils'] === $today_a['net_fils'] - 200000 && $negative['net_fils'] < 0);
+    } finally {
+        $database->rollBack();
+    }
+}
+
+function test_branch_card_is_shop_wide(array $main): void
+{
+    echo "\nDashboard: active branches is shop-wide\n";
+    $manager = signed_in($main, 'manager', 'musagh_lang=en');
+    $all = http_request($manager, 'GET', '/overview.php', null, false)['body'];
+    $branch_a = http_request($manager, 'GET', '/overview.php?branch=' . $main['branches']['A'], null, false)['body'];
+    check('the card is labelled as whole shop in both languages',
+        str_contains($all, 'data-ar="الفروع النشطة (كل المحل)" data-en="Active branches (whole shop)"'));
+    check('the hint says the branch filter does not change it', str_contains(stat_hint($all, 'stat-branches'), 'Shop-wide, not affected by the branch filter'));
+    check('the numbers stay 2 / 3 when one branch is selected', stat_value($branch_a, 'stat-branches') === '2 / 3' && stat_value($all, 'stat-branches') === '2 / 3');
+}
+
 /* ---------- Run ---------- */
 
 $database = get_database_connection();
@@ -453,6 +563,8 @@ try {
     test_dashboard_branch_filter($main);
     test_dashboard_empty_and_language($empty, $main);
     test_activity_log($database, $main, $other);
+    test_dashboard_period_sales($database, $main, $other, $data);
+    test_branch_card_is_shop_wide($main);
 } finally {
     delete_test_data($database, $suffix);
 }

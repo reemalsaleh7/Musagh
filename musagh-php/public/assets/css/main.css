@@ -1425,6 +1425,9 @@ select.form-input { cursor: pointer; }
 }
 
 .dashboard-filter .form-input { width: auto; }
+.dashboard-filter { flex-wrap: wrap; justify-content: flex-end; }
+.dashboard-filter .filter-date { display: flex; align-items: center; gap: 0.375rem; }
+.dashboard-filter .filter-date[hidden] { display: none; }
 
 .karat-bars {
   display: flex;
@@ -1740,6 +1743,7 @@ select.form-input { cursor: pointer; }
   .dashboard-stats { grid-template-columns: 1fr; }
   .dashboard-filter { width: 100%; }
   .dashboard-filter .form-input { flex: 1; }
+  .dashboard-filter .filter-date { width: 100%; }
   .activity-filters .filter-date { width: 100%; }
   .activity-filters .filter-date .form-input { flex: 1; }
 }

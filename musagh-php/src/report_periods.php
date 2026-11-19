@@ -20,6 +20,16 @@ const DEFAULT_REPORT_PERIOD = 'this_month';
 const DAILY_CHART_MAX_DAYS = 62;
 const CUSTOM_PERIOD_MAX_DAYS = 3660;   // About ten years: keeps the monthly chart a sensible size
 
+/** Period names in Arabic and English (used by the dashboard's period filter). */
+const REPORT_PERIOD_LABELS = [
+    'today'      => ['اليوم', 'Today'],
+    'this_week'  => ['هذا الأسبوع', 'This week'],
+    'this_month' => ['هذا الشهر', 'This month'],
+    'last_month' => ['الشهر الماضي', 'Last month'],
+    'this_year'  => ['هذه السنة', 'This year'],
+    'custom'     => ['فترة مخصصة', 'Custom range'],
+];
+
 function report_timezone(): DateTimeZone
 {
     return new DateTimeZone(REPORT_TIMEZONE);
