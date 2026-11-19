@@ -6,8 +6,9 @@
  * own shop data with the existing calculations, read only. It never calls an external AI service and
  * never estimates what is not recorded (sales, approvals and forecasts are answered as unavailable).
  *
- * Layout (desktop): a header (icon, Arabic and English names, "New chat"), then two columns:
- * a 260px sidebar of suggested questions on the LEFT and the chat on the RIGHT (the chat thread is
+ * Layout (desktop): a header (icon, the name in the page language with the other language as a
+ * subtitle), then two columns: a sidebar ("New chat" and suggested questions) on the LEFT and the
+ * chat on the RIGHT (the chat thread is
  * centred, at most 850px wide), with the composer at the bottom of the chat column. On narrow
  * screens it becomes one column. Answers are cards: short text, the main numbers shown large,
  * a short note, and "More details" (calculation, notes, filters, sources) that expands in place.
@@ -135,18 +136,21 @@ render_app_start($account, '/insights.php', 'MUSAGH AI Assistant');
   <header class="ai-page-header">
     <?= bot_avatar('ai-mark') ?>
     <div class="ai-page-heading">
-      <h1 class="ai-title">مساعد مُصاغ الذكي</h1>
-      <p class="ai-title-en" lang="en" dir="ltr">MUSAGH AI Assistant</p>
+      <div class="ai-title-group">
+        <?= bilingual('مساعد مُصاغ الذكي', 'MUSAGH AI Assistant', 'h1', 'ai-title') ?>
+        <?php /* The name in the other language, as a quiet subtitle next to the title */ ?>
+        <span class="ai-title-alt" dir="auto"><?= bilingual('MUSAGH AI Assistant', 'مساعد مُصاغ الذكي') ?></span>
+      </div>
       <?= bilingual('اسأل عن أسعار الذهب، والمخزون، والفروع، وقيمة القطع، وسأجيبك من بيانات محلك فقط.',
           'Ask about gold prices, stock, branches and item values; I answer from your shop\'s data only.', 'p', 'ai-page-text') ?>
     </div>
-    <button type="button" class="button button-outline button-small ai-new-chat" id="assistant-clear"<?= $history === [] ? ' hidden' : '' ?>>
-      <?= icon('plus') ?><?= bilingual('محادثة جديدة', 'New chat') ?>
-    </button>
   </header>
 
   <div class="ai-layout">
     <aside class="ai-side" aria-label="<?= tx('أسئلة مقترحة', 'Suggested questions') ?>" data-ar-title="أسئلة مقترحة" data-en-title="Suggested questions">
+      <button type="button" class="button button-outline ai-new-chat" id="assistant-clear"<?= $history === [] ? ' hidden' : '' ?>>
+        <?= icon('plus') ?><?= bilingual('محادثة جديدة', 'New chat') ?>
+      </button>
       <h2 class="ai-side-title"><?= icon('sparkles') ?><?= bilingual('ابدأ بسؤال مقترح', 'Start with a suggestion') ?></h2>
       <ul class="ai-side-list" id="assistant-suggestions">
         <?php foreach (assistant_examples() as $index => [$question_ar, $question_en]): ?>

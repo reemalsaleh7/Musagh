@@ -183,7 +183,8 @@ try {
     check('the manager opens the assistant (200) with a welcome message and example questions', $page['status'] === 200
         && str_contains($page['body'], 'data-intent="help"') && substr_count($page['body'], 'data-question-ar=') === 7);
     check('the header shows both names: "مساعد مُصاغ الذكي" and "MUSAGH AI Assistant", with the assistant icon',
-        str_contains($page['body'], '<h1 class="ai-title">مساعد مُصاغ الذكي</h1>') && str_contains($page['body'], '>MUSAGH AI Assistant</p>')
+        str_contains($page['body'], '<h1 class="ai-title" data-ar="مساعد مُصاغ الذكي" data-en="MUSAGH AI Assistant">')
+        && str_contains($page['body'], 'class="ai-title-alt"') && str_contains($page['body'], '>MUSAGH AI Assistant</span></span>')
         && str_contains($page['body'], 'class="ai-mark"'));
     check('two columns: the suggestions sidebar and the chat, with the composer inside the chat column',
         preg_match('/<div class="ai-layout">\s*<aside class="ai-side".*?<section class="ai-main".*?<div class="ai-chat-scroll".*?<form class="ai-composer"/s', $page['body']) === 1);
