@@ -323,7 +323,7 @@ render_page_header('لوحة المدير', 'Manager dashboard',
               <span class="activity-feed-dot" aria-hidden="true"></span>
               <div class="activity-feed-text">
                 <div><strong><?= activity_label($entry['action']) ?></strong>
-                  <?php if ($entry['details'] !== ''): ?><span class="muted-text"> · <?= escape_html(mb_strimwidth($entry['details'], 0, 90, '…')) ?></span><?php endif; ?>
+                  <?php if ($entry['details'] !== ''): ?><span class="muted-text"> · <?= activity_details_html($entry['action'], $entry['details'], 90) ?></span><?php endif; ?>
                 </div>
                 <div class="activity-feed-meta">
                   <?= $entry['display_name_en'] === null ? '—' : bilingual_field($entry, 'display_name') ?>

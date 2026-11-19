@@ -382,7 +382,7 @@ function test_filter_reading(): void
     check('LIKE wildcards are escaped', escape_like('50%_off\\') === '50\\%\\_off\\\\');
 }
 
-/* ---------- Gross / refunds / net, shop-wide branch card ---------- */
+/* ---------- Gross / refunds / net, shop-wide branch card, readable event names ---------- */
 
 function test_dashboard_period_sales(PDO $database, array $main, array $other, array $data): void
 {
@@ -490,6 +490,30 @@ function test_branch_card_is_shop_wide(array $main): void
     check('the numbers stay 2 / 3 when one branch is selected', stat_value($branch_a, 'stat-branches') === '2 / 3' && stat_value($all, 'stat-branches') === '2 / 3');
 }
 
+function test_readable_event_names(PDO $database, array $main): void
+{
+    echo "\nReadable event names (dashboard and activity log)\n";
+    add_activity($database, $main, 'seller', 'A', 'sale_completed', 'INV-READABLE');
+    add_activity($database, $main, 'seller', 'A', 'transfer_dispatched', '');
+    add_activity($database, $main, 'manager', null, 'password_reset_requested', 'link_sent');
+    add_activity($database, $main, 'manager', null, 'mystery_event', '');
+
+    $english = signed_in($main, 'manager', 'musagh_lang=en');
+    $dashboard = section_html(http_request($english, 'GET', '/overview.php', null, false)['body'], 'dashboard-activity');
+    check('dashboard: sale, transfer and password reset events have readable names',
+        str_contains($dashboard, '>Sale completed<') && str_contains($dashboard, '>Transfer dispatched<') && str_contains($dashboard, '>Password reset requested<'));
+    check('dashboard: the reset detail code is translated', str_contains($dashboard, '>Reset link sent<') && !str_contains($dashboard, 'link_sent'));
+    check('dashboard: an unknown event shows "Other event" with its code', str_contains($dashboard, '>Other event<') && str_contains($dashboard, 'mystery_event'));
+    check('dashboard: no raw identifier is shown as an event name', !preg_match('/<strong>\s*(sale_completed|transfer_dispatched|password_reset_requested)\s*</', $dashboard));
+
+    $log = http_request($english, 'GET', '/activity.php', null, false)['body'];
+    check('activity log: readable names in the table', str_contains($log, '>Sale completed<') && str_contains($log, '>Password reset requested<'));
+    check('activity log: the event filter lists readable names', str_contains($log, 'data-en="Sale completed"') && str_contains($log, 'data-en="Refund completed"'));
+    check('activity log: Arabic names are present', str_contains($log, 'data-ar="إتمام عملية بيع"') && str_contains($log, 'data-ar="أُرسل رابط إعادة التعيين"'));
+    $filtered = http_request($english, 'GET', '/activity.php?action=sale_completed', null, false)['body'];
+    check('activity log: filtering by a newly named event works', activity_total($filtered) === 1 && str_contains($filtered, 'INV-READABLE'));
+}
+
 /* ---------- Run ---------- */
 
 $database = get_database_connection();
@@ -565,6 +589,7 @@ try {
     test_activity_log($database, $main, $other);
     test_dashboard_period_sales($database, $main, $other, $data);
     test_branch_card_is_shop_wide($main);
+    test_readable_event_names($database, $main);
 } finally {
     delete_test_data($database, $suffix);
 }

@@ -1007,6 +1007,78 @@
         "تسجيل خروج",
         "Signed out"
     ],
+    "activity.sale_completed": [
+        "إتمام عملية بيع",
+        "Sale completed"
+    ],
+    "activity.discount_requested": [
+        "طلب موافقة على خصم",
+        "Discount approval requested"
+    ],
+    "activity.return_requested": [
+        "طلب إرجاع",
+        "Return requested"
+    ],
+    "activity.refund_completed": [
+        "إتمام استرداد",
+        "Refund completed"
+    ],
+    "activity.transfer_dispatched": [
+        "إرسال تحويل",
+        "Transfer dispatched"
+    ],
+    "activity.transfer_received": [
+        "استلام تحويل",
+        "Transfer received"
+    ],
+    "activity.ticket_created": [
+        "فتح تذكرة دعم",
+        "Support ticket opened"
+    ],
+    "activity.customer_display_opened": [
+        "فتح شاشة العميل",
+        "Customer display opened"
+    ],
+    "activity.password_reset_requested": [
+        "طلب إعادة تعيين كلمة المرور",
+        "Password reset requested"
+    ],
+    "activity.password_reset_completed": [
+        "إعادة تعيين كلمة المرور",
+        "Password reset completed"
+    ],
+    "activity.other": [
+        "حدث آخر",
+        "Other event"
+    ],
+    "activity.detail.link_sent": [
+        "أُرسل رابط إعادة التعيين",
+        "Reset link sent"
+    ],
+    "activity.detail.unknown_email": [
+        "بريد غير مسجّل",
+        "Email not registered"
+    ],
+    "activity.detail.not_eligible": [
+        "الحساب غير مؤهل للاستعادة بالبريد",
+        "Account not eligible for email reset"
+    ],
+    "activity.detail.email_rate_limited": [
+        "تم بلوغ حد الطلبات لهذا الحساب",
+        "Request limit reached for this account"
+    ],
+    "record.sale": [
+        "فاتورة",
+        "Invoice"
+    ],
+    "record.support_ticket": [
+        "تذكرة دعم",
+        "Support ticket"
+    ],
+    "record.customer_display": [
+        "شاشة العميل",
+        "Customer display"
+    ],
     "activity.account_activated": [
         "تفعيل حساب",
         "Account activated"
