@@ -6,9 +6,11 @@
  * 2. Run:            C:\xampp\php\php.exe musagh-php/tests/inventory_movement_test.php
  *
  * Checks the periods (Bahrain time, week from Sunday), registrations per period / day / month,
- * the breakdown by branch, karat and type, the warnings for edited or moved items, that sales,
- * transfers, returns, adjustments and balances are shown as "Not available" (never as zero),
- * permissions, shop isolation, CSV files and languages.
+ * the breakdown by branch, karat and type, the warnings for edited or moved items, all recorded
+ * movements (sales, transfers dispatched / received / returned to source, refunds back in stock or
+ * to inspection) without double counting, that releases after inspection, adjustments and balances
+ * are shown as "Not available" (never as zero), permissions, shop isolation, CSV files and languages.
+ * Needs a gold rate in the database (sale lines refer to one).
  *
  * Test data only: shops TEST-..., emails @musagh-test.invalid, item codes TMV-.... Deleted at the end.
  */
@@ -73,6 +75,9 @@ function delete_test_data(PDO $database, string $suffix): void
     $shop_ids = $database->query("SELECT id FROM shops WHERE cr_number LIKE 'TEST-%-{$suffix}'")->fetchAll(PDO::FETCH_COLUMN);
     if ($shop_ids !== []) {
         $shops = implode(',', array_map('intval', $shop_ids));
+        $database->exec("DELETE FROM return_requests WHERE shop_id IN ({$shops})");
+        $database->exec("DELETE FROM sale_lines WHERE sale_id IN (SELECT id FROM sales WHERE shop_id IN ({$shops}))");
+        $database->exec("DELETE FROM sales WHERE shop_id IN ({$shops})");
         foreach (['transfers', 'activity_log', 'items', 'item_types'] as $table) {
             $database->exec("DELETE FROM {$table} WHERE shop_id IN ({$shops})");
         }
@@ -258,13 +263,17 @@ function test_honesty(array $main): void
     $manager = signed_in($main, 'manager');
     $body = http_request($manager, 'GET', '/reports-movements.php?period=custom&from=2026-03-01&to=2026-03-31', null, false)['body'];
     preg_match('/id="movement-not-available"(.*?)<\/section>/s', $body, $section);
-    check('sales, transfers, returns, adjustments and balances are marked "Not available" with a reason',
-        substr_count($section[1] ?? '', 'data-en="Not available"') === 5
-        && str_contains($section[1], 'data-movement="sales"') && str_contains($section[1], 'data-movement="balances"'));
-    check('registrations are marked "Available"', str_contains($section[1] ?? '', 'data-en="Available"'));
+    check('releases after inspection, adjustments and balances are marked "Not available" with a reason',
+        substr_count($section[1] ?? '', 'data-en="Not available"') === 3
+        && str_contains($section[1], 'data-movement="inspection_release"') && str_contains($section[1], 'data-movement="balances"'));
+    check('registrations, sales, transfers and refunds are marked "Available"', substr_count($section[1] ?? '', 'data-en="Available"') === 4
+        && str_contains($section[1], 'data-movement="sales"') && str_contains($section[1], 'data-movement="transfers"')
+        && str_contains($section[1], 'data-movement="returns"'));
+    check('the old "added once the module records" notes are gone', !str_contains($body, 'Added once the sales module')
+        && !str_contains($body, 'Added once the transfers module') && !str_contains($body, 'Added once the returns module'));
     check('no opening / closing balance figure is shown anywhere (only named in the "Not available" list)',
         substr_count($body, 'Opening and closing stock balances') === 1 && !str_contains($body, 'id="movement-opening"'));
-    check('no "sold" or "transferred" number is shown as zero', !preg_match('/id="movement-(sold|transfers|returns)"/', $body));
+    check('no stock adjustment or release number is shown', !preg_match('/data-kind="(adjust|release)/', $body));
     check('the report says it is not a stock balance for a past date', str_contains($body, 'It is not a stock balance for a past date'));
     $plain = http_request($manager, 'GET', '/reports-movements.php?period=custom&from=2026-03-25&to=2026-03-25', null, false)['body'];
     check('no change warning when no item in the period was edited or moved', stat_value($plain, 'movement-items') === '1'
@@ -308,6 +317,183 @@ function test_csv(array $main, array $other): void
         && str_contains($body, 'data-ar="ديسمبر 2025" data-en="Dec 2025"'));
 }
 
+/* ---------- 7. All recorded movements ---------- */
+
+function add_sale_with_lines(PDO $database, array $shop, string $branch, string $at, array $lines, int $rate_id): array
+{
+    static $number = 0;
+    $number++;
+    $invoice = 'TMV-INV-' . $shop['suffix'] . '-' . $number;
+    $total = array_sum(array_map(fn ($line) => 10000, $lines));
+    $sale_id = insert_row($database,
+        "INSERT INTO sales (invoice_no, shop_id, branch_id, account_id, payment_method, idempotency_key,
+                            gold_fils, making_fils, fees_fils, subtotal_fils, discount_fils, vat_fils, total_fils,
+                            tax_enabled, tax_rate_bp, tax_base, shop_name_ar, shop_name_en, shop_cr_number, shop_address_ar, shop_address_en,
+                            shop_phone, shop_email, branch_name_ar, branch_name_en, branch_address_ar, branch_address_en, branch_phone,
+                            seller_name_ar, seller_name_en, created_at)
+         VALUES (:invoice, :shop, :branch, :account, 'cash', :key, :total, 0, 0, :total, 0, 0, :total,
+                 't', 1000, 'value_add', 'محل', 'Shop', 'TEST', '', '', '', '', 'فرع', 'Branch', '', '', '', 'بائع', 'Seller', CAST(:at AS timestamptz))",
+        ['invoice' => $invoice, 'shop' => $shop['id'], 'branch' => $shop['branches'][$branch], 'account' => $shop['accounts']['manager'],
+         'key' => 'test-' . $invoice, 'total' => $total, 'at' => $at]);
+    $line_ids = [];
+    foreach ($lines as [$item_id, $type, $karat, $weight]) {
+        $line_ids[$item_id] = insert_row($database,
+            "INSERT INTO sale_lines (sale_id, item_id, item_code, item_type, description_ar, description_en, karat, weight_mg, gold_rate_id,
+                                     rate_source, rate_fetched_at, karat_rate_fils, rate_derived, making_basis, making_value, gold_fils,
+                                     making_fils, fees_fils, subtotal_fils, discount_fils, taxable_fils, vat_fils, total_fils, cost_fils)
+             VALUES (:sale, :item, 'TMV', :type, '', '', :karat, :weight, :rate, 'test', now(), 40000, 't', 'per_gram', 0, 10000,
+                     0, 0, 10000, 0, 0, 0, 10000, 1)",
+            ['sale' => $sale_id, 'item' => $item_id, 'type' => $type, 'karat' => $karat, 'weight' => $weight, 'rate' => $rate_id]);
+    }
+    return ['id' => $sale_id, 'lines' => $line_ids];
+}
+
+function add_return(PDO $database, array $shop, string $branch, array $sale, int $item_id, string $status, ?string $refunded_at, ?bool $restocked): void
+{
+    insert_row($database,
+        "INSERT INTO return_requests (shop_id, branch_id, sale_id, sale_line_id, item_id, reason, paid_fils, status, requested_by,
+                                      refund_fils, refund_method, refunded_by, refunded_at, restocked, item_condition)
+         VALUES (:shop, :branch, :sale, :line, :item, 'test', 10000, :status, :by, :refund, :method, :refunded_by,
+                 CAST(:at AS timestamptz), CAST(:restocked AS boolean), :condition)",
+        ['shop' => $shop['id'], 'branch' => $shop['branches'][$branch], 'sale' => $sale['id'], 'line' => $sale['lines'][$item_id],
+         'item' => $item_id, 'status' => $status, 'by' => $shop['accounts']['manager'],
+         'refund' => $refunded_at === null ? null : 10000, 'method' => $refunded_at === null ? null : 'cash',
+         'refunded_by' => $refunded_at === null ? null : $shop['accounts']['manager'], 'at' => $refunded_at,
+         'restocked' => $restocked === null ? null : ($restocked ? 't' : 'f'),
+         'condition' => $restocked === null ? null : ($restocked ? 'good' : 'needs_inspection')]);
+}
+
+function add_transfer(PDO $database, array $shop, int $item_id, string $from, string $to, string $dispatched_at, array $extra = []): void
+{
+    $columns = ['shop_id', 'item_id', 'from_branch_id', 'to_branch_id', 'dispatched_by', 'dispatched_at'];
+    $values = ['s' => $shop['id'], 'i' => $item_id, 'f' => $shop['branches'][$from], 't' => $shop['branches'][$to],
+               'by' => $shop['accounts']['manager'], 'd' => $dispatched_at];
+    $placeholders = [':s', ':i', ':f', ':t', ':by', 'CAST(:d AS timestamptz)'];
+    foreach ($extra as $column => $value) {
+        $columns[] = $column;
+        $values[$column] = $value;
+        $placeholders[] = str_ends_with($column, '_at') ? "CAST(:{$column} AS timestamptz)" : ":{$column}";
+        if (in_array($column, ['received_by', 'resolved_by', 'issue_reported_by'], true)) {
+            $values[$column] = $shop['accounts']['manager'];
+        }
+    }
+    insert_row($database, 'INSERT INTO transfers (' . implode(', ', $columns) . ') VALUES (' . implode(', ', $placeholders) . ')', $values);
+}
+
+/** May 2026 movements of items registered in June 2025 (so the registration checks above are unchanged). */
+function add_movement_fixtures(PDO $database, array $main, array $other, int $rate_id): void
+{
+    $old = '2025-06-01 10:00:00+03';
+    $p1 = add_item($database, $main, 'A', 'ring', 21, 2000, 20000, $old, 'available');
+    $p2 = add_item($database, $main, 'A', 'bracelet', 22, 3000, 30000, $old, 'pending_inspection');
+    $p3 = add_item($database, $main, 'A', 'ring', 18, 1000, 10000, $old, 'sold');
+    $p4 = add_item($database, $main, 'A', 'necklace', 24, 4000, 40000, $old);
+    $p5 = add_item($database, $main, 'B', 'ring', 21, 1500, 15000, $old);
+    $p6 = add_item($database, $main, 'A', 'ring', 22, 2500, 25000, $old);
+    $p7 = add_item($database, $main, 'B', 'ring', 21, 500, 5000, $old);
+
+    // Sales in A: p1 + p2 on 5 May, p3 on 10 May. Refunds: p1 back in stock (6 May), p2 to inspection (7 May); p3 only approved.
+    $sale = add_sale_with_lines($database, $main, 'A', '2026-05-05 10:00:00+03', [[$p1, 'ring', 21, 2000], [$p2, 'bracelet', 22, 3000]], $rate_id);
+    $second = add_sale_with_lines($database, $main, 'A', '2026-05-10 10:00:00+03', [[$p3, 'ring', 18, 1000]], $rate_id);
+    add_return($database, $main, 'A', $sale, $p1, 'refunded', '2026-05-06 10:00:00+03', true);
+    add_return($database, $main, 'A', $sale, $p2, 'refunded', '2026-05-07 10:00:00+03', false);
+    add_return($database, $main, 'A', $second, $p3, 'approved', null, null);
+
+    // Transfers: p4 B->A received; p5 A->B issue resolved as received; p6 A->B returned to source;
+    // p7 dispatched 30 April 23:30 and received 1 May 00:10 (Bahrain): only the receipt is in May.
+    add_transfer($database, $main, $p4, 'B', 'A', '2026-05-12 09:00:00+03', ['status' => 'received', 'received_by' => 0, 'received_at' => '2026-05-13 09:00:00+03']);
+    add_transfer($database, $main, $p5, 'A', 'B', '2026-05-14 09:00:00+03', ['status' => 'resolved', 'issue_reported_by' => 0, 'issue_reported_at' => '2026-05-14 12:00:00+03',
+        'issue_reason' => 'test', 'resolution_outcome' => 'received', 'resolved_by' => 0, 'resolved_at' => '2026-05-15 09:00:00+03']);
+    add_transfer($database, $main, $p6, 'A', 'B', '2026-05-16 09:00:00+03', ['status' => 'resolved', 'issue_reported_by' => 0, 'issue_reported_at' => '2026-05-16 12:00:00+03',
+        'issue_reason' => 'test', 'resolution_outcome' => 'returned_to_source', 'resolved_by' => 0, 'resolved_at' => '2026-05-17 09:00:00+03']);
+    add_transfer($database, $main, $p7, 'B', 'A', '2026-04-30 23:30:00+03', ['status' => 'received', 'received_by' => 0, 'received_at' => '2026-05-01 00:10:00+03']);
+
+    // The other shop: a 999 g sale in May
+    $x = add_item($database, $other, 'X', 'ring', 21, 999000, 1, $old, 'sold');
+    add_sale_with_lines($database, $other, 'X', '2026-05-05 11:00:00+03', [[$x, 'ring', 21, 999000]], $rate_id);
+}
+
+/** kind => [count, weight] from the "All recorded movements" table. */
+function movement_kinds(string $body): array
+{
+    preg_match_all('/<tr data-kind="([a-z_]+)">(.*?)<\/tr>/s', $body, $rows, PREG_SET_ORDER);
+    $result = [];
+    foreach ($rows as [, $kind, $html]) {
+        preg_match_all('/<td[^>]*>(.*?)<\/td>/s', $html, $cells);
+        $result[$kind] = [trim(strip_tags($cells[1][0] ?? '')), trim(strip_tags($cells[1][1] ?? ''))];
+    }
+    return $result;
+}
+
+function test_all_movements(array $main, array $other, array $data): void
+{
+    echo "\n7. All recorded movements (sales, transfers, refunds)\n";
+    $manager = signed_in($main, 'manager', 'musagh_lang=en');
+    $get = fn (string $query) => http_request($manager, 'GET', '/reports-movements.php?' . $query, null, false)['body'];
+    $may = 'period=custom&from=2026-05-01&to=2026-05-31';
+
+    $body = $get($may);
+    $kinds = movement_kinds($body);
+    check('May: no registrations (the items were registered in June 2025)', ($kinds['registered'] ?? []) === ['0', '0.000']);
+    check('May: 3 items sold, 6.000 g (weights saved on the invoice lines)', ($kinds['sold'] ?? []) === ['3', '6.000']);
+    check('May: 3 transfers dispatched, 8.000 g (the one dispatched on 30 April is not counted)', ($kinds['dispatched'] ?? []) === ['3', '8.000']);
+    check('May: 3 received, 6.000 g (normal receipt, issue resolved as received, and the 1 May receipt)', ($kinds['received'] ?? []) === ['3', '6.000']);
+    check('May: 1 transfer returned to source, 2.500 g', ($kinds['transfer_returned'] ?? []) === ['1', '2.500']);
+    check('May: 2 refunds completed, 5.000 g (the approved, unrefunded return is not counted)', ($kinds['refunded'] ?? []) === ['2', '5.000']);
+    check('refunds split (not added): 1 back in stock, 1 to inspection',
+        preg_match('/id="movement-refund-split">\s*<span class="num">1<\/span>.*?<span class="num">1<\/span>/s', $body) === 1);
+    check('the registrations-in-detail section still shows 0 for May', stat_value($body, 'movement-items') === '0');
+    check("the other shop's 999 g sale never appears", !str_contains($body, '999.000'));
+    check('each kind says which time, branch and values it uses', str_contains($body, 'Invoice time · selling branch · values saved on the invoice')
+        && str_contains($body, 'Receipt time (or issue resolved as received)'));
+
+    $branch = table_rows($body, 'table-movements-branch');
+    $by_name = [];
+    foreach ($branch as $row) {
+        $by_name[str_contains($row[0], 'Branch A') ? 'A' : 'B'] = array_map(fn ($cell) => explode(' ', $cell)[0], array_slice($row, 1));
+    }
+    // columns: registered, sold, dispatched, received, transfer_returned, refunded
+    check('by branch, A: sold 3, dispatched 2, received 2, returned to source 1, refunds 2', ($by_name['A'] ?? []) === ['0', '3', '2', '2', '1', '2']);
+    check('by branch, B: dispatched 1, received 1 (the branch where each movement happened)', ($by_name['B'] ?? []) === ['0', '0', '1', '1', '0', '0']);
+    $timeline = table_rows($body, 'table-movements-timeline');
+    check('per day: 31 days; sold on 5 May = 2 and 10 May = 1; received on 1 May = 1', count($timeline) === 31
+        && explode(' ', $timeline[4][2])[0] === '2' && explode(' ', $timeline[9][2])[0] === '1' && explode(' ', $timeline[0][4])[0] === '1'
+        && array_sum(array_map(fn ($row) => (int) explode(' ', $row[2])[0], $timeline)) === 3);
+
+    echo "\n8. Movement filters, isolation and CSV\n";
+    $kinds = movement_kinds($get($may . '&karat=21'));
+    check('karat 21: sold 1, dispatched 1, received 2, refunds 1', ($kinds['sold'][0] ?? '') === '1' && ($kinds['dispatched'][0] ?? '') === '1'
+        && ($kinds['received'][0] ?? '') === '2' && ($kinds['refunded'][0] ?? '') === '1' && ($kinds['transfer_returned'][0] ?? '') === '0');
+    $kinds = movement_kinds($get($may . '&type=bracelet'));
+    check('type bracelet: sold 1 and refunded 1 only', ($kinds['sold'][0] ?? '') === '1' && ($kinds['refunded'][0] ?? '') === '1'
+        && ($kinds['dispatched'][0] ?? '') === '0' && ($kinds['received'][0] ?? '') === '0');
+    $kinds = movement_kinds($get($may . '&branch=' . $main['branches']['B']));
+    check('branch B: dispatched 1, received 1, nothing sold', ($kinds['dispatched'][0] ?? '') === '1' && ($kinds['received'][0] ?? '') === '1'
+        && ($kinds['sold'][0] ?? '') === '0');
+    $kinds = movement_kinds($get($may . '&branch=' . $other['branches']['X']));
+    check("another shop's branch is ignored (all of this shop's branches)", ($kinds['sold'][0] ?? '') === '3' && ($kinds['received'][0] ?? '') === '3');
+    $other_manager = signed_in($other, 'manager', 'musagh_lang=en');
+    $kinds = movement_kinds(http_request($other_manager, 'GET', '/reports-movements.php?' . $may, null, false)['body']);
+    check("the other shop's manager sees only their own sale", ($kinds['sold'] ?? []) === ['1', '999.000'] && ($kinds['received'][0] ?? '') === '0');
+    $april = movement_kinds($get('period=custom&from=2026-04-01&to=2026-04-30'));
+    check('April: only the 30 April dispatch (its receipt is in May)', ($april['dispatched'][0] ?? '') === '1' && ($april['received'][0] ?? '') === '0');
+
+    $csv = download_csv($manager, 'section=events&' . $may);
+    check('events CSV: 12 movements in May (3 sold + 3 dispatched + 3 received + 1 returned + 2 refunds), oldest first',
+        $csv['status'] === 200 && str_contains($csv['disposition'], 'musagh-movements-events-2026-05-01_2026-05-31.csv')
+        && count($csv['rows']) === 13 && ($csv['rows'][1][0] ?? '') === '2026-05-01 00:10' && ($csv['rows'][1][1] ?? '') === 'Transfers received');
+    check('events CSV says what happened after each refund', in_array('Back in stock', array_column($csv['rows'], 7), true)
+        && in_array('To inspection', array_column($csv['rows'], 7), true));
+    $csv = download_csv($manager, 'section=movements&' . $may);
+    check('movements CSV matches the page (sold 3, 6.000 g; refunds 2 with 1 / 1)', ($csv['rows'][2] ?? []) === ['Sold', '3', '6.000', '', '']
+        && ($csv['rows'][6] ?? []) === ['Refunds completed', '2', '5.000', '1', '1']);
+    $csv = download_csv($other_manager, 'section=events&' . $may);
+    check("the other shop's events CSV has only its own sale", count($csv['rows']) === 2);
+    $arabic_manager = signed_in($main, 'manager');
+    $arabic = http_request($arabic_manager, 'GET', '/reports-movements.php?' . $may, null, false)['body'];
+    check('Arabic labels are present', str_contains($arabic, 'data-ar="مبيعات" data-en="Sold"') && str_contains($arabic, 'data-ar="استردادات مكتملة"'));
+}
+
 /* ---------- Run ---------- */
 
 $database = get_database_connection();
@@ -343,6 +529,14 @@ try {
     test_registrations($main, $other, ['custom_type' => 'custom_' . $custom]);
     test_honesty($main);
     test_csv($main, $other);
+
+    $rate_id = (int) $database->query('SELECT id FROM gold_rates ORDER BY fetched_at DESC LIMIT 1')->fetchColumn();
+    if ($rate_id === 0) {
+        check('a gold rate exists for the movement fixtures (sale lines need one)', false);
+    } else {
+        add_movement_fixtures($database, $main, $other, $rate_id);
+        test_all_movements($main, $other, []);
+    }
 } finally {
     delete_test_data($database, $suffix);
 }

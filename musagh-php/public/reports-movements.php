@@ -2,9 +2,11 @@
 /*
  * Shop reports: inventory movements during a period (manager only, capability 'reports').
  *
- * - Shows what is reliably recorded: items REGISTERED in the period (Bahrain time), by branch,
- *   karat and item type, per day or per month.
- * - Says clearly what it does NOT show (sales, transfers, returns, adjustments, opening / closing
+ * - All recorded movements in the period (Bahrain time): registrations, sales, transfers dispatched,
+ *   received and returned to source, and refunds (back in stock / to inspection), by branch, karat,
+ *   item type and day or month (src/inventory_movements.php).
+ * - Registrations in detail (with cost) below, as before.
+ * - Says clearly what it does NOT show (release after inspection, adjustments, opening / closing
  *   balances) and why, instead of showing zeros that look like facts.
  * - Warns when items were edited or moved after registration, because the breakdown uses their
  *   current branch, karat, type and weight.
@@ -29,6 +31,7 @@ $filters = read_movement_filters($_GET, $choices);
 $period = $filters['period'];
 $report = build_registration_report($shop_id, $filters, $choices);
 $summary = $report['summary'];
+$movements = build_movement_report($shop_id, $filters, $choices);
 
 /** The current filters as query parameters (for export links). */
 function movement_query(array $filters): array
@@ -97,7 +100,8 @@ $shop = get_account_shop($account);
 
 render_app_start($account, '/reports.php', 'Reports');
 render_page_header('حركة المخزون', 'Inventory movements',
-    'القطع المسجّلة خلال فترة محددة، حسب الفرع والعيار والنوع.', 'Items registered during a chosen period, by branch, karat and item type.',
+    'حركات المخزون المسجّلة خلال فترة محددة: التسجيل والبيع والتحويلات والاستردادات، حسب الفرع والعيار والنوع.',
+    'Stock movements recorded during a chosen period: registrations, sales, transfers and refunds, by branch, karat and item type.',
     $header_actions);
 ?>
 <h1 class="report-print-title"><?= bilingual('حركة المخزون', 'Inventory movements') ?>
@@ -176,8 +180,8 @@ render_page_header('حركة المخزون', 'Inventory movements',
 <div class="note section" id="movement-scope-note">
   <?= icon('info') ?>
   <?= bilingual(
-      'يعرض هذا التقرير القطع التي سُجّلت خلال الفترة فقط، وهي حركة مسجّلة بوقتها الدقيق. هذا ليس رصيدًا للمخزون في تاريخ سابق. للمخزون الموجود الآن افتح تبويب "المخزون الحالي".',
-      'This report shows the items registered during the period only: a recorded movement with its exact time. It is not a stock balance for a past date. For the stock on hand now, open the "Current inventory" tab.',
+      'يعرض هذا التقرير الحركات المسجّلة خلال الفترة بوقتها الدقيق، وتُحسب كل حركة مرة واحدة. كل نوع حركة يُعرض منفصلًا ولا تُجمع الأنواع معًا. هذا ليس رصيدًا للمخزون في تاريخ سابق. للمخزون الموجود الآن افتح تبويب "المخزون الحالي".',
+      'This report shows the movements recorded during the period with their exact times; each movement is counted once. Each kind is shown separately and kinds are not added together. It is not a stock balance for a past date. For the stock on hand now, open the "Current inventory" tab.',
       'div') ?>
 </div>
 
@@ -198,6 +202,93 @@ render_page_header('حركة المخزون', 'Inventory movements',
     </div>
   </div>
 <?php endif; ?>
+
+<!-- ---------- All recorded movements ---------- -->
+<section class="panel dashboard-panel report-section section" id="movement-all-section">
+  <div class="section-title-row">
+    <?= bilingual('كل الحركات المسجّلة', 'All recorded movements', 'h2', 'section-title') ?>
+    <span>
+      <?= movement_export_button('movements', $filters) ?>
+      <?= movement_export_button('events', $filters) ?>
+    </span>
+  </div>
+  <?php if (!$movements['has_any']): ?>
+    <?php render_empty_state('arrow-left-right', 'لا توجد حركات مسجّلة في هذه الفترة', 'No movements were recorded in this period',
+        'جرّب فترة أخرى أو امسح الفلاتر.', 'Try another period or clear the filters.'); ?>
+  <?php else: ?>
+    <div class="table-wrapper">
+      <table class="data-table" id="table-movement-kinds">
+        <thead>
+          <tr>
+            <th scope="col"><?= bilingual('الحركة', 'Movement') ?></th>
+            <th scope="col"><?= bilingual('العدد', 'Count') ?></th>
+            <th scope="col"><?= label_html(REPORT_COLUMNS['weight']) ?></th>
+            <th scope="col"><?= bilingual('المصدر', 'Based on') ?></th>
+          </tr>
+        </thead>
+        <tbody>
+          <?php foreach (MOVEMENT_KINDS as $kind): ?>
+            <?php $totals = $movements['totals'][$kind]; [[$name_ar, $name_en], [$why_ar, $why_en]] = MOVEMENT_KIND_LABELS[$kind]; ?>
+            <tr data-kind="<?= $kind ?>">
+              <th scope="row"><?= bilingual($name_ar, $name_en) ?>
+                <?php if ($kind === 'refunded' && $totals['count'] > 0): ?>
+                  <div class="small-text muted-text" id="movement-refund-split">
+                    <span class="num"><?= $totals['restocked'] ?></span> <?= bilingual('أُعيدت للمخزون', 'back in stock') ?> ·
+                    <span class="num"><?= $totals['inspection'] ?></span> <?= bilingual('للفحص', 'to inspection') ?>
+                  </div>
+                <?php endif; ?>
+              </th>
+              <td class="num"><?= $totals['count'] ?></td>
+              <td class="num ltr"><?= format_mg_as_grams($totals['weight_mg']) ?></td>
+              <td class="small-text muted-text"><?= bilingual($why_ar, $why_en) ?></td>
+            </tr>
+          <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+
+    <?= bilingual('حسب الفرع', 'By branch', 'h3', 'section-title section') ?>
+    <?php render_movement_table('table-movements-branch', ['الفرع', 'Branch'],
+        array_map(fn ($row) => [bilingual_field($row['branch'], 'name'), $row['totals']], array_values($movements['by_branch']))); ?>
+
+    <div class="report-grid section">
+      <div>
+        <?= bilingual('حسب العيار', 'By karat', 'h3', 'section-title') ?>
+        <?php
+        $rows = [];
+        foreach ($movements['by_karat'] as $karat => $totals) {
+            $rows[] = ['<span class="num">' . $karat . 'K</span>', $totals];
+        }
+        render_movement_table('table-movements-karat', ['العيار', 'Karat'], $rows);
+        ?>
+      </div>
+      <div>
+        <?= bilingual('حسب النوع', 'By item type', 'h3', 'section-title') ?>
+        <?php
+        $rows = [];
+        foreach ($movements['by_type'] as $key => $totals) {
+            $rows[] = [item_type_label($choices['types'], (string) $key), $totals];
+        }
+        render_movement_table('table-movements-type', ['النوع', 'Item type'], $rows);
+        ?>
+      </div>
+    </div>
+
+    <details class="report-details section">
+      <summary><?= $period['granularity'] === 'day' ? bilingual('الحركات حسب اليوم', 'Movements per day') : bilingual('الحركات حسب الشهر', 'Movements per month') ?></summary>
+      <?php
+      $rows = [];
+      foreach ($movements['timeline'] as $bucket => $totals) {
+          [$bucket_ar, $bucket_en] = bucket_label_pair((string) $bucket);
+          $rows[] = ['<span class="ltr num">' . bilingual($bucket_ar, $bucket_en) . '</span>', $totals];
+      }
+      render_movement_table('table-movements-timeline', $period['granularity'] === 'day' ? ['التاريخ', 'Date'] : ['الشهر', 'Month'], $rows);
+      ?>
+    </details>
+  <?php endif; ?>
+</section>
+
+<?= bilingual('تفاصيل القطع المسجّلة', 'Registrations in detail', 'h2', 'section-title section') ?>
 
 <!-- ---------- Summary ---------- -->
 <section class="dashboard-stats section" aria-label="<?= tx('الملخص', 'Summary') ?>" data-ar-title="الملخص" data-en-title="Summary">
@@ -311,16 +402,17 @@ render_page_header('حركة المخزون', 'Inventory movements',
 
 <!-- ---------- Not included ---------- -->
 <section class="panel dashboard-panel report-section section" id="movement-not-available">
-  <?= bilingual('ما لا يشمله هذا التقرير', 'Not included in this report', 'h2', 'section-title') ?>
+  <?= bilingual('ما يشمله هذا التقرير وما لا يشمله', 'What this report includes and does not include', 'h2', 'section-title') ?>
   <ul class="coverage-list">
-    <li class="coverage-item">
-      <span class="badge badge-success"><?= icon('check') ?><?= bilingual('متاح', 'Available') ?></span>
-      <div>
-        <?= bilingual('تسجيل القطع', 'Item registrations', 'strong') ?>
-        <?= bilingual('يُحفظ وقت تسجيل كل قطعة مرة واحدة ولا يتغير، فهذا الرقم دقيق.',
-            'Each item\'s registration time is saved once and never changes, so this number is exact.', 'p', 'small-text muted-text') ?>
-      </div>
-    </li>
+    <?php foreach (MOVEMENTS_AVAILABLE as $key => [[$name_ar, $name_en], [$why_ar, $why_en]]): ?>
+      <li class="coverage-item" data-movement="<?= $key ?>">
+        <span class="badge badge-success"><?= icon('check') ?><?= bilingual('متاح', 'Available') ?></span>
+        <div>
+          <?= bilingual($name_ar, $name_en, 'strong') ?>
+          <?= bilingual($why_ar, $why_en, 'p', 'small-text muted-text') ?>
+        </div>
+      </li>
+    <?php endforeach; ?>
     <?php foreach (MOVEMENTS_NOT_AVAILABLE as $key => [[$name_ar, $name_en], [$why_ar, $why_en]]): ?>
       <li class="coverage-item" data-movement="<?= $key ?>">
         <span class="badge badge-neutral"><?= icon('x') ?><?= bilingual('غير متاح', 'Not available') ?></span>
