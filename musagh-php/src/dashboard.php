@@ -12,6 +12,7 @@
 
 require_once __DIR__ . '/database.php';
 require_once __DIR__ . '/gold_rates.php';
+require_once __DIR__ . '/approvals.php';
 
 const DASHBOARD_RECENT_SALES = 5;
 const DASHBOARD_RECENT_ACTIVITY = 8;
@@ -215,6 +216,10 @@ function get_pending_counts(int $shop_id, ?int $branch_id): array
     $counts['transfers'] = (int) (fetch_one_row(
         "SELECT COUNT(*) AS c FROM transfers t WHERE t.shop_id = :shop_id AND t.status = 'in_transit'{$branch_condition}", $params
     )['c'] ?? 0);
+    // Also waiting for the manager: transfer issues and items awaiting inspection (src/approvals.php)
+    $approvals = count_pending_approvals($shop_id, $branch_id);
+    $counts['transfer_issues'] = $approvals['transfer'];
+    $counts['inspection'] = $approvals['inspection'];
     return $counts;
 }
 

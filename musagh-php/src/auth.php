@@ -14,6 +14,10 @@ const MIN_PASSWORD_LENGTH = 8;
 const MAX_PASSWORD_BYTES = 72;             // bcrypt uses only the first 72 bytes
 const ACTIVATION_LINK_HOURS = 72;
 
+/** SQL condition: activation links do not work for accounts of a suspended or cancelled shop. */
+const SHOP_ALLOWS_ACTIVATION_SQL =
+    "NOT EXISTS (SELECT 1 FROM shops s WHERE s.id = a.shop_id AND s.status IN ('suspended', 'cancelled'))";
+
 /* ---------- Sign-in ---------- */
 
 /**
@@ -176,7 +180,8 @@ function find_account_for_activation_token(string $plain_token): ?array
             AND t.purpose = 'activation'
             AND t.used_at IS NULL
             AND t.expires_at > now()
-            AND a.status = 'invited'"
+            AND a.status = 'invited'
+            AND " . SHOP_ALLOWS_ACTIVATION_SQL
     );
     $statement->execute(['token_hash' => hash('sha256', $plain_token)]);
     $row = $statement->fetch();
@@ -208,7 +213,8 @@ function activate_account(string $plain_token, string $password): array
                 AND t.used_at IS NULL
                 AND t.expires_at > now()
                 AND a.status = 'invited'
-              FOR UPDATE"
+                AND " . SHOP_ALLOWS_ACTIVATION_SQL . "
+              FOR UPDATE OF t"
         );
         $statement->execute(['token_hash' => hash('sha256', $plain_token)]);
         $row = $statement->fetch();

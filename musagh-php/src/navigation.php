@@ -14,7 +14,7 @@ function get_navigation_items(array $account): array
             ['/admin.php',          'nav.overview', 'layout-dashboard'],
             ['/admin-shops.php',    'nav.shops',    'store'],
             ['/admin-renewals.php', 'nav.renewals', 'refresh-ccw'],
-            ['/support.php',        'nav.support',  'life-buoy'],
+            ['/admin-support.php',  'nav.support',  'life-buoy'],   // The administrator's view of all shops' tickets
             ['/account.php',        'nav.account',  'circle-user'],
         ];
     }
@@ -27,7 +27,7 @@ function get_navigation_items(array $account): array
             ['/gold-prices.php',  'nav.goldPrices',       'trending-up'],
             ['/transfers.php',    'nav.transfers',        'arrow-left-right'],
             ['/invoices.php',     'nav.invoices',         'receipt-text'],
-            ['/returns.php',      'nav.returnsApprovals', 'undo-2'],
+            ['/approvals.php',    'nav.returnsApprovals', 'undo-2'],   // returns.php stays the branch page
             ['/branches.php',     'nav.branches',         'building-2'],
             ['/insights.php',     'nav.insights',         'sparkles'],
             ['/reports.php',      'nav.reports',          'chart-column'],

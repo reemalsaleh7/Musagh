@@ -8,7 +8,8 @@ if (PHP_SAPI !== 'cli') {
     exit('Run the tests from the command line.');
 }
 
-const BASE_URL = 'http://localhost:8000';
+// Override with the MUSAGH_TEST_URL environment variable (e.g. a second test server on port 8001)
+define('BASE_URL', getenv('MUSAGH_TEST_URL') ?: 'http://localhost:8000');
 const TEST_EMAIL_DOMAIN = '@musagh-test.invalid';
 
 $passed = 0;
@@ -74,8 +75,8 @@ function http_request(array &$browser, string $method, string $path, ?array $jso
     }
     $response = curl_exec($curl);
     if ($response === false) {
-        fwrite(STDERR, 'Cannot reach ' . BASE_URL . ". Is the PHP server running?\n");
-        exit(1);
+        // Throw instead of exit(): an exception still runs each test's "finally" block, so test data is cleaned up
+        throw new RuntimeException('Cannot reach ' . BASE_URL . '. Is the PHP server running?');
     }
     $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
     $header_size = curl_getinfo($curl, CURLINFO_HEADER_SIZE);

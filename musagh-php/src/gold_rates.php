@@ -70,7 +70,11 @@ const GOLD_PRICE_BACKOFF_SECONDS = [
 function get_gold_price_settings(): array
 {
     $config = load_config()['gold_price_api'] ?? [];
-    $provider = (string) ($config['provider'] ?? ($config['provider_name'] ?? 'gold-api.com'));
+    // An empty value (older config files had 'provider' => '') means "not set": use the default provider
+    $provider = trim((string) ($config['provider'] ?? ''));
+    if ($provider === '') {
+        $provider = trim((string) ($config['provider_name'] ?? '')) ?: 'gold-api.com';
+    }
     return [
         'provider'              => $provider,
         'provider_name'         => $provider,

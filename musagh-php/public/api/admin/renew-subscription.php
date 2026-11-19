@@ -1,0 +1,69 @@
+<?php
+/*
+ * POST /api/admin/renew-subscription.php   (platform administrator only)
+ * body: { "shop_id": 5, "plan": "basic", "start_date": "2027-11-13", "end_date": "2028-11-12",
+ *         "renewal_key": "<random key from the dialog>", "confirm": false | true }
+ *
+ * Step 1 (confirm = false): checks the new period and returns it for the confirmation screen. Nothing is saved.
+ * Step 2 (confirm = true):  checks again and adds the new subscription period.
+ *
+ * Rules: the start is not in the past, the end is after the start, the period does not overlap another
+ * period of the same shop, and the shop is not a cancelled registration. Sending the same renewal_key
+ * again (double click) returns the subscription already created instead of creating a second one.
+ * Renewing never changes the shop status or any account. Every renewal is written to the activity log.
+ *
+ * After saving, the answer also contains the shop's updated table row (row_html) and "covered until",
+ * so the page can show the change at once without reloading.
+ */
+
+require_once __DIR__ . '/../../../src/api_bootstrap.php';
+require_once __DIR__ . '/../../../src/validation.php';
+require_once __DIR__ . '/../../../src/subscriptions.php';
+require_once __DIR__ . '/../../../src/views/renewal_views.php';
+
+require_post_method();
+$admin = require_capability_api('admin');
+require_valid_csrf_token();
+
+$data = read_json_body();
+$shop_id = read_optional_id($data, 'shop_id');
+if ($shop_id === null) {
+    send_json(['error' => 'NOT_FOUND'], 404);
+}
+
+$errors = [];
+$input = [
+    'plan'        => read_choice($data, 'plan', SUBSCRIPTION_PLANS, $errors),
+    'start_date'  => read_date($data, 'start_date', $errors),
+    'end_date'    => read_date($data, 'end_date', $errors),
+    'renewal_key' => get_string_field($data, 'renewal_key'),
+];
+if (!preg_match('/^[A-Za-z0-9-]{16,64}$/', $input['renewal_key'])) {
+    send_json(['error' => 'VALIDATION'], 422);   // The dialog always sends one; a missing key means a broken request
+}
+send_validation_errors_if_any($errors);
+
+$save = ($data['confirm'] ?? false) === true;
+$result = renew_subscription($admin, $shop_id, $input, $save);
+
+if (isset($result['fields'])) {
+    send_json(['error' => 'VALIDATION', 'fields' => $result['fields']], 422);
+}
+if (isset($result['error'])) {
+    $status = ['NOT_FOUND' => 404, 'VALIDATION' => 422][$result['error']] ?? 409;
+    send_json(['error' => $result['error']], $status);
+}
+
+$answer = [
+    'saved'        => $save,
+    'duplicate'    => $result['duplicate'],
+    'subscription' => $result['subscription'],
+    'days'         => $result['days'] ?? null,
+];
+if ($save) {
+    $today = get_today();
+    $updated = list_shop_subscriptions_for_admin(['search' => '', 'status' => null, 'shop_id' => $shop_id], $today);
+    $answer['covered_until'] = $updated[0]['subscription']['covered_until'] ?? null;
+    $answer['row_html'] = get_renewal_row_html($shop_id, $today);
+}
+send_json($answer);

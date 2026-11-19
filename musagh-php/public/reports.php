@@ -14,6 +14,7 @@ require_once __DIR__ . '/../src/permissions.php';
 require_once __DIR__ . '/../src/views/app_shell.php';
 require_once __DIR__ . '/../src/views/item_type_views.php';
 require_once __DIR__ . '/../src/views/inventory_report_views.php';
+require_once __DIR__ . '/../src/views/movement_report_views.php';
 require_once __DIR__ . '/../src/inventory_reports.php';
 
 $account = require_capability_page('reports');
@@ -105,6 +106,8 @@ $shop = get_account_shop($account);
 <!-- Title for the paper copy only (the screen header is hidden when printing) -->
 <h1 class="report-print-title"><?= bilingual('تقارير المخزون', 'Inventory reports') ?>
   <?php if ($shop !== null): ?> · <?= bilingual_field($shop, 'name') ?><?php endif; ?></h1>
+
+<?php render_report_tabs('current'); ?>
 
 <!-- ---------- Filters ---------- -->
 <form class="panel filter-bar report-filters no-print" id="report-filters" method="get" action="/reports.php">

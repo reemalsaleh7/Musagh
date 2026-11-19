@@ -18,6 +18,7 @@ const ACTIVITY_ACTIONS = [
     'branch_created', 'branch_updated', 'branch_account_created', 'branch_account_updated',
     'item_registered', 'item_edited', 'item_photo_changed', 'item_type_created',
     'settings_changed', 'shop_registered',
+    'discount_approved', 'discount_rejected', 'return_approved', 'return_rejected', 'transfer_resolved', 'item_released',
 ];
 
 /** The shop's accounts (manager and branch accounts) for the user filter. */
