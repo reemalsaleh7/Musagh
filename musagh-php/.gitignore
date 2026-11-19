@@ -3,3 +3,6 @@ config/config.local.php
 
 # Local emails, uploads and other runtime files
 storage/
+
+# Composer packages (installed with "composer install")
+vendor/

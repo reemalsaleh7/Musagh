@@ -731,6 +731,14 @@
         "رابط التفعيل غير صالح أو منتهي أو مستخدم مسبقًا.",
         "This activation link is invalid, expired or already used."
     ],
+    "err.RESET_TOKEN_INVALID": [
+        "رابط إعادة التعيين غير صالح أو منتهي أو مستخدم مسبقًا. اطلب رابطًا جديدًا.",
+        "This reset link is invalid, expired or already used. Request a new link."
+    ],
+    "err.RESET_TOO_MANY_REQUESTS": [
+        "طلبات كثيرة لإعادة التعيين. حاول مرة أخرى بعد ساعة.",
+        "Too many reset requests. Try again in an hour."
+    ],
     "err.PASSWORD_TOO_SHORT": [
         "كلمة المرور 8 أحرف على الأقل.",
         "Password must be at least 8 characters."
