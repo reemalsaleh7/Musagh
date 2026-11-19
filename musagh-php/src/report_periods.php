@@ -103,6 +103,16 @@ function resolve_report_period(array $query, ?DateTimeImmutable $now = null): ar
     ];
 }
 
+/**
+ * A period bound as an SQL timestamp parameter, keeping microseconds.
+ * A period that ends "now" must include what was recorded earlier in this same second
+ * (format('c') would cut "now" to the whole second and leave those rows out).
+ */
+function period_time_param(DateTimeImmutable $moment): string
+{
+    return $moment->format('Y-m-d\TH:i:s.uP');
+}
+
 /** Every day or month in the period, as 'Y-m-d' or 'Y-m' keys, in order. */
 function period_buckets(array $period): array
 {
