@@ -43,4 +43,7 @@ render_page_header('فاتورة ' . $sale['invoice_no'], 'Invoice ' . $sale['in
 <?php if (account_can($account, 'print_invoices')): ?>
   <p class="no-print"><a class="button button-primary" href="/invoice.php?id=<?= (int) $sale['id'] ?>&amp;print=1"><?= bilingual('طباعة / حفظ PDF', 'Print / Save PDF') ?></a></p>
 <?php endif; ?>
-<?php render_app_end($printing ? ['/assets/js/invoice-print.js'] : []); ?>
+<?php
+// After a sale the cashier lands here: keep this tab's customer display connected (no visible change)
+render_app_end(array_merge(account_can($account, 'sell') ? ['/assets/js/customer-display-cashier.js'] : [],
+    $printing ? ['/assets/js/invoice-print.js'] : [])); ?>

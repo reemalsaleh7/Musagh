@@ -14,6 +14,7 @@
 require_once __DIR__ . '/../src/page_bootstrap.php';
 require_once __DIR__ . '/../src/views/i18n.php';
 require_once __DIR__ . '/../src/views/icons.php';
+require_once __DIR__ . '/../src/app_version.php';
 
 header('Referrer-Policy: no-referrer');
 header('Cache-Control: no-store');
@@ -26,10 +27,11 @@ header('X-Frame-Options: DENY');   // Cannot be shown inside another site's fram
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
+  <meta name="app-version" content="<?= escape_html(app_version()) ?>">
   <title>Musagh | مُصاغ</title>
   <link rel="icon" type="image/png" href="/favicon.png">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="/assets/css/main.css">
+  <link rel="stylesheet" href="<?= escape_html(versioned_asset('/assets/css/main.css')) ?>">
 </head>
 <body class="customer-display">
   <header class="cd-header">
@@ -53,48 +55,63 @@ header('X-Frame-Options: DENY');   // Cannot be shown inside another site's fram
       <p data-ar="جارٍ الاتصال…" data-en="Connecting…"><?= tx('جارٍ الاتصال…', 'Connecting…') ?></p>
     </section>
 
-    <section class="cd-screen cd-message" id="screen-welcome" hidden>
+    <section class="cd-screen cd-message cd-greeting" id="screen-welcome" hidden>
+      <img class="cd-symbol" src="/assets/img/brand/musagh-symbol_burgundy.png" alt="" draggable="false">
       <h1 data-ar="أهلًا وسهلًا" data-en="Welcome"><?= tx('أهلًا وسهلًا', 'Welcome') ?></h1>
-      <p data-ar="ستظهر هنا تفاصيل قطعكم وأسعارها أثناء البيع." data-en="Your items and their prices will appear here during the sale."></p>
+      <p data-ar="ستظهر هنا تفاصيل قطعكم وأسعارها أثناء البيع." data-en="Your items and their prices will appear here during the sale."><?= tx('ستظهر هنا تفاصيل قطعكم وأسعارها أثناء البيع.', 'Your items and their prices will appear here during the sale.') ?></p>
     </section>
 
-    <section class="cd-screen" id="screen-quotation" hidden>
-      <div class="cd-quotation-banner">
-        <strong data-ar="عرض سعر مبدئي" data-en="Quotation"><?= tx('عرض سعر مبدئي', 'Quotation') ?></strong>
-        <span data-ar="الأسعار غير نهائية حتى إتمام البيع وإصدار الفاتورة." data-en="Prices are not final until the sale is completed and the invoice is issued."></span>
+    <!-- The price of the item being looked at (the last one scanned), for browsing and comparing. Scanning sells nothing. -->
+    <section class="cd-screen cd-quote" id="screen-quotation" hidden>
+      <div class="cd-stage">
+        <article class="cd-item" id="cd-item" aria-live="polite">
+          <div class="cd-item-info">
+          <div class="cd-item-head">
+            <div class="cd-media cd-item-media" id="cd-item-media"></div>
+            <div class="cd-item-title">
+              <p class="cd-item-type" id="cd-item-type"></p>
+              <h1 class="cd-item-name" id="cd-item-name"></h1>
+              <p class="cd-item-code" id="cd-item-code" dir="ltr"></p>
+              <div class="cd-specs">
+                <div class="cd-spec"><span class="cd-spec-label" data-ar="العيار" data-en="Karat"><?= tx('العيار', 'Karat') ?></span><strong class="cd-spec-value" id="cd-item-karat"></strong></div>
+                <div class="cd-spec"><span class="cd-spec-label" data-ar="الوزن" data-en="Weight"><?= tx('الوزن', 'Weight') ?></span><strong class="cd-spec-value" id="cd-item-weight"></strong></div>
+              </div>
+            </div>
+          </div>
+
+          <dl class="cd-breakdown">
+            <div><dt data-ar="قيمة الذهب" data-en="Gold value"><?= tx('قيمة الذهب', 'Gold value') ?></dt><dd id="cd-item-gold"></dd></div>
+            <div><dt data-ar="المصنعية" data-en="Workmanship"><?= tx('المصنعية', 'Workmanship') ?></dt><dd id="cd-item-making"></dd></div>
+            <div><dt data-ar="الرسوم" data-en="Fees"><?= tx('الرسوم', 'Fees') ?></dt><dd id="cd-item-fees"></dd></div>
+            <div id="cd-item-discount-row"><dt data-ar="الخصم" data-en="Discount"><?= tx('الخصم', 'Discount') ?></dt><dd id="cd-item-discount"></dd></div>
+            <div><dt id="cd-vat-label"></dt><dd id="cd-item-vat"></dd></div>
+          </dl>
+          <p class="cd-gram" id="cd-gram"></p>
+          </div>
+
+          <div class="cd-price-block">
+            <p class="cd-price-label" data-ar="سعر القطعة" data-en="Item price"><?= tx('سعر القطعة', 'Item price') ?></p>
+            <p class="cd-was" id="cd-was" hidden>
+              <s class="cd-was-price" id="cd-was-price"></s>
+              <span class="cd-saving" id="cd-saving"></span>
+            </p>
+            <p class="cd-price"><span class="cd-price-amount" id="cd-price"></span> <span class="cd-currency" data-ar="د.ب" data-en="BHD"><?= tx('د.ب', 'BHD') ?></span></p>
+            <p class="cd-price-note" id="cd-price-note"></p>
+          </div>
+        </article>
       </div>
-      <div class="cd-table-wrapper">
-        <table class="cd-table">
-          <thead>
-            <tr>
-              <th data-ar="القطعة" data-en="Item"></th>
-              <th data-ar="العيار" data-en="Karat"></th>
-              <th data-ar="الوزن (غ)" data-en="Weight (g)"></th>
-              <th data-ar="سعر الغرام (د.ب)" data-en="Price per gram (BHD)"></th>
-              <th data-ar="قيمة الذهب" data-en="Gold value"></th>
-              <th data-ar="المصنعية" data-en="Workmanship"></th>
-              <th data-ar="الرسوم" data-en="Fees"></th>
-              <th data-ar="الخصم" data-en="Discount"></th>
-              <th data-ar="الضريبة" data-en="VAT"></th>
-              <th data-ar="الإجمالي (د.ب)" data-en="Total (BHD)"></th>
-            </tr>
-          </thead>
-          <tbody id="cd-lines"></tbody>
-        </table>
-      </div>
-      <dl class="cd-totals">
-        <div><dt data-ar="قيمة الذهب" data-en="Gold value"></dt><dd id="cd-total-gold"></dd></div>
-        <div><dt data-ar="المصنعية" data-en="Workmanship"></dt><dd id="cd-total-making"></dd></div>
-        <div><dt data-ar="الرسوم" data-en="Fees"></dt><dd id="cd-total-fees"></dd></div>
-        <div id="cd-discount-row"><dt data-ar="الخصم" data-en="Discount"></dt><dd id="cd-total-discount"></dd></div>
-        <div><dt id="cd-vat-label"></dt><dd id="cd-total-vat"></dd></div>
-        <div class="cd-grand-total"><dt data-ar="الإجمالي (د.ب)" data-en="Total (BHD)"></dt><dd id="cd-total"></dd></div>
-      </dl>
-      <p class="cd-rate-note" id="cd-rate-note"></p>
+      <aside class="cd-viewed" id="cd-viewed" hidden aria-labelledby="cd-viewed-title">
+        <h2 class="cd-viewed-title" id="cd-viewed-title" data-ar="قطع تمت معاينتها" data-en="Items viewed"><?= tx('قطع تمت معاينتها', 'Items viewed') ?></h2>
+        <div class="cd-viewed-list" id="cd-viewed-list"></div>
+      </aside>
+      <p class="cd-foot"><span data-ar="يُراجع السعر عند إتمام الشراء" data-en="The price is confirmed at checkout"><?= tx('يُراجع السعر عند إتمام الشراء', 'The price is confirmed at checkout') ?></span>
+        <span class="cd-updated" id="cd-updated"></span></p>
     </section>
 
-    <section class="cd-screen cd-message" id="screen-thank-you" hidden>
+    <section class="cd-screen cd-message cd-greeting" id="screen-thank-you" hidden>
+      <img class="cd-symbol" src="/assets/img/brand/musagh-symbol_burgundy.png" alt="" draggable="false">
       <h1 data-ar="شكرًا لتسوقكم معنا" data-en="Thank you for shopping with us"><?= tx('شكرًا لتسوقكم معنا', 'Thank you for shopping with us') ?></h1>
+      <p data-ar="نتمنى أن تسعدكم قطعكم الجديدة." data-en="We hope you enjoy your new pieces."><?= tx('نتمنى أن تسعدكم قطعكم الجديدة.', 'We hope you enjoy your new pieces.') ?></p>
     </section>
 
     <section class="cd-screen cd-message cd-warning" id="screen-offline" hidden>
@@ -104,12 +121,12 @@ header('X-Frame-Options: DENY');   // Cannot be shown inside another site's fram
 
     <section class="cd-screen cd-message cd-warning" id="screen-invalid" hidden>
       <h1 data-ar="انتهى ربط شاشة العميل" data-en="Customer display pairing ended"><?= tx('انتهى ربط شاشة العميل', 'Customer display pairing ended') ?></h1>
-      <p data-ar="افتح شاشة العميل من جديد من شاشة الكاشير." data-en="Open the customer display again from the cashier screen."></p>
+      <p data-ar="افتح شاشة العميل من جديد من شاشة الكاشير، أو أنشئ رابط ربط جديد (الرابط يعمل مرة واحدة ولدقائق قليلة)." data-en="Open the customer display again from the cashier screen, or create a new pairing link (a link works once, for a few minutes)."></p>
     </section>
   </main>
 
   <script>const TRANSLATIONS = <?= json_encode(get_translations(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
-  <script src="/assets/js/i18n.js"></script>
-  <script src="/assets/js/customer-display.js"></script>
+  <script src="<?= escape_html(versioned_asset('/assets/js/i18n.js')) ?>"></script>
+  <script src="<?= escape_html(versioned_asset('/assets/js/customer-display.js')) ?>"></script>
 </body>
 </html>

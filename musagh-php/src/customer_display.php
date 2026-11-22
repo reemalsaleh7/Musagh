@@ -32,8 +32,9 @@
  *   Each cashier update carries an increasing sequence number; the server ignores an update older than
  *   the last one applied (last_cashier_seq). The display ignores answers older than what it shows (state_version).
  *
- * The sales workflow (sales.php) is not built yet. docs/customer-display-integration.md explains how it
- * should call build_sale_quotation(), publish_customer_display_quotation() and show_customer_display_thank_you().
+ * The real sales page (sales.php) is connected through customer_display_sales.php, which shows the team's
+ * own sales quote (employee_build_quote) on the display. build_sale_quotation() below is used only by the
+ * development harness. See docs/customer-display-integration.md.
  */
 
 require_once __DIR__ . '/database.php';
@@ -49,6 +50,7 @@ const CASHIER_HEARTBEAT_TIMEOUT_SECONDS = 45;  // No news from the cashier for t
 const THANK_YOU_SECONDS = 8;                   // Thank-you screen after a completed sale
 const MAX_QUOTATION_ITEMS = 50;
 const MAX_DISPLAYS_PER_SESSION = 10;           // Open displays (cashier tabs) per sign-in session
+const PAIRING_CODE_MINUTES = 3;                // A QR pairing code for another device works this long, once
 
 /* ---------- The cashier's side (signed in, with the "sell" permission) ---------- */
 
@@ -120,9 +122,19 @@ function find_cashier_display_for_request(array $account): array
  * Answers with an error (and stops) when the tab has no open display, lost it to another tab,
  * or the cashier changed branch since opening it.
  */
+/** The customer display is a plan module (PLAN_MODULES): refused with 403 PLAN_MODULE_DISABLED when the plan switches it off. */
+function require_display_module_api(array $account): void
+{
+    require_once __DIR__ . '/subscription_billing.php';
+    if (!plan_module_enabled((int) $account['shop_id'], 'customer_display')) {
+        send_json(['error' => 'PLAN_MODULE_DISABLED', 'module' => 'customer_display'], 403);
+    }
+}
+
 function require_cashier_display_api(): array
 {
     $account = require_capability_api('sell');
+    require_display_module_api($account);
     require_valid_csrf_token();
     $found = find_cashier_display_for_request($account);
     if (isset($found['error'])) {
@@ -151,9 +163,12 @@ function read_display_seq(array $data): int
  *  - The tab's own context and current nonce: that tab's previous display is replaced (same context).
  *  - A context whose display belongs to another tab (wrong nonce): refused with CONTEXT_IN_USE,
  *    so a duplicated tab can never take over or revoke the original tab's display.
- * Returns ['token', 'context', 'nonce', 'display_id'] or ['error' => code].
+ * $other_device: the display will run on another device (iPad) that scans a QR code. Then NO token is returned:
+ *   a one-time pairing code is returned instead ('pairing_code'), valid PAIRING_CODE_MINUTES. The device exchanges it
+ *   once for its own token (pair_customer_display_device). Until then nobody knows this display's token.
+ * Returns ['token' or 'pairing_code', 'context', 'nonce', 'display_id'] or ['error' => code].
  */
-function open_customer_display(array $account, array $branch, string $context, string $nonce): array
+function open_customer_display(array $account, array $branch, string $context, string $nonce, bool $other_device = false): array
 {
     $key_hash = hash('sha256', get_cashier_display_key());
     $database = get_database_connection();
@@ -179,16 +194,21 @@ function open_customer_display(array $account, array $branch, string $context, s
 
         $token = bin2hex(random_bytes(32));
         $new_nonce = bin2hex(random_bytes(32));
+        $pairing_code = $other_device ? bin2hex(random_bytes(16)) : null;
         $statement = $database->prepare(
             "INSERT INTO customer_display_sessions
-                    (token_hash, cashier_key_hash, context_key_hash, tab_nonce_hash, account_id, shop_id, branch_id, expires_at)
-             VALUES (:token_hash, :key, :context, :nonce, :account_id, :shop_id, :branch_id, now() + make_interval(hours => :hours))
+                    (token_hash, cashier_key_hash, context_key_hash, tab_nonce_hash, account_id, shop_id, branch_id, expires_at,
+                     pairing_code_hash, pairing_until)
+             VALUES (:token_hash, :key, :context, :nonce, :account_id, :shop_id, :branch_id, now() + make_interval(hours => :hours),
+                     :pairing_hash, CASE WHEN :has_pairing THEN now() + make_interval(mins => :minutes) END)
              RETURNING id"
         );
         $statement->execute([
             'token_hash' => hash('sha256', $token), 'key' => $key_hash, 'context' => hash('sha256', $context),
             'nonce' => hash('sha256', $new_nonce), 'account_id' => $account['id'], 'shop_id' => $account['shop_id'],
             'branch_id' => $branch['id'], 'hours' => DISPLAY_SESSION_HOURS,
+            'pairing_hash' => $pairing_code === null ? null : hash('sha256', $pairing_code),
+            'has_pairing' => $pairing_code === null ? 'false' : 'true', 'minutes' => PAIRING_CODE_MINUTES,
         ]);
         $display_id = (int) $statement->fetchColumn();
         // Tokens, context keys and nonces are never written to the log, only the display's number
@@ -198,21 +218,80 @@ function open_customer_display(array $account, array $branch, string $context, s
         $database->rollBack();
         throw $error;
     }
-    return ['display_id' => $display_id, 'token' => $token, 'context' => $context, 'nonce' => $new_nonce];
+    $opened = ['display_id' => $display_id, 'context' => $context, 'nonce' => $new_nonce];
+    // Another device gets only the one-time pairing code; the token itself is given to the device when it pairs
+    return $opened + ($pairing_code === null ? ['token' => $token] : ['pairing_code' => $pairing_code]);
+}
+
+/**
+ * The display of another device (iPad) exchanges its one-time pairing code for its own display token.
+ * Works once, within PAIRING_CODE_MINUTES, and only while the display and its cashier are still allowed.
+ * The code is erased in the same update, so a second use (e.g. a photo of the QR code) fails.
+ * Returns the new display token, or null.
+ */
+function pair_customer_display_device(string $pairing_code): ?string
+{
+    if (!preg_match('/^[0-9a-f]{32}$/', $pairing_code)) {
+        return null;
+    }
+    $token = bin2hex(random_bytes(32));
+    $statement = get_database_connection()->prepare(
+        'UPDATE customer_display_sessions
+            SET token_hash = :token_hash, pairing_code_hash = NULL, pairing_until = NULL
+          WHERE pairing_code_hash = :code_hash AND pairing_until > now() AND revoked_at IS NULL AND expires_at > now()
+          RETURNING id'
+    );
+    $statement->execute(['token_hash' => hash('sha256', $token), 'code_hash' => hash('sha256', $pairing_code)]);
+    if ($statement->fetchColumn() === false) {
+        return null;
+    }
+    // Same checks as every display request (the cashier may have lost access meanwhile)
+    return find_display_by_token($token) === null ? null : $token;
+}
+
+/** For the cashier tab: 'waiting' for the device to scan, 'expired' unused pairing code, or 'ready' (window or paired device). */
+function display_device_status(array $display): string
+{
+    if ($display['pairing_until'] === null) {
+        return 'ready';
+    }
+    return strtotime((string) $display['pairing_until']) > time() ? 'waiting' : 'expired';
+}
+
+/**
+ * The laptop's address on the shop's local network, set by scripts/start-app-lan.cmd (MUSAGH_LAN_ORIGIN),
+ * e.g. http://192.168.1.20:8000. Only private network addresses (10.x, 172.16-31.x, 192.168.x) are accepted.
+ * Null when the server runs for this computer only (then another device cannot be paired).
+ */
+function lan_display_origin(): ?string
+{
+    $origin = (string) getenv('MUSAGH_LAN_ORIGIN');
+    if (!preg_match('#^http://(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}):(\d{2,5})$#', $origin, $part)) {
+        return null;
+    }
+    [, $a, $b, $c, $d] = array_map('intval', $part);
+    if (max($a, $b, $c, $d) > 255) {
+        return null;
+    }
+    $private = $a === 10 || ($a === 172 && $b >= 16 && $b <= 31) || ($a === 192 && $b === 168);
+    return $private ? $origin : null;
 }
 
 /**
  * A tab loaded (first load, refresh, or a duplicate that kept a copied context): the server gives that tab a
  * NEW nonce. Any other tab still holding the old nonce is rejected from now on (CONTEXT_MOVED).
+ * $next: the new nonce proposed by the tab (64 hex characters). The tab saves it BEFORE sending, so if the page
+ * changes before the answer arrives, the next page still knows it (otherwise the tab would lose its display).
+ * Without a valid proposal the server makes one.
  * Returns ['nonce' => new nonce] or ['error' => DISPLAY_NOT_OPEN | CONTEXT_MOVED].
  */
-function claim_cashier_context(array $account, string $context, string $nonce): array
+function claim_cashier_context(array $account, string $context, string $nonce, string $next = ''): array
 {
     $display = find_context_display($account, $context);
     if ($display === null) {
         return ['error' => 'DISPLAY_NOT_OPEN'];
     }
-    $new_nonce = bin2hex(random_bytes(32));
+    $new_nonce = preg_match('/^[0-9a-f]{64}$/', $next) === 1 && $next !== $nonce ? $next : bin2hex(random_bytes(32));
     $statement = get_database_connection()->prepare(
         'UPDATE customer_display_sessions SET tab_nonce_hash = :new, last_cashier_seen_at = now()
           WHERE id = :id AND tab_nonce_hash = :old AND revoked_at IS NULL'
@@ -238,10 +317,27 @@ function save_display_state(int $display_id, int $seq, array $state): ?int
     return $version === false ? null : (int) $version;
 }
 
-/** Shows a quotation (from build_sale_quotation()) on the tab's display. */
-function publish_customer_display_quotation(array $display, int $seq, array $quotation): ?int
+/**
+ * Shows a quotation (from quotation_for_customer()) on the tab's display.
+ * $items are the priced items in the same order as the quotation lines (needed only for the photos).
+ *
+ * Each line gets a "ref": a short value made from the item and this display's secret, so it means nothing
+ * outside this display (it is not the item ID or code). The display uses it to ask for the photo and to see
+ * which item is new. The ref => item map is stored with the state but never sent (see get_display_state()).
+ *
+ * Returns ['version' => new version or null when the update was older (ignored), 'quotation' => what the display shows].
+ */
+function publish_customer_display_quotation(array $display, int $seq, array $quotation, array $items): array
 {
-    return save_display_state((int) $display['id'], $seq, ['mode' => 'quotation', 'quotation' => $quotation]);
+    $refs = [];
+    foreach ($quotation['lines'] as $index => $line) {
+        $item = $items[$index];
+        $ref = substr(hash_hmac('sha256', 'item:' . $item['id'], (string) $display['token_hash']), 0, 24);
+        $refs[$ref] = (int) $item['id'];
+        $quotation['lines'][$index] = ['ref' => $ref, 'has_photo' => $item['photo_path'] !== null] + $line;
+    }
+    $version = save_display_state((int) $display['id'], $seq, ['mode' => 'quotation', 'quotation' => $quotation, 'refs' => $refs]);
+    return ['version' => $version, 'quotation' => $quotation];
 }
 
 /** Sale cancelled (or cart emptied): back to the welcome screen. Nothing of the old sale is kept. */
@@ -356,23 +452,31 @@ function build_sale_quotation(array $account, int $branch_id, array $item_codes,
 
     $tax = get_tax_rule($settings);
     $quote = price_quote($lines, $discount_fils, $tax);
-    return ['quotation' => quotation_for_customer($items, $quote, $tax, $rate, list_item_types((int) $account['shop_id']))];
+    return [
+        'quotation' => quotation_for_customer($items, $quote, $tax, $rate, list_item_types((int) $account['shop_id'])),
+        'items'     => $items,   // For publish_customer_display_quotation() only (photos); never sent to the display
+    ];
 }
 
 /**
  * The ONLY values that leave the server for the customer display (an explicit list).
- * Cost, supplier, item IDs, branch stock and anything else about the item are left out on purpose.
+ * Cost, supplier, item IDs, branch stock and anything else about the item are left out on purpose. The item code
+ * (printed on its tag) is shown so the customer can match the price to the piece.
+ * $discount_note: '' normally, or 'pending' when the requested discount still waits for the manager's approval
+ * (the quotation is then priced WITHOUT that discount).
  */
-function quotation_for_customer(array $items, array $quote, array $tax, array $rate, array $types): array
+function quotation_for_customer(array $items, array $quote, array $tax, array $rate, array $types, string $discount_note = ''): array
 {
     $lines = [];
     foreach ($quote['lines'] as $index => $line) {
         $item = $items[$index];
         [$type_ar, $type_en] = get_item_type_names($types, $item['item_type']);
         $lines[] = [
-            'code'            => $item['code'],
+            // Built-in type name for the picture; a shop's own types ("custom_<number>") become "other"
+            'type_key'        => isset(BUILT_IN_ITEM_TYPES[$item['item_type']]) ? $item['item_type'] : 'other',
             'type_ar'         => $type_ar,
             'type_en'         => $type_en,
+            'code'            => $item['code'],               // The code printed on the item's tag
             'description_ar'  => $item['description_ar'],
             'description_en'  => $item['description_en'],
             'karat'           => (int) $item['karat'],
@@ -384,15 +488,18 @@ function quotation_for_customer(array $items, array $quote, array $tax, array $r
             'discount_fils'   => $line['discount_fils'],
             'vat_fils'        => $line['vat_fils'],
             'total_fils'      => $line['total_fils'],
+            // Price without the discount (shown crossed out when a valid discount exists)
+            'list_total_fils' => $line['list_total_fils'] ?? ($line['total_fils'] + $line['discount_fils']),
         ];
     }
     return [
-        'lines'      => $lines,
-        'totals'     => $quote['totals'],
-        'tax'        => ['enabled' => $tax['enabled'], 'rate_bp' => $tax['rate_bp']],
-        'rate'       => ['source' => $rate['source'], 'updated_at' => gmdate('c', strtotime($rate['provider_updated_at'] ?? $rate['fetched_at']))],
-        'priced_at'  => gmdate('c'),
-        'is_final'   => false,   // A quotation until the sale is completed
+        'lines'         => $lines,
+        'totals'        => $quote['totals'],
+        'tax'           => ['enabled' => $tax['enabled'], 'rate_bp' => $tax['rate_bp']],
+        'rate'          => ['source' => $rate['source'], 'updated_at' => gmdate('c', strtotime($rate['provider_updated_at'] ?? $rate['fetched_at']))],
+        'discount_note' => $discount_note,
+        'priced_at'     => gmdate('c'),
+        'is_final'      => false,   // A quotation until the sale is completed
     ];
 }
 
@@ -437,25 +544,8 @@ function display_owner_still_allowed(array $display): bool
  */
 function get_display_state(string $token, int $since): array
 {
-    if (!preg_match('/^[0-9a-f]{64}$/', $token)) {
-        return ['status' => 'invalid'];
-    }
-    $database = get_database_connection();
-    $statement = $database->prepare(
-        "SELECT d.*, EXTRACT(EPOCH FROM (now() - d.last_cashier_seen_at)) AS seconds_since_cashier,
-                s.name_ar AS shop_name_ar, s.name_en AS shop_name_en, b.name_ar AS branch_name_ar, b.name_en AS branch_name_en
-           FROM customer_display_sessions d
-           JOIN shops s ON s.id = d.shop_id
-           JOIN branches b ON b.id = d.branch_id
-          WHERE d.token_hash = :hash AND d.revoked_at IS NULL AND d.expires_at > now()"
-    );
-    $statement->execute(['hash' => hash('sha256', $token)]);
-    $display = $statement->fetch();
-    if ($display === false) {
-        return ['status' => 'invalid'];
-    }
-    if (!display_owner_still_allowed($display)) {
-        $database->prepare('UPDATE customer_display_sessions SET revoked_at = now() WHERE id = :id')->execute(['id' => $display['id']]);
+    $display = find_display_by_token($token);
+    if ($display === null) {
         return ['status' => 'invalid'];
     }
 
@@ -472,6 +562,7 @@ function get_display_state(string $token, int $since): array
         return ['status' => 'unchanged', 'version' => $version];
     }
     $state = json_decode($display['state'], true);
+    unset($state['refs']);   // The ref => item map stays on the server
     if ($state['mode'] === 'thank_you') {
         $state['seconds_left'] = max(0, $state['until'] - time());
         if ($state['seconds_left'] === 0) {
@@ -480,6 +571,70 @@ function get_display_state(string $token, int $since): array
         unset($state['until']);
     }
     return ['status' => 'ok', 'version' => $version, 'state' => $state] + $names;
+}
+
+/**
+ * The display row for a display token, checked on every request: token format, expiry, revocation, and that
+ * its cashier may still sell (a display whose cashier lost access is revoked here). Null when not valid.
+ */
+function find_display_by_token(string $token): ?array
+{
+    if (!preg_match('/^[0-9a-f]{64}$/', $token)) {
+        return null;
+    }
+    $database = get_database_connection();
+    $statement = $database->prepare(
+        "SELECT d.*, EXTRACT(EPOCH FROM (now() - d.last_cashier_seen_at)) AS seconds_since_cashier,
+                s.name_ar AS shop_name_ar, s.name_en AS shop_name_en, b.name_ar AS branch_name_ar, b.name_en AS branch_name_en
+           FROM customer_display_sessions d
+           JOIN shops s ON s.id = d.shop_id
+           JOIN branches b ON b.id = d.branch_id
+          WHERE d.token_hash = :hash AND d.revoked_at IS NULL AND d.expires_at > now()"
+    );
+    $statement->execute(['hash' => hash('sha256', $token)]);
+    $display = $statement->fetch();
+    if ($display === false) {
+        return null;
+    }
+    if (!display_owner_still_allowed($display)) {
+        $database->prepare('UPDATE customer_display_sessions SET revoked_at = now() WHERE id = :id')->execute(['id' => $display['id']]);
+        return null;
+    }
+    return $display;
+}
+
+/**
+ * The photo of one item of the quotation the display shows NOW, by its ref (never by item ID).
+ * Only for a valid display whose cashier is connected, and only for an item of the display's shop and branch.
+ * Returns ['bytes' => image without metadata, 'type' => MIME type] or null (the display then shows an icon).
+ */
+function get_customer_display_photo(string $token, string $ref): ?array
+{
+    require_once __DIR__ . '/item_photos.php';
+    require_once __DIR__ . '/image_metadata.php';
+    $display = find_display_by_token($token);
+    if ($display === null || (float) $display['seconds_since_cashier'] > CASHIER_HEARTBEAT_TIMEOUT_SECONDS
+        || !preg_match('/^[0-9a-f]{24}$/', $ref)) {
+        return null;
+    }
+    $state = json_decode($display['state'], true);
+    $item_id = ($state['mode'] ?? '') === 'quotation' ? ($state['refs'][$ref] ?? null) : null;
+    if ($item_id === null) {
+        return null;
+    }
+    $statement = get_database_connection()->prepare('SELECT photo_path FROM items WHERE id = :id AND shop_id = :shop AND branch_id = :branch');
+    $statement->execute(['id' => $item_id, 'shop' => $display['shop_id'], 'branch' => $display['branch_id']]);
+    $file_name = $statement->fetchColumn();
+    $path = $file_name ? get_photo_folder() . '/' . basename($file_name) : '';
+    if ($path === '' || !is_file($path)) {
+        return null;
+    }
+    $type = (new finfo(FILEINFO_MIME_TYPE))->file($path);
+    if (!isset(PHOTO_TYPES[$type])) {
+        return null;
+    }
+    $bytes = remove_image_metadata((string) file_get_contents($path), $type);
+    return $bytes === null ? null : ['bytes' => $bytes, 'type' => $type];
 }
 
 /* ---------- Development tools ---------- */

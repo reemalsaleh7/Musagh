@@ -97,14 +97,8 @@ function price_quote(array $lines, int $discount_fils, array $tax): array
     $priced = [];
     foreach ($lines as $index => $line) {
         $discount = $shares[$index];
-        $taxable = $tax['base'] === 'value_add'
-            ? max(0, $line['making_fils'] + $line['fees_fils'] - $discount)
-            : $line['subtotal_fils'] - $discount;
-        // Split before multiplying: valid large monetary values must not silently become
-        // floats merely because the intermediate basis-point product exceeds PHP_INT_MAX.
-        $vat = $tax['enabled']
-            ? intdiv($taxable, 10000) * $tax['rate_bp'] + round_div(($taxable % 10000) * $tax['rate_bp'], 10000)
-            : 0;
+        $taxable = pricing_taxable($line, $discount, $tax);
+        $vat = pricing_vat($taxable, $tax);
 
         $priced[] = $line + [
             'discount_fils' => $discount,
@@ -120,6 +114,67 @@ function price_quote(array $lines, int $discount_fils, array $tax): array
         'fees_fils'     => array_sum(array_column($priced, 'fees_fils')),
         'subtotal_fils' => $subtotal,
         'discount_fils' => $discount_fils,
+        'vat_fils'      => array_sum(array_column($priced, 'vat_fils')),
+        'total_fils'    => array_sum(array_column($priced, 'total_fils')),
+    ];
+    return ['lines' => $priced, 'totals' => $totals];
+}
+
+/** The amount VAT is charged on for one line after its discount (see the tax bases above). */
+function pricing_taxable(array $line, int $discount_fils, array $tax): int
+{
+    return $tax['base'] === 'value_add'
+        ? max(0, $line['making_fils'] + $line['fees_fils'] - $discount_fils)
+        : $line['subtotal_fils'] - $discount_fils;
+}
+
+/** VAT on a taxable amount, rounded half-up to whole fils. */
+function pricing_vat(int $taxable, array $tax): int
+{
+    // Split before multiplying: valid large monetary values must not silently become
+    // floats merely because the intermediate basis-point product exceeds PHP_INT_MAX.
+    return $tax['enabled']
+        ? intdiv($taxable, 10000) * $tax['rate_bp'] + round_div(($taxable % 10000) * $tax['rate_bp'], 10000)
+        : 0;
+}
+
+/**
+ * Like price_quote(), but each line has its OWN discount ($line_discounts[i] for $lines[i]); nothing is
+ * spread over other lines. Same tax rules. Each line also gets 'list_total_fils': its price without discount
+ * (subtotal + VAT at zero discount), so a discounted price can be shown next to the original one.
+ */
+function price_quote_line_discounts(array $lines, array $line_discounts, array $tax): array
+{
+    $lines = array_values($lines);
+    $line_discounts = array_values($line_discounts);
+    if (count($line_discounts) !== count($lines)) {
+        throw new InvalidArgumentException('VALIDATION');
+    }
+    $priced = [];
+    foreach ($lines as $index => $line) {
+        $discount = $line_discounts[$index];
+        if (!is_int($discount) || $discount < 0) {
+            throw new InvalidArgumentException('DISCOUNT_NEGATIVE');
+        }
+        if ($discount > $line['subtotal_fils']) {
+            throw new InvalidArgumentException('DISCOUNT_EXCEEDS_SUBTOTAL');
+        }
+        $taxable = pricing_taxable($line, $discount, $tax);
+        $vat = pricing_vat($taxable, $tax);
+        $priced[] = $line + [
+            'discount_fils'   => $discount,
+            'taxable_fils'    => $taxable,
+            'vat_fils'        => $vat,
+            'total_fils'      => $line['subtotal_fils'] - $discount + $vat,
+            'list_total_fils' => $line['subtotal_fils'] + pricing_vat(pricing_taxable($line, 0, $tax), $tax),
+        ];
+    }
+    $totals = [
+        'gold_fils'     => array_sum(array_column($priced, 'gold_fils')),
+        'making_fils'   => array_sum(array_column($priced, 'making_fils')),
+        'fees_fils'     => array_sum(array_column($priced, 'fees_fils')),
+        'subtotal_fils' => array_sum(array_column($priced, 'subtotal_fils')),
+        'discount_fils' => array_sum(array_column($priced, 'discount_fils')),
         'vat_fils'      => array_sum(array_column($priced, 'vat_fils')),
         'total_fils'    => array_sum(array_column($priced, 'total_fils')),
     ];

@@ -35,8 +35,9 @@ if ($codes === []) {
     if (isset($result['error'])) {
         send_json(['error' => $result['error'], 'code' => $result['code'] ?? null], 422);   // The display keeps its last state
     }
-    $quotation = $result['quotation'];
-    $version = publish_customer_display_quotation($display, $seq, $quotation);
+    $published = publish_customer_display_quotation($display, $seq, $result['quotation'], $result['items']);
+    $version = $published['version'];
+    $quotation = $published['quotation'];
 }
 
 if ($version === null) {

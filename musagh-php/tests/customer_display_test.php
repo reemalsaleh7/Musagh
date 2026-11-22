@@ -48,9 +48,9 @@ function add_item(PDO $database, int $shop_id, int $branch_id, string $code, arr
     return add_row($database,
         "INSERT INTO items (code, shop_id, branch_id, item_type, description_ar, description_en, karat, weight_mg, supplier,
                             cost_fils, making_basis, making_value, fees_fils, status, created_by)
-         VALUES (:code, :shop, :branch, :type, 'وصف', 'Description', :karat, :weight, 'SECRET-SUPPLIER-XYZ',
+         VALUES (:code, :shop, :branch, :type, 'وصف', :description, :karat, :weight, 'SECRET-SUPPLIER-XYZ',
                  987654, :basis, :making, :fees, :status, (SELECT id FROM accounts WHERE shop_id = :shop2 LIMIT 1))",
-        $values + ['code' => $code, 'shop' => $shop_id, 'shop2' => $shop_id, 'branch' => $branch_id]);
+        $values + ['code' => $code, 'description' => $code, 'shop' => $shop_id, 'shop2' => $shop_id, 'branch' => $branch_id]);
 }
 
 function setup_shop(PDO $database, string $label, string $suffix, string $password): array
@@ -187,9 +187,10 @@ function sorted_keys(array $value): array
     return $value;
 }
 
+/** Item codes are not sent to the display; the test items use their code as the English description. */
 function shown_codes(array $state): array
 {
-    return array_column($state['json']['state']['quotation']['lines'] ?? [], 'code');
+    return array_column($state['json']['state']['quotation']['lines'] ?? [], 'description_en');
 }
 
 /* ---------- Tests ---------- */

@@ -30,7 +30,40 @@ function employee_scan(array $account, array $input): array
     return ['item' => array_intersect_key($item, array_flip(['id', 'code', 'item_type', 'description_ar', 'description_en', 'karat', 'weight_mg', 'status']))];
 }
 
-/** Full price-sensitive snapshot is hashed, so an approval never authorizes a changed quote. */
+/**
+ * Per-item discounts from the request: 'line_discounts' => [['item_id' => id, 'discount_bhd' => '1.500', 'scan_id' => '...'], ...].
+ * scan_id is chosen by the sales page each time the item is scanned (a rescan gives a new one). It is part of the
+ * line's approval key, so an approval or request made before a rescan never applies after it.
+ * Returns [item_id => ['fils' => int, 'scan' => string]]. Items without an entry have no discount.
+ */
+function employee_line_discounts(array $input, array $ids): array
+{
+    $entries = $input['line_discounts'] ?? [];
+    if (!is_array($entries) || !array_is_list($entries) || count($entries) > count($ids)) {
+        employee_fail('VALIDATION');
+    }
+    $result = [];
+    foreach ($entries as $entry) {
+        if (!is_array($entry) || !isset($entry['item_id']) || !is_string($entry['discount_bhd'] ?? '0') || !is_string($entry['scan_id'] ?? '')) {
+            employee_fail('VALIDATION');   // Monetary request fields use decimal strings, never silent coercion.
+        }
+        $id = employee_id($entry['item_id']);
+        $text = trim($entry['discount_bhd'] ?? '0');
+        $fils = parse_bhd_to_fils($text === '' ? '0' : $text);
+        $scan = $entry['scan_id'] ?? '';
+        if (!in_array($id, $ids, true) || isset($result[$id]) || $fils === null || !preg_match('/^[A-Za-z0-9]{0,64}$/', $scan)) {
+            employee_fail('VALIDATION');
+        }
+        $result[$id] = ['fils' => $fils, 'scan' => $scan];
+    }
+    return $result;
+}
+
+/**
+ * Full price-sensitive snapshot is hashed, so an approval never authorizes a changed quote.
+ * Each item has its OWN discount (never spread over the cart); each line gets its own approval key ('line_key')
+ * and 'needs_approval' (discount above the branch limit for THAT item's subtotal).
+ */
 function employee_build_quote(array $actor, array $input, bool $lock = false): array
 {
     $ids = $input['item_ids'] ?? null;
@@ -45,10 +78,15 @@ function employee_build_quote(array $actor, array $input, bool $lock = false): a
     if (array_key_exists('discount_bhd', $input) && !is_string($input['discount_bhd'])) {
         employee_fail('VALIDATION'); // Monetary request fields use decimal strings, never silent coercion.
     }
-    $discount = parse_bhd_to_fils(employee_text($input, 'discount_bhd', 16) ?: '0');
-    if ($discount === null) {
+    // The invoice-wide discount (spread over all items) was replaced by per-item discounts: only "0" is accepted
+    $invoice_discount = parse_bhd_to_fils(employee_text($input, 'discount_bhd', 16) ?: '0');
+    if ($invoice_discount === null) {
         employee_fail('VALIDATION');
     }
+    if ($invoice_discount !== 0) {
+        employee_fail('INVOICE_DISCOUNT_UNSUPPORTED');
+    }
+    $requested = employee_line_discounts($input, $ids);
     $db = get_database_connection();
     $statement = $db->prepare('SELECT * FROM shop_settings WHERE shop_id = :shop' . ($lock ? ' FOR SHARE' : ''));
     $statement->execute(['shop' => $actor['shop_id']]);
@@ -76,49 +114,98 @@ function employee_build_quote(array $actor, array $input, bool $lock = false): a
         $lines[] = $line + ['item_id' => (int) $id, 'code' => $item['code'], 'karat' => (int) $item['karat'],
             'weight_mg' => (int) $item['weight_mg'], 'karat_rate_fils' => $karat_rate];
     }
+    $discounts = array_map(fn ($line) => $requested[$line['item_id']]['fils'] ?? 0, $lines);
     try {
-        $priced = price_quote($lines, $discount, get_tax_rule($settings));
+        $priced = price_quote_line_discounts($lines, $discounts, get_tax_rule($settings));
     } catch (InvalidArgumentException $error) {
         employee_fail($error->getMessage());
     }
+    $limit = (int) $branch['discount_limit_bp'];
+    $needs_approval = false;
+    foreach ($priced['lines'] as $index => $line) {
+        $scan = $requested[$line['item_id']]['scan'] ?? '';
+        // One item, its price inputs, its discount and its scan: an approval is valid for exactly this line
+        $priced['lines'][$index]['scan_id'] = $scan;
+        $priced['lines'][$index]['line_key'] = employee_hash(['item' => $items[$index], 'rate' => $rate, 'tax' => get_tax_rule($settings),
+            'discount' => $line['discount_fils'], 'scan' => $scan, 'branch' => $actor['branch_id'], 'limit' => $limit]);
+        $priced['lines'][$index]['needs_approval'] = !is_within_discount_limit($line['discount_fils'], $line['subtotal_fils'], $limit);
+        $needs_approval = $needs_approval || $priced['lines'][$index]['needs_approval'];
+    }
     $key = employee_hash(['items' => $items, 'rate' => $rate, 'tax' => get_tax_rule($settings),
-        'discount' => $discount, 'branch' => $actor['branch_id'], 'limit' => $branch['discount_limit_bp']]);
-    return $priced + ['quote_key' => $key, 'needs_approval' => !is_within_discount_limit($discount, $priced['totals']['subtotal_fils'], (int) $branch['discount_limit_bp']),
+        'lines' => array_column($priced['lines'], 'line_key'), 'branch' => $actor['branch_id'], 'limit' => $limit]);
+    return $priced + ['quote_key' => $key, 'needs_approval' => $needs_approval,
         'items' => $items, 'settings' => $settings, 'branch' => $branch, 'rate' => $rate];
 }
 
-function employee_quote(array $account, array $input): array
+/** The newest approval request of this cashier for each line key: [line_key => row]. */
+function employee_line_approvals(PDO $db, array $actor, array $keys): array
+{
+    $found = [];
+    $statement = $db->prepare('SELECT id, status, decision_reason, quote_key, discount_fils FROM discount_approvals
+        WHERE shop_id = :shop AND branch_id = :branch AND requested_by = :actor AND quote_key = :key ORDER BY id DESC LIMIT 1');
+    foreach (array_unique($keys) as $key) {
+        $statement->execute(['shop' => $actor['shop_id'], 'branch' => $actor['branch_id'], 'actor' => $actor['id'], 'key' => $key]);
+        $row = $statement->fetch();
+        if ($row) {
+            $found[$key] = $row;
+        }
+    }
+    return $found;
+}
+
+/**
+ * $after_pricing (optional): receives ($actor, full quote, answer) and returns a status that is added to the
+ * answer as 'customer_display'. The sales page uses it to show THIS same quote on the customer display
+ * (see customer_display_sales.php), so the cashier and the customer never get two different calculations.
+ */
+function employee_quote(array $account, array $input, ?callable $after_pricing = null): array
 {
     $actor = employee_actor($account, 'sell');
     $quote = employee_build_quote($actor, $input);
-    $statement = get_database_connection()->prepare('SELECT id, status, decision_reason FROM discount_approvals
-        WHERE shop_id = :shop AND branch_id = :branch AND requested_by = :actor AND quote_key = :key ORDER BY id DESC LIMIT 1');
-    $statement->execute(['shop' => $actor['shop_id'], 'branch' => $actor['branch_id'], 'actor' => $actor['id'], 'key' => $quote['quote_key']]);
-    return array_intersect_key($quote, array_flip(['lines', 'totals', 'quote_key', 'needs_approval']))
-        + ['approval' => $statement->fetch() ?: null, 'rate_source' => $quote['rate']['source'],
+    // Each discounted line has its own approval request (by its line key). There is no invoice-wide approval any more.
+    $approvals = employee_line_approvals(get_database_connection(), $actor,
+        array_column(array_filter($quote['lines'], fn ($line) => $line['discount_fils'] > 0), 'line_key'));
+    foreach ($quote['lines'] as $index => $line) {
+        $row = $approvals[$line['line_key']] ?? null;
+        $quote['lines'][$index]['approval'] = $row === null ? null
+            : ['id' => (int) $row['id'], 'status' => $row['status'], 'decision_reason' => $row['decision_reason']];
+    }
+    $answer = array_intersect_key($quote, array_flip(['lines', 'totals', 'quote_key', 'needs_approval']))
+        + ['approval' => null, 'rate_source' => $quote['rate']['source'],
            'rate_updated_at' => $quote['rate']['provider_updated_at'] ?? $quote['rate']['fetched_at']];
+    if ($after_pricing !== null) {
+        $answer['customer_display'] = $after_pricing($actor, $quote, $answer);
+    }
+    return $answer;
 }
 
 function employee_request_discount(array $account, array $input): array
 {
     return employee_mutation($account, 'sell', 'discount_request', $input, function ($db, $actor, $data) {
+        // One request for ONE item's discount (item_id), tied to that line's key (its item, price, discount and scan)
         $quote = employee_build_quote($actor, $data, true);
-        if (!$quote['needs_approval']) {
+        $item_id = employee_id($data['item_id'] ?? 0);
+        $matches = array_values(array_filter($quote['lines'], fn ($line) => $line['item_id'] === $item_id));
+        if ($matches === []) {
+            employee_fail('VALIDATION');
+        }
+        $line = $matches[0];
+        if ($line['discount_fils'] === 0 || !$line['needs_approval']) {
             employee_fail('APPROVAL_NOT_REQUIRED');
         }
-        if (get_string_field($data, 'quote_key') !== $quote['quote_key']) {
+        if (get_string_field($data, 'line_key') !== $line['line_key']) {
             employee_fail('QUOTE_CHANGED', 409);
         }
         $statement = $db->prepare("SELECT id, status FROM discount_approvals WHERE shop_id = :shop AND branch_id = :branch
             AND requested_by = :actor AND quote_key = :key AND status IN ('pending', 'approved') ORDER BY id DESC LIMIT 1");
-        $statement->execute(['shop' => $actor['shop_id'], 'branch' => $actor['branch_id'], 'actor' => $actor['id'], 'key' => $quote['quote_key']]);
+        $statement->execute(['shop' => $actor['shop_id'], 'branch' => $actor['branch_id'], 'actor' => $actor['id'], 'key' => $line['line_key']]);
         $existing = $statement->fetch();
         $id = $existing['id'] ?? null;
         if ($id === null) {
             $id = employee_insert($db, 'discount_approvals', ['shop_id' => $actor['shop_id'], 'branch_id' => $actor['branch_id'],
-                'requested_by' => $actor['id'], 'item_ids' => '{' . implode(',', array_column($quote['items'], 'id')) . '}',
-                'subtotal_fils' => $quote['totals']['subtotal_fils'], 'discount_fils' => $quote['totals']['discount_fils'],
-                'quote_key' => $quote['quote_key'], 'note' => employee_text($data, 'note', 1000)]);
+                'requested_by' => $actor['id'], 'item_ids' => '{' . $item_id . '}',
+                'subtotal_fils' => $line['subtotal_fils'], 'discount_fils' => $line['discount_fils'],
+                'quote_key' => $line['line_key'], 'note' => employee_text($data, 'note', 1000)]);
             log_activity($actor, 'discount_requested', 'discount', (string) $id);
         }
         return ['approval_id' => (int) $id, 'status' => $existing['status'] ?? 'pending'];
@@ -148,21 +235,25 @@ function employee_checkout(array $account, array $input): array
         if (!in_array($payment, ['cash', 'card', 'bank_transfer'], true) || ($payment !== 'cash' && $reference === '')) {
             employee_fail('PAYMENT_INVALID');
         }
-        $approval_id = null;
-        if ($quote['needs_approval']) {
-            if (empty($data['approval_id'])) {
-                employee_fail('DISCOUNT_NEEDS_APPROVAL', 409);
+        // Every line whose discount is above the limit needs an approved request for exactly that line (its line key:
+        // item, price, discount and scan), decided by a manager of this shop. The server finds them itself.
+        $approval_ids = [];
+        $statement = $db->prepare("SELECT * FROM discount_approvals WHERE shop_id = :shop AND branch_id = :branch AND requested_by = :actor
+            AND quote_key = :key AND status = 'approved' ORDER BY id DESC LIMIT 1 FOR UPDATE");
+        foreach ($quote['lines'] as $line) {
+            if (!$line['needs_approval']) {
+                continue;
             }
-            $approval_id = employee_id($data['approval_id'] ?? 0);
-            $statement = $db->prepare('SELECT * FROM discount_approvals WHERE id = :id AND shop_id = :shop AND branch_id = :branch FOR UPDATE');
-            $statement->execute(['id' => $approval_id, 'shop' => $actor['shop_id'], 'branch' => $actor['branch_id']]);
+            $statement->execute(['shop' => $actor['shop_id'], 'branch' => $actor['branch_id'], 'actor' => $actor['id'], 'key' => $line['line_key']]);
             $approval = $statement->fetch();
-            if (!$approval || $approval['status'] !== 'approved' || $approval['quote_key'] !== $quote['quote_key']
-                || (int) $approval['requested_by'] !== (int) $actor['id'] || $approval['decided_at'] === null
+            if (!$approval || $approval['decided_at'] === null || (int) $approval['discount_fils'] !== $line['discount_fils']
                 || !employee_valid_manager($db, $approval['decided_by'], (int) $actor['shop_id'])) {
                 employee_fail('DISCOUNT_NEEDS_APPROVAL', 409);
             }
+            $approval_ids[] = (int) $approval['id'];
         }
+        // The sale keeps a link to the first approval (the table has one column); every approval used is marked 'used'
+        $approval_id = $approval_ids[0] ?? null;
         $statement = $db->prepare('SELECT * FROM shops WHERE id = :id FOR SHARE');
         $statement->execute(['id' => $actor['shop_id']]);
         $shop = $statement->fetch();
@@ -200,8 +291,8 @@ function employee_checkout(array $account, array $input): array
             $db->prepare("UPDATE items SET status = 'sold' WHERE id = :id")->execute(['id' => $item['id']]);
             employee_item_event($actor, $item, 'item_sold');
         }
-        if ($approval_id !== null) {
-            $db->prepare("UPDATE discount_approvals SET status = 'used' WHERE id = :id")->execute(['id' => $approval_id]);
+        foreach ($approval_ids as $used_id) {
+            $db->prepare("UPDATE discount_approvals SET status = 'used' WHERE id = :id")->execute(['id' => $used_id]);
         }
         log_activity($actor, 'sale_completed', 'sale', (string) $sale_id, $number);
         return ['sale_id' => $sale_id, 'invoice_no' => $number, 'total_fils' => $quote['totals']['total_fils']];

@@ -6,7 +6,8 @@ import test from "node:test";
 import vm from "node:vm";
 const source = readFileSync(new URL("../public/assets/js/employee-workflows.js", import.meta.url), "utf8");
 function element() {
-  return { value: "0", hidden: false, disabled: false, textContent: "", dataset: {}, children: [], events: {},
+  return { value: "0", hidden: false, disabled: false, checked: false, indeterminate: false, textContent: "", dataset: {}, children: [], events: {},
+    classList: { add() {}, remove() {}, toggle() {} }, setAttribute() {}, closest() { return this.parent ||= element(); },
     addEventListener(name, handler) { this.events[name] = handler; },
     replaceChildren() { this.children = []; }, append(child) { this.children.push(child); }, focus() {}, select() {},
     querySelectorAll() { return []; }, querySelector() { return this.button ||= element(); } };
@@ -27,6 +28,10 @@ function page({ sales = false, forms = [], storage = new Map() } = {}) {
   const errors = [];
   const context = vm.createContext({
     document, crypto: webcrypto, Uint8Array,
+    // Timers of the page (discount pause, messages): real but never keep the test process alive; the approval
+    // status check that repeats every few seconds is not run here
+    setTimeout: (fn, ms) => { const t = setTimeout(fn, ms); t.unref(); return t; }, clearTimeout,
+    setInterval: () => 0, clearInterval: () => {},
     FormData: class { constructor(form) { this.values = Object.entries(form.fields || {}); } [Symbol.iterator]() { return this.values[Symbol.iterator](); } },
     sessionStorage: { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) },
     window: { location: { pathname: sales ? "/sales.php" : "/support.php", href: "" } },
@@ -37,6 +42,8 @@ function page({ sales = false, forms = [], storage = new Map() } = {}) {
   return { context, elements, errors, storage };
 }
 const event = { preventDefault() {} };
+// Adding an item goes through a queue and finishes after the submit handler returns: wait for it
+const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(resolve => setTimeout(resolve, 0)); };
 const item = { id: 7, code: "MS-7", karat: 21, weight_mg: 1000 };
 const quote = { lines: [{ item_id: 7, karat_rate_fils: 42000, gold_fils: 42000, making_fils: 2000, fees_fils: 500, discount_fils: 0, vat_fils: 250, total_fils: 44750 }],
   totals: { total_fils: 44750 }, quote_key: "quote-fixture", needs_approval: false, approval: null, rate_source: "Fixture", rate_updated_at: "2026-01-01" };
@@ -86,7 +93,7 @@ test("barcode → quote → checkout sends server quote identity and retries saf
     if (data.operation === "quote") return { ok: true, data: quote };
     if (data.operation === "checkout") return ++checkouts === 1 ? { ok: false, data: { error: "NETWORK" } } : { ok: true, data: { sale_id: 9 } };
   };
-  const scan = p.elements.get("sale-scan"); scan.elements.code.value = "MS-7"; await scan.events.submit(event);
+  const scan = p.elements.get("sale-scan"); scan.elements.code.value = "MS-7"; await scan.events.submit(event); await settle();
   assert.match(p.elements.get("sale-total").textContent, /44.750/);
   const checkout = p.elements.get("sale-checkout"); checkout.fields = { payment_method: "cash", payment_reference: "" };
   await checkout.events.submit(event); await checkout.events.submit(event);
@@ -98,30 +105,34 @@ test("barcode → quote → checkout sends server quote identity and retries saf
 test("changing discount invalidates the displayed quote", async () => {
   const p = page({ sales: true }); const calls = [];
   p.context.postJson = async (url, data) => { calls.push(data); return { ok: true, data: data.operation === "scan" ? { item } : quote }; };
-  await p.elements.get("sale-scan").events.submit(event);
-  p.elements.get("sale-discount").events.input();
+  await p.elements.get("sale-scan").events.submit(event); await settle();
+  p.elements.get("sale-discount").value = "5"; p.elements.get("sale-discount").events.input();
   await p.elements.get("sale-checkout").events.submit(event);
   assert.equal(calls.filter(x => x.operation === "checkout").length, 0); assert.equal(p.errors.at(-1), "QUOTE_REQUIRED");
 });
-test("manager approval request refreshes the employee status without an approval interface", async () => {
+test("manager approval request (one item's discount) refreshes the employee status without an approval interface", async () => {
   const p = page({ sales: true }); const calls = []; let requested = false;
   p.context.postJson = async (url, data) => {
     calls.push(data);
     if (data.operation === "scan") return { ok: true, data: { item } };
     if (data.operation === "discount_request") { requested = true; return { ok: true, data: { approval_id: 3, status: "pending" } }; }
-    return { ok: true, data: { ...quote, needs_approval: true, approval: requested ? { id: 3, status: "pending" } : null } };
+    return { ok: true, data: { ...quote, needs_approval: true, lines: [{ ...quote.lines[0], discount_fils: 5000, needs_approval: true,
+      line_key: "line-fixture", approval: requested ? { id: 3, status: "pending" } : null }] } };
   };
-  await p.elements.get("sale-scan").events.submit(event);
+  await p.elements.get("sale-scan").events.submit(event); await settle();
   assert.equal(p.elements.get("sale-request-discount").hidden, false);
-  await p.elements.get("sale-request-discount").events.click();
-  assert.equal(calls.find(x => x.operation === "discount_request").quote_key, "quote-fixture");
-  assert.match(p.elements.get("sale-approval").textContent, /Awaiting manager/);
+  await p.elements.get("sale-request-discount").events.click(); await settle();
+  const sent = calls.find(x => x.operation === "discount_request");
+  assert.equal(sent.line_key, "line-fixture"); assert.equal(sent.item_id, 7);
+  assert.match(p.elements.get("sale-approval").textContent, /waiting for the manager/);
+  assert.equal(p.elements.get("sale-approval").dataset.tone, "warning");
+  assert.match(p.elements.get("sale-feedback").textContent, /sent to the manager/);
   assert.equal(p.elements.get("sale-request-discount").hidden, true);
 });
 test("unconfirmed checkout can be retried after page reload", async () => {
   const storage = new Map(); const p = page({ sales: true, storage });
   p.context.postJson = async (url, data) => ({ ok: true, data: data.operation === "scan" ? { item } : quote });
-  await p.elements.get("sale-scan").events.submit(event);
+  await p.elements.get("sale-scan").events.submit(event); await settle();
   p.context.postJson = async () => ({ ok: false, data: { error: "NETWORK" } });
   p.elements.get("sale-checkout").fields = { payment_method: "cash" };
   await p.elements.get("sale-checkout").events.submit(event);

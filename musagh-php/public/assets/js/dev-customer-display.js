@@ -39,9 +39,12 @@ function emptyCart() {
 function showCart(quotation) {
   const body = document.getElementById("cart-rows");
   body.innerHTML = "";
-  (quotation ? quotation.lines : []).forEach(function (line) {
+  // The display data has no item codes; the lines come back in the same order as this tab's cart codes
+  const shownCodes = cartCodes.slice();
+  (quotation ? quotation.lines : []).forEach(function (line, lineIndex) {
+    const code = shownCodes[lineIndex];
     const row = document.createElement("tr");
-    [line.code, tx(line.type_ar, line.type_en), line.karat + "K", formatFils(line.weight_mg), formatFils(line.karat_rate_fils),
+    [code, tx(line.type_ar, line.type_en), line.karat + "K", formatFils(line.weight_mg), formatFils(line.karat_rate_fils),
      formatFils(line.gold_fils), formatFils(line.making_fils), formatFils(line.fees_fils), formatFils(line.discount_fils),
      formatFils(line.vat_fils), formatFils(line.total_fils)].forEach(function (text, index) {
       const cell = document.createElement("td");
@@ -54,8 +57,8 @@ function showCart(quotation) {
     remove.type = "button";
     remove.className = "button button-ghost button-small danger-text";
     remove.textContent = "×";
-    remove.setAttribute("aria-label", tx("إزالة ", "Remove ") + line.code);
-    remove.addEventListener("click", function () { changeCart(cartCodes.filter(function (code) { return code !== line.code; })); });
+    remove.setAttribute("aria-label", tx("إزالة ", "Remove ") + code);
+    remove.addEventListener("click", function () { changeCart(cartCodes.filter(function (other) { return other !== code; })); });
     removeCell.appendChild(remove);
     row.appendChild(removeCell);
     body.appendChild(row);

@@ -13,6 +13,36 @@ function setCsrfToken(token) {
   if (meta) meta.content = token;
 }
 
+/*
+ * Program updated while this page was open: the page still runs its old code and texts, which no longer match the
+ * server (e.g. an old discount format is refused and shown as a generic error). Every API answer carries the
+ * server's version (X-App-Version); when it differs from this page's <meta name="app-version">, a bar asks the
+ * user to reload. pageIsOutdated() lets pages stop actions (e.g. checkout) until then.
+ */
+let appOutdated = false;
+function pageIsOutdated() {
+  return appOutdated;
+}
+function checkAppVersion(response) {
+  const meta = document.querySelector('meta[name="app-version"]');
+  const server = response && response.headers ? response.headers.get("X-App-Version") : null;
+  if (!meta || !server || server === meta.content || appOutdated) return;
+  appOutdated = true;
+  const bar = document.createElement("div");
+  bar.className = "app-update-bar";
+  bar.setAttribute("role", "alert");
+  const text = document.createElement("span");
+  text.textContent = tx("تم تحديث البرنامج بعد فتح هذه الصفحة. أعد تحميل الصفحة قبل المتابعة حتى تعمل الأسعار والخصومات بشكل صحيح.",
+    "The program was updated after this page was opened. Reload the page before continuing so prices and discounts work correctly.");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "button button-primary button-small";
+  button.textContent = tx("إعادة تحميل الصفحة", "Reload page");
+  button.addEventListener("click", function () { window.location.reload(); });
+  bar.append(text, button);
+  document.body.prepend(bar);
+}
+
 async function callApi(url, method, body) {
   const options = {
     method: method,
@@ -26,6 +56,7 @@ async function callApi(url, method, body) {
 
   try {
     const response = await fetch(url, options);
+    checkAppVersion(response);
     const data = await response.json().catch(function () { return {}; });
     return { ok: response.ok, status: response.status, data: data };
   } catch {
@@ -50,6 +81,7 @@ async function postFormData(url, formData) {
       headers: { "X-CSRF-Token": getCsrfToken() },
       body: formData,
     });
+    checkAppVersion(response);
     const data = await response.json().catch(function () { return {}; });
     return { ok: response.ok, status: response.status, data: data };
   } catch {
