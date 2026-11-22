@@ -1116,3 +1116,5 @@ body.role-admin.page-account .page-content { max-width: 760px; width: 100%; marg
 @media (min-width: 900px) { .role-admin .subs-table td:nth-child(2) { min-width: 9rem; max-width: 13rem; } }
 .role-admin .date-range { white-space: nowrap; }
 .role-admin .account-identity { flex: 1; min-width: 0; }
+.role-admin .account-reset-text { margin: 0 0 0.5rem; }
+.role-admin .account-mail-note { margin: 0.5rem 0 0; color: #92400e; }
