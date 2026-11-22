@@ -28,6 +28,26 @@ const SUBSCRIPTION_EXPIRING_DAYS = 30;
 const RENEWAL_DURATIONS_MONTHS = [1, 3, 6, 12, 24];
 const MAX_SUBSCRIPTION_DAYS = 5 * 366;   // About 5 years: anything longer is surely a typing mistake
 
+/**
+ * True once migration 009 (subscription billing) has been applied to this database. Until then the app keeps its
+ * earlier behaviour: no billing tables are read, no access rule or plan limit is applied, and the billing pages
+ * ask for the migration (database/migrate.php) instead of failing.
+ */
+function billing_schema_ready(): bool
+{
+    static $ready = null;
+    if ($ready === null) {
+        $ready = get_database_connection()->query("SELECT to_regclass('public.subscription_billing_settings') IS NOT NULL")->fetchColumn() === true;
+    }
+    return $ready;
+}
+
+/** ' AND NOT sub.voided' once the column exists (migration 009), otherwise nothing. */
+function not_voided_condition(): string
+{
+    return billing_schema_ready() ? ' AND NOT sub.voided' : '';
+}
+
 /* ---------- Dates ---------- */
 
 /** Today's date in Bahrain time (page_bootstrap / api_bootstrap set the time zone). */
@@ -48,10 +68,26 @@ function days_between(string $from, string $to): int
     return (int) (new DateTimeImmutable($from))->diff(new DateTimeImmutable($to))->format('%r%a');
 }
 
-/** The end date of a period of N months starting on $start, e.g. 2027-01-15 + 12 months -> 2028-01-14. */
+/**
+ * The end date of a period of N months starting on $start: the day before the same day N months later,
+ * e.g. 2027-01-15 + 12 months -> 2028-01-14.
+ * Month ends and leap years: when that day does not exist in the target month (31 Jan + 1 month, 29 Feb + 12 months),
+ * the next period starts on the 1st of the following month, so this one ends on the last day of the shorter month:
+ * 2027-01-31 + 1 month -> 2027-02-28, 2028-01-31 + 1 month -> 2028-02-29, 2028-02-29 + 12 months -> 2029-02-28.
+ * (PHP's own "+1 month" would roll 31 Jan over to 3 March.)
+ */
 function period_end_for_months(string $start, int $months): string
 {
-    return (new DateTimeImmutable($start))->modify('+' . $months . ' months')->modify('-1 day')->format('Y-m-d');
+    $date = new DateTimeImmutable($start);
+    $day = (int) $date->format('j');
+    $month_index = (int) $date->format('Y') * 12 + (int) $date->format('n') - 1 + $months;
+    $year = intdiv($month_index, 12);
+    $month = $month_index % 12 + 1;
+    $days_in_month = (int) (new DateTimeImmutable(sprintf('%04d-%02d-01', $year, $month)))->format('t');
+    $next_start = $day <= $days_in_month
+        ? new DateTimeImmutable(sprintf('%04d-%02d-%02d', $year, $month, $day))
+        : (new DateTimeImmutable(sprintf('%04d-%02d-01', $year, $month)))->modify('+1 month');
+    return $next_start->modify('-1 day')->format('Y-m-d');
 }
 
 /* ---------- Status of one shop's subscription ---------- */
@@ -141,7 +177,7 @@ function list_shop_subscriptions(PDO $database, int $shop_id): array
         "SELECT sub.id, sub.plan, sub.start_date, sub.end_date, sub.source, sub.created_at,
                 a.display_name_ar AS created_by_name_ar, a.display_name_en AS created_by_name_en
            FROM subscriptions sub LEFT JOIN accounts a ON a.id = sub.created_by
-          WHERE sub.shop_id = :id
+          WHERE sub.shop_id = :id" . not_voided_condition() . "
           ORDER BY sub.start_date, sub.id"
     );
     $statement->execute(['id' => $shop_id]);
@@ -167,6 +203,7 @@ function list_shop_subscriptions_for_admin(array $filters, string $today): array
            FROM subscriptions sub
            JOIN shops s ON s.id = sub.shop_id AND s.status <> 'cancelled'
            LEFT JOIN accounts a ON a.id = sub.created_by
+          WHERE TRUE" . not_voided_condition() . "
           ORDER BY sub.start_date, sub.id"
     ) as $period) {
         $periods_by_shop[(int) $period['shop_id']][] = $period;

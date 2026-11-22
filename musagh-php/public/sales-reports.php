@@ -18,6 +18,8 @@ require_once __DIR__ . '/../src/dashboard.php';
 require_once __DIR__ . '/../src/sales_reports.php';
 
 $account = require_capability_page('reports');
+require_once __DIR__ . '/../src/subscription_billing.php';
+$branch_comparison = plan_module_enabled((int) $account['shop_id'], 'branch_comparison');   // Plan module (server-side)
 $shop_id = (int) $account['shop_id'];
 $branches = list_shop_branches($shop_id);
 $sellers = list_shop_sellers($shop_id);
@@ -186,6 +188,7 @@ render_page_header('تقارير المبيعات والفواتير', 'Sales an
   </div>
 <?php else: ?>
 
+<?php if ($branch_comparison): ?>
 <!-- ---------- By branch ---------- -->
 <section class="panel dashboard-panel report-section section" id="sales-branch-section">
   <div class="section-title-row">
@@ -215,6 +218,7 @@ render_page_header('تقارير المبيعات والفواتير', 'Sales an
     </table>
   </div>
 </section>
+<?php endif; ?>
 
 <div class="report-grid section">
   <!-- ---------- VAT ---------- -->

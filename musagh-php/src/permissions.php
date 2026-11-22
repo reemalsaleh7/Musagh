@@ -21,6 +21,9 @@ const MANAGER_ONLY_CAPABILITIES = [
     'subscription', 'view_cost', 'overview', 'reports',
 ];
 
+/** Capabilities a plan can switch off (see PLAN_MODULE_CAPABILITIES in subscription_billing.php). */
+const PLAN_CONTROLLED_CAPABILITIES = ['reports', 'insights', 'transfer'];
+
 const BRANCH_PERMISSION_COLUMNS = [
     'sell'               => 'can_sell',
     'register_inventory' => 'can_register_inventory',
@@ -40,15 +43,19 @@ function account_can(?array $account, string $capability): bool
     }
 
     if ($account['role'] === 'manager') {
-        return $capability !== 'admin';
+        $allowed = $capability !== 'admin';
+    } elseif ($capability === 'view_inventory' || $capability === 'view_invoices' || $capability === 'view_gold_prices') {
+        $allowed = true;   // Branch account
+    } else {
+        $column = BRANCH_PERMISSION_COLUMNS[$capability] ?? null;
+        $allowed = $column !== null && (bool) $account[$column];
     }
-
-    // Branch account
-    if ($capability === 'view_inventory' || $capability === 'view_invoices' || $capability === 'view_gold_prices') {
-        return true;
+    // A module switched off by the shop's current plan (subscription_billing.php, PLAN_MODULES) is refused on the server
+    if ($allowed && in_array($capability, PLAN_CONTROLLED_CAPABILITIES, true)) {
+        require_once __DIR__ . '/subscription_billing.php';
+        return plan_module_enabled((int) $account['shop_id'], PLAN_MODULE_CAPABILITIES[$capability]);
     }
-    $column = BRANCH_PERMISSION_COLUMNS[$capability] ?? null;
-    return $column !== null && (bool) $account[$column];
+    return $allowed;
 }
 
 /** IDs of the branches this account may act on. */
@@ -81,6 +88,9 @@ function require_signed_in_api(): array
     if ($account === null) {
         send_json(['error' => 'SESSION_EXPIRED'], 401);
     }
+    // Subscription inactive (policy "restrict"): only the subscription pages and sign-out work (subscription_access.php)
+    require_once __DIR__ . '/subscription_access.php';
+    enforce_subscription_access($account, true);
     return $account;
 }
 
@@ -103,6 +113,8 @@ function require_signed_in_page(): array
         header('Location: /index.php');
         exit;
     }
+    require_once __DIR__ . '/subscription_access.php';
+    enforce_subscription_access($account, false);
     return $account;
 }
 

@@ -42,4 +42,8 @@ if ($action === 'suspend') {
 if (isset($result['error'])) {
     send_json(['error' => $result['error']], $result['error'] === 'NOT_FOUND' ? 404 : 409);
 }
+// Also in the shop's subscription history (who, when, why, effective date = today)
+require_once __DIR__ . '/../../../src/subscription_billing.php';
+$event = ['suspend' => 'shop_suspended', 'reactivate' => 'shop_reactivated', 'cancel_registration' => 'registration_cancelled'][$action];
+record_status_event($admin, $shop_id, $event, $reason);
 send_json(['status' => $result['status']]);

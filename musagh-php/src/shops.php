@@ -20,20 +20,29 @@ const SUBSCRIPTION_PLANS = ['basic', 'professional', 'enterprise'];
 /** All shops with their latest subscription and manager account (admin overview). */
 function list_shops_for_admin(): array
 {
+    require_once __DIR__ . '/subscriptions.php';
+    $database = get_database_connection();
     $sql = "SELECT s.id, s.name_ar, s.name_en, s.cr_number, s.phone, s.status, s.created_at,
                    s.address_ar, s.address_en, s.email, s.status_reason, s.status_changed_at,
-                   sub.plan, sub.start_date, sub.end_date,
                    m.id AS manager_id, m.email AS manager_email, m.status AS manager_status,
                    m.display_name_ar AS manager_name_ar, m.display_name_en AS manager_name_en,
                    (SELECT COUNT(*) FROM branches b WHERE b.shop_id = s.id) AS branch_count
               FROM shops s
-              LEFT JOIN LATERAL (
-                    SELECT plan, start_date, end_date FROM subscriptions
-                     WHERE shop_id = s.id ORDER BY end_date DESC LIMIT 1
-              ) sub ON TRUE
               LEFT JOIN accounts m ON m.shop_id = s.id AND m.role = 'manager'
              ORDER BY s.created_at DESC";
-    return get_database_connection()->query($sql)->fetchAll();
+    $shops = $database->query($sql)->fetchAll();
+    // The subscription shown is worked out exactly like the billing details page: voided (cancelled) periods are left
+    // out, the period covering today comes first (else the next one, else the last ended one), and "covered until"
+    // follows the periods that continue without a gap.
+    $today = get_today();
+    foreach ($shops as $index => $shop) {
+        $summary = summarise_subscription(list_shop_subscriptions($database, (int) $shop['id']), $today);
+        $shops[$index]['subscription'] = $summary;
+        $shops[$index]['plan'] = $summary['period']['plan'] ?? null;
+        $shops[$index]['start_date'] = $summary['period']['start_date'] ?? null;
+        $shops[$index]['end_date'] = $summary['period']['end_date'] ?? null;
+    }
+    return $shops;
 }
 
 /**
@@ -65,9 +74,22 @@ function register_shop(array $admin, array $input): array
     $database = get_database_connection();
     $database->beginTransaction();
 
+    $subscription = null;
     try {
         $shop_id = insert_shop($database, $input);
-        insert_subscription($database, $shop_id, $input['plan'], $input['start_date'], $input['end_date'], (int) $admin['id']);
+        if (isset($input['period'])) {
+            // Billing service (migration 009): a priced period + invoice, or an explicit free period with its reason.
+            // Same transaction: if the period is refused, the shop is not registered either.
+            require_once __DIR__ . '/subscription_billing.php';
+            $created = insert_subscription_period($database, $admin, lock_shop($database, $shop_id), $input['period'],
+                $input['request_key'], get_today());
+            $subscription = ['subscription_id' => $created['subscription_id'], 'invoice_id' => $created['invoice_id'],
+                             'invoice_number' => $created['invoice_number'], 'complimentary' => $created['quote']['complimentary'],
+                             'start_date' => $created['quote']['start_date'], 'end_date' => $created['quote']['end_date']];
+        } else {
+            // Before migration 009 only (no billing tables yet): the earlier period without a price
+            insert_subscription($database, $shop_id, $input['plan'], $input['start_date'], $input['end_date'], (int) $admin['id']);
+        }
 
         // Default pricing settings and invoice numbering for the new shop
         $database->prepare('INSERT INTO shop_settings (shop_id) VALUES (:shop_id)')->execute(['shop_id' => $shop_id]);
@@ -85,7 +107,7 @@ function register_shop(array $admin, array $input): array
 
     send_activation_email($input['manager_email'], $input['manager_name']['ar'], $token);
 
-    return ['shop_id' => $shop_id, 'manager_id' => $manager_id, 'activation_token' => $token];
+    return ['shop_id' => $shop_id, 'manager_id' => $manager_id, 'activation_token' => $token, 'subscription' => $subscription];
 }
 
 function insert_shop(PDO $database, array $input): int
@@ -117,6 +139,12 @@ function insert_subscription(PDO $database, int $shop_id, string $plan, string $
 
 function insert_invited_manager(PDO $database, int $shop_id, array $input): int
 {
+    // Account model: exactly ONE manager account per shop (existing accounts are never disabled or deleted here)
+    $statement = $database->prepare("SELECT COUNT(*) FROM accounts WHERE shop_id = :shop_id AND role = 'manager'");
+    $statement->execute(['shop_id' => $shop_id]);
+    if ((int) $statement->fetchColumn() > 0) {
+        throw new RuntimeException('SHOP_HAS_MANAGER');
+    }
     $statement = $database->prepare(
         "INSERT INTO accounts (role, shop_id, display_name_ar, display_name_en, email, phone, status)
          VALUES ('manager', :shop_id, :name_ar, :name_en, :email, :phone, 'invited')

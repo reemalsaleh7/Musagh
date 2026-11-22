@@ -22,6 +22,13 @@ $shop_id = (int) $account['shop_id'];
 $can_view_cost = account_can($account, 'view_cost');
 
 $section = is_string($_GET['section'] ?? null) ? $_GET['section'] : '';
+require_once __DIR__ . '/../src/subscription_billing.php';
+if ($section === 'branch' && !plan_module_enabled((int) $account['shop_id'], 'branch_comparison')) {
+    http_response_code(403);   // Branch comparison is not in this shop's plan
+    header('Content-Type: text/plain; charset=utf-8');
+    echo 'Branch comparison is not included in the current plan';
+    exit;
+}
 if (!in_array($section, REPORT_SECTIONS, true)) {
     http_response_code(404);
     header('Content-Type: text/plain; charset=utf-8');
