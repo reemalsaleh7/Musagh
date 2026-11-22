@@ -30,7 +30,11 @@ $input = [
 ];
 send_validation_errors_if_any($errors);
 
-$saved_id = save_branch($manager, $branch_id, $input);
+try {
+    $saved_id = save_branch($manager, $branch_id, $input);
+} catch (BillingError $error) {
+    send_json(['error' => $error->getMessage(), 'limit' => $error->fields['limit'] ?? null, 'usage' => $error->fields['usage'] ?? null], $error->http_status);
+}
 if ($saved_id === 0) {
     send_json(['error' => 'NOT_FOUND'], 404);
 }

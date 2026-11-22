@@ -41,6 +41,8 @@ if (!in_array($status, [null, 'enabled', 'disabled'], true)) {
 
 try {
     $result = save_branch_account($manager, $branch, $email, $permissions, $status);
+} catch (BillingError $error) {
+    send_json(['error' => $error->getMessage(), 'limit' => $error->fields['limit'] ?? null, 'usage' => $error->fields['usage'] ?? null], $error->http_status);
 } catch (PDOException $error) {
     if (is_unique_violation($error, 'accounts_email_unique')) {
         send_json(['error' => 'EMAIL_TAKEN', 'fields' => ['email' => 'duplicate']], 409);

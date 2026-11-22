@@ -59,6 +59,12 @@ function emp_sale(array $a, array $item, array $extra = []): array
     $data = $extra + ['item_ids' => [(int) $item['id']], 'discount_bhd' => '0', 'payment_method' => 'cash', 'payment_reference' => '', 'customer_name' => '<script>customer</script>'];
     $q = employee_quote($a, $data); $data['quote_key'] = $q['quote_key']; return emp_key($data);
 }
+/** A sale whose ONE item has a discount (per-item discounts), with what a discount request needs: item and line key. */
+function emp_discount_sale(array $a, array $item, string $bhd, string $scan = 'fixture1'): array
+{
+    $data = emp_sale($a, $item, ['line_discounts' => [['item_id' => (int) $item['id'], 'discount_bhd' => $bhd, 'scan_id' => $scan]]]);
+    return $data + ['item_id' => (int) $item['id'], 'line_key' => employee_quote($a, $data)['lines'][0]['line_key']];
+}
 function emp_count(PDO $db, string $table, int $shop): int
 {
     $s = $db->prepare("SELECT count(*) FROM {$table} WHERE shop_id = :shop"); $s->execute(['shop' => $shop]); return (int) $s->fetchColumn();
@@ -198,7 +204,9 @@ try {
     emp_error('DUPLICATE_ITEM', fn () => employee_quote($a, ['item_ids' => [$item['id'], $item['id']]]));
     emp_error('VALIDATION', fn () => employee_quote($a, ['item_ids' => []]));
     emp_error('VALIDATION', fn () => employee_quote($a, ['item_ids' => [$item['id']], 'discount_bhd' => 5]));
-    emp_error('DISCOUNT_EXCEEDS_SUBTOTAL', fn () => employee_quote($a, ['item_ids' => [$item['id']], 'discount_bhd' => '1000']));
+    emp_error('INVOICE_DISCOUNT_UNSUPPORTED', fn () => employee_quote($a, ['item_ids' => [$item['id']], 'discount_bhd' => '5']));
+    emp_error('DISCOUNT_EXCEEDS_SUBTOTAL', fn () => employee_quote($a, ['item_ids' => [$item['id']],
+        'line_discounts' => [['item_id' => (int) $item['id'], 'discount_bhd' => '1000']]]));
     $db->prepare("UPDATE shop_settings SET tax_base = 'full' WHERE shop_id = :id")->execute(['id' => $shop]);
     emp_check(employee_quote($a, ['item_ids' => [$item['id']]])['totals']['vat_fils'] === 4450, 'configured full-value VAT applied');
     $db->prepare("UPDATE shop_settings SET tax_base = 'value_add' WHERE shop_id = :id")->execute(['id' => $shop]);
@@ -207,7 +215,7 @@ try {
     $db->prepare('UPDATE gold_rates SET provider_updated_at = now() WHERE id = :id')->execute(['id' => $rates[0]]);
 
     // Exact quote approval contract; decision writes below are fixtures, not application interfaces.
-    $approval_item = emp_item($db, $a); $approved_data = emp_sale($a, $approval_item, ['discount_bhd' => '5']);
+    $approval_item = emp_item($db, $a); $approved_data = emp_discount_sale($a, $approval_item, '5');
     emp_error('DISCOUNT_NEEDS_APPROVAL', fn () => employee_checkout($a, $approved_data));
     $request = emp_rollback($db, 'discount_request', $a, emp_key($approved_data));
     emp_approve($db, 'discount_approvals', $request['approval_id'], $managers[$foreign_shop]);
@@ -224,7 +232,7 @@ try {
     $s = $db->prepare('SELECT status FROM discount_approvals WHERE id = :id'); $s->execute(['id' => $request['approval_id']]);
     emp_check($s->fetchColumn() === 'used', 'discount approval consumed atomically');
     $approval_race_item = emp_item($db, $a);
-    $approval_race_data = emp_sale($a, $approval_race_item, ['discount_bhd' => '5']);
+    $approval_race_data = emp_discount_sale($a, $approval_race_item, '5');
     $race = emp_race($db, 'discount_request', $a, $approval_race_data,
         'SELECT id FROM items WHERE id = :id FOR UPDATE', ['id' => $approval_race_item['id']], false);
     emp_check(isset($race[0]['ok']) && $race[0] == $race[1], 'concurrent identical discount requests reuse the pending approval');

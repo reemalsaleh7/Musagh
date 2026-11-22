@@ -6,6 +6,10 @@
  * Part 2 uses the running app with isolated test shops (CR numbers TEST-..., emails @musagh-test.invalid),
  * which are all deleted at the end. Real shops and their subscriptions are never changed.
  *
+ * After migration 009 the older renew endpoint goes through the billing service (priced periods with an invoice). The
+ * test then adds a temporary test plan with prices; if the billing settings are not configured it fills them for the
+ * test only. The plan, the settings and the document counters are put back exactly as they were at the end.
+ *
  * 1. Start the app:  musagh-php\scripts\start-app.cmd
  * 2. Run:            C:\xampp\php\php.exe musagh-php/tests/subscriptions_test.php
  */
@@ -13,6 +17,7 @@
 require_once __DIR__ . '/test_helpers.php';
 require_once __DIR__ . '/../src/database.php';
 require_once __DIR__ . '/../src/subscriptions.php';
+require_once __DIR__ . '/../src/subscription_billing.php';
 
 date_default_timezone_set('Asia/Bahrain');   // Same "today" as the app
 $suffix = bin2hex(random_bytes(4));
@@ -107,6 +112,13 @@ function delete_test_data(PDO $database, string $suffix): void
 {
     $shops = implode(',', array_map('intval', $database->query("SELECT id FROM shops WHERE cr_number LIKE 'TEST-%-{$suffix}'")->fetchAll(PDO::FETCH_COLUMN))) ?: '0';
     $accounts = implode(',', array_map('intval', $database->query("SELECT id FROM accounts WHERE email LIKE '%{$suffix}" . TEST_EMAIL_DOMAIN . "'")->fetchAll(PDO::FETCH_COLUMN))) ?: '0';
+    // Subscription billing rows of the test shops (migration 009) go first: they refer to shops, periods and accounts
+    if ($database->query("SELECT to_regclass('public.subscription_billing_settings') IS NOT NULL")->fetchColumn()) {
+        $database->exec("DELETE FROM subscription_notices WHERE shop_id IN ({$shops})");
+        $database->exec("DELETE FROM subscription_events WHERE shop_id IN ({$shops}) OR actor_id IN ({$accounts})");
+        $database->exec("DELETE FROM subscription_payments WHERE shop_id IN ({$shops})");
+        $database->exec("DELETE FROM subscription_invoices WHERE shop_id IN ({$shops})");
+    }
     $database->exec("DELETE FROM activity_log WHERE shop_id IN ({$shops}) OR account_id IN ({$accounts})");
     $database->exec("DELETE FROM subscriptions WHERE shop_id IN ({$shops})");
     $database->exec("UPDATE shops SET status_changed_by = NULL WHERE id IN ({$shops})");
@@ -141,7 +153,7 @@ function summary_of(PDO $database, int $shop_id): array
 function renew(array &$admin, array $shop, array $values, bool $confirm = true): array
 {
     return post_api($admin, '/api/admin/renew-subscription.php', $values + [
-        'shop_id' => $shop['id'], 'plan' => 'professional', 'renewal_key' => bin2hex(random_bytes(12)), 'confirm' => $confirm,
+        'shop_id' => $shop['id'], 'plan' => $GLOBALS['renew_plan'], 'renewal_key' => bin2hex(random_bytes(12)), 'confirm' => $confirm,
     ]);
 }
 
@@ -161,12 +173,18 @@ function test_access(array $admin, array $valid, string $password): void
     $wrong = $admin;
     $wrong['csrf'] = 'wrong';
     check('a missing / wrong CSRF token is refused (403)', post_api($wrong, '/api/admin/renew-subscription.php', $body)['status'] === 403);
-    check('the administrator opens the page', http_request($admin, 'GET', '/admin-renewals.php', null, false)['status'] === 200);
+    // Before migration 009 the subscriptions page asks for the database update (503) instead of failing
+    check($GLOBALS['billing_ready'] ? 'the administrator opens the page' : 'before migration 009 the page asks for the database update (503)',
+        http_request($admin, 'GET', '/admin-renewals.php', null, false)['status'] === ($GLOBALS['billing_ready'] ? 200 : 503));
 }
 
 function test_page(array $admin, string $suffix, array $shops): void
 {
     echo "\nList, search and status filter\n";
+    if (!$GLOBALS['billing_ready']) {
+        echo "  (skipped: the subscriptions page needs migration 009)\n";
+        return;
+    }
     $page = http_request($admin, 'GET', '/admin-renewals.php?q=' . urlencode($suffix), null, false)['body'];
     $row = function (string $html, array $shop): string {
         $start = strpos($html, 'data-shop-row="' . $shop['id'] . '"');
@@ -207,9 +225,20 @@ function test_validation(PDO $database, array $admin, array $valid): void
     check('a request without its renewal key is refused', $response['status'] === 422);
     check('nothing was saved by the refused requests', count(periods_of($database, $valid['id'])) === 1);
 
-    $response = renew($admin, $valid, ['start_date' => add_days($end, 1), 'end_date' => add_days($end, 365)], false);
+    $year_end = period_end_for_months(add_days($end, 1), 12);
+    $response = renew($admin, $valid, ['start_date' => add_days($end, 1), 'end_date' => $year_end], false);
     check('the review step checks the period and returns it, but saves nothing', $response['status'] === 200
-        && ($response['json']['saved'] ?? true) === false && ($response['json']['days'] ?? 0) === 365 && count(periods_of($database, $valid['id'])) === 1);
+        && ($response['json']['saved'] ?? true) === false && ($response['json']['days'] ?? 0) === days_between(add_days($end, 1), $year_end) + 1
+        && count(periods_of($database, $valid['id'])) === 1);
+    if ($GLOBALS['billing_ready']) {
+        $response = renew($admin, $valid, ['start_date' => add_days($end, 1), 'end_date' => add_days($end, 40)]);
+        check('after migration 009: a period that is not whole months / years cannot be priced and is refused',
+            ($response['json']['error'] ?? '') === 'PERIOD_NOT_BILLING_CYCLE' && count(periods_of($database, $valid['id'])) === 1);
+        $response = post_api($admin, '/api/admin/renew-subscription.php', ['shop_id' => $valid['id'], 'plan' => $GLOBALS['unpriced_plan'],
+            'start_date' => add_days($end, 1), 'end_date' => $year_end, 'renewal_key' => bin2hex(random_bytes(12)), 'confirm' => true]);
+        check('after migration 009: a plan without a price is refused (no silent unpriced period)',
+            ($response['json']['error'] ?? '') === 'PRICE_NOT_CONFIGURED' && count(periods_of($database, $valid['id'])) === 1);
+    }
 
     $statement = $database->prepare("INSERT INTO subscriptions (shop_id, plan, start_date, end_date) VALUES (:id, 'basic', :start, :end)");
     try {
@@ -238,7 +267,16 @@ function test_renewals(PDO $database, array $admin, array $shops, string $passwo
     $second = renew($admin, $valid, $values);
     $periods = periods_of($database, $valid['id']);
     check('the renewal is saved as a NEW period (the old one is unchanged)', $first['status'] === 200 && count($periods) === 2
-        && $periods[0] == $old && $periods[1]['source'] === 'renewal' && $periods[1]['plan'] === 'professional');
+        && $periods[0] == $old && $periods[1]['source'] === 'renewal' && $periods[1]['plan'] === $GLOBALS['renew_plan']);
+    if ($GLOBALS['billing_ready']) {
+        $statement = $database->prepare('SELECT s.agreed_price_fils, s.is_complimentary, i.total_fils FROM subscriptions s
+            LEFT JOIN subscription_invoices i ON i.subscription_id = s.id WHERE s.shop_id = :id ORDER BY s.start_date DESC LIMIT 1');
+        $statement->execute(['id' => $valid['id']]);
+        $priced = $statement->fetch();
+        check('after migration 009: the renewal has its agreed price (100.000 BHD a year) and an invoice (plus any configured tax), not free',
+            (int) $priced['agreed_price_fils'] === 100000 && (int) $priced['total_fils'] >= 100000 && !$priced['is_complimentary']
+            && ($first['json']['invoice_number'] ?? '') !== '');
+    }
     check('the renewal records which administrator added it', (int) $periods[1]['created_by'] > 0);
     check('the answer has the new "covered until" and the updated table row (no reload needed)',
         ($first['json']['covered_until'] ?? '') === $values['end_date']
@@ -290,11 +328,15 @@ function test_renewals(PDO $database, array $admin, array $shops, string $passwo
     check('a suspended shop whose only subscription starts later is not reactivated', ($response['json']['error'] ?? '') === 'SUBSCRIPTION_EXPIRED');
 
     // Audit log and history
-    $statement = $database->prepare("SELECT COUNT(*) FROM activity_log WHERE action = 'subscription_renewed' AND shop_id IN (?, ?, ?, ?, ?)");
+    // After migration 009 a renewal to another plan than the running one is logged as "plan_change_scheduled"
+    $statement = $database->prepare("SELECT COUNT(*) FROM activity_log WHERE action IN ('subscription_renewed', 'plan_change_scheduled') AND shop_id IN (?, ?, ?, ?, ?)");
     $statement->execute([$valid['id'], $expiring['id'], $expired['id'], $upcoming['id'], $suspended['id']]);
     check('each saved renewal is in the audit log once (5 renewals, the duplicate is not logged twice)', (int) $statement->fetchColumn() === 5);
-    $page = http_request($admin, 'GET', '/admin-renewals.php?q=' . urlencode($valid['cr']), null, false)['body'];
-    check('the History data of the shop lists both periods', substr_count(html_entity_decode($page), '"source":"') === 4);   // Renew + History buttons, 2 periods each
+    if ($GLOBALS['billing_ready']) {
+        $page = http_request($admin, 'GET', '/admin-subscription.php?shop_id=' . $valid['id'], null, false)['body'];
+        $history = substr($page, (int) strpos($page, 'id="panel-history"'));
+        check('the History tab of the shop lists both periods', substr_count(substr($history, 0, (int) strpos($history, 'id="panel-actions"')), ' → ') >= 2);
+    }
 
     // Dashboard counts
     $counts_after = count_subscription_statuses($today);
@@ -303,7 +345,7 @@ function test_renewals(PDO $database, array $admin, array $shops, string $passwo
         && $counts_after['valid'] === $counts_before['valid'] + 1
         && $counts_after['expiring'] === $counts_before['expiring']);   // -1 (expiring shop) +1 (expired shop renewed for 1 month)
     $dashboard = http_request($admin, 'GET', '/admin.php', null, false)['body'];
-    check('the dashboard shows the expiring and expired subscription numbers', str_contains($dashboard, 'Subscriptions ending in 30 days') && str_contains($dashboard, 'Expired subscriptions'));
+    check('the dashboard shows the expiring number and the attention list', str_contains($dashboard, 'Subscriptions ending within 30 days') && str_contains($dashboard, 'id="attention"'));
 }
 
 /* ---------- Run ---------- */
@@ -314,6 +356,32 @@ $database = get_database_connection();
 $real_subscriptions = $database->query(
     "SELECT sub.* FROM subscriptions sub JOIN shops s ON s.id = sub.shop_id WHERE s.cr_number NOT LIKE 'TEST-%' ORDER BY sub.id")->fetchAll();
 $real_shops = $database->query("SELECT id, status FROM shops WHERE cr_number NOT LIKE 'TEST-%' ORDER BY id")->fetchAll();
+
+// After migration 009: a temporary priced test plan (and one without prices), settings filled only if missing
+$GLOBALS['billing_ready'] = billing_schema_ready();
+$GLOBALS['renew_plan'] = 'professional';
+$settings_before = null;
+$counters_before = null;
+if ($GLOBALS['billing_ready']) {
+    $settings_before = $database->query('SELECT * FROM subscription_billing_settings WHERE id = 1')->fetch();
+    $counters_before = $database->query('SELECT series, last_number FROM subscription_document_counters')->fetchAll(PDO::FETCH_KEY_PAIR);
+    $GLOBALS['renew_plan'] = 'tsub_' . $suffix;
+    $GLOBALS['unpriced_plan'] = 'tsubx_' . $suffix;
+    foreach ([[$GLOBALS['renew_plan'], 10000, 100000], [$GLOBALS['unpriced_plan'], null, null]] as [$code, $monthly, $annual]) {
+        $plan_id = insert_id($database, 'INSERT INTO subscription_plans (code) VALUES (:code)', ['code' => $code]);
+        // A sellable test plan needs limits and modules (otherwise PLAN_NOT_CONFIGURED); generous so they never block
+        $database->prepare("INSERT INTO subscription_plan_versions (plan_id, version, name_ar, name_en, monthly_price_fils, annual_price_fils,
+                                max_branches, max_users, modules)
+                            VALUES (:plan, 1, 'باقة اختبار', 'Test plan', :monthly, :annual, 1000, 10000, CAST(:modules AS jsonb))")
+            ->execute(['plan' => $plan_id, 'monthly' => $monthly, 'annual' => $annual,
+                'modules' => json_encode(['reports' => true, 'insights' => true, 'transfers' => true, 'customer_display' => true])]);
+    }
+    if (billing_configuration_gaps(get_billing_settings($database)) !== []) {
+        $database->exec("UPDATE subscription_billing_settings SET company_name_ar = CASE WHEN btrim(company_name_ar) = '' THEN 'اختبار' ELSE company_name_ar END,
+            company_name_en = CASE WHEN btrim(company_name_en) = '' THEN 'Test' ELSE company_name_en END, tax_mode = COALESCE(tax_mode, 'none'),
+            access_enforcement = CASE WHEN access_enforcement = 'not_configured' THEN 'warn_only' ELSE access_enforcement END WHERE id = 1");
+    }
+}
 
 try {
     $admin_email = 'admin-' . $suffix . TEST_EMAIL_DOMAIN;
@@ -338,10 +406,32 @@ try {
     test_renewals($database, $admin, $shops, $password);
 } finally {
     delete_test_data($database, $suffix);
+    if ($GLOBALS['billing_ready']) {
+        // Test plans, then the settings and the invoice / receipt counters exactly as before (no gap in real numbers)
+        $database->prepare('DELETE FROM subscription_plan_versions WHERE plan_id IN (SELECT id FROM subscription_plans WHERE code IN (:a, :b))')
+            ->execute(['a' => $GLOBALS['renew_plan'], 'b' => $GLOBALS['unpriced_plan']]);
+        $database->prepare('DELETE FROM subscription_plans WHERE code IN (:a, :b)')->execute(['a' => $GLOBALS['renew_plan'], 'b' => $GLOBALS['unpriced_plan']]);
+        $columns = array_keys($settings_before);
+        $database->prepare('UPDATE subscription_billing_settings SET ' . implode(', ', array_map(fn ($c) => "$c = :$c", $columns)) . ' WHERE id = 1')
+            ->execute($settings_before);
+        foreach ($database->query('SELECT series FROM subscription_document_counters')->fetchAll(PDO::FETCH_COLUMN) as $series) {
+            if (array_key_exists($series, $counters_before)) {
+                $database->prepare('UPDATE subscription_document_counters SET last_number = :n WHERE series = :s')->execute(['n' => $counters_before[$series], 's' => $series]);
+            } else {
+                $database->prepare('DELETE FROM subscription_document_counters WHERE series = :s')->execute(['s' => $series]);
+            }
+        }
+    }
 }
 
 echo "\nCleanup\n";
 check('all test shops and accounts were removed', (int) $database->query("SELECT COUNT(*) FROM shops WHERE cr_number LIKE 'TEST-%-{$suffix}'")->fetchColumn() === 0);
+if ($GLOBALS['billing_ready']) {
+    check('billing settings, document counters and plans are back as they were',
+        $database->query('SELECT * FROM subscription_billing_settings WHERE id = 1')->fetch() == $settings_before
+        && $database->query('SELECT series, last_number FROM subscription_document_counters')->fetchAll(PDO::FETCH_KEY_PAIR) == $counters_before
+        && (int) $database->query("SELECT COUNT(*) FROM subscription_plans WHERE code LIKE 'tsub%_{$suffix}'")->fetchColumn() === 0);
+}
 check('real shops and their subscriptions are untouched',
     $database->query("SELECT sub.* FROM subscriptions sub JOIN shops s ON s.id = sub.shop_id WHERE s.cr_number NOT LIKE 'TEST-%' ORDER BY sub.id")->fetchAll() === $real_subscriptions
     && $database->query("SELECT id, status FROM shops WHERE cr_number NOT LIKE 'TEST-%' ORDER BY id")->fetchAll() === $real_shops);

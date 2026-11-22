@@ -18,6 +18,8 @@ require_once __DIR__ . '/../src/views/movement_report_views.php';
 require_once __DIR__ . '/../src/inventory_reports.php';
 
 $account = require_capability_page('reports');
+require_once __DIR__ . '/../src/subscription_billing.php';
+$branch_comparison = plan_module_enabled((int) $account['shop_id'], 'branch_comparison');   // Plan module (server-side)
 $shop_id = (int) $account['shop_id'];
 $can_view_cost = account_can($account, 'view_cost');
 
@@ -98,8 +100,9 @@ $header_actions = '<button type="button" class="button button-outline no-print" 
 
 render_app_start($account, '/reports.php', 'Reports');
 render_page_header('تقارير المخزون', 'Inventory reports',
-    'المخزون حسب الفرع والعيار والنوع، وعمر المخزون، وأقدم القطع غير المباعة.',
-    'Stock by branch, karat and item type, stock age, and the oldest unsold items.', $header_actions);
+    $branch_comparison ? 'المخزون حسب الفرع والعيار والنوع، وعمر المخزون، وأقدم القطع غير المباعة.' : 'المخزون حسب العيار والنوع، وعمر المخزون، وأقدم القطع غير المباعة.',
+    $branch_comparison ? 'Stock by branch, karat and item type, stock age, and the oldest unsold items.' : 'Stock by karat and item type, stock age, and the oldest unsold items.',
+    $header_actions);
 $shop = get_account_shop($account);
 ?>
 
@@ -221,6 +224,7 @@ $shop = get_account_shop($account);
   ?>
 </section>
 
+<?php if ($branch_comparison): ?>
 <!-- ---------- By branch ---------- -->
 <section class="panel dashboard-panel report-section section" id="report-branch-section">
   <div class="section-title-row">
@@ -265,6 +269,7 @@ $shop = get_account_shop($account);
     </table>
   </div>
 </section>
+<?php endif; ?>
 
 <div class="report-grid section">
   <!-- ---------- By karat ---------- -->

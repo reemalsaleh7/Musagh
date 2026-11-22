@@ -14,13 +14,17 @@ function get_navigation_items(array $account): array
             ['/admin.php',          'nav.overview', 'layout-dashboard'],
             ['/admin-shops.php',    'nav.shops',    'store'],
             ['/admin-renewals.php', 'nav.renewals', 'refresh-ccw'],
+            ['/admin-plans.php',    'nav.plans',    'credit-card'],
+            ['/admin-billing-settings.php', 'nav.billingSettings', 'settings'],
             ['/admin-support.php',  'nav.support',  'life-buoy'],   // The administrator's view of all shops' tickets
             ['/account.php',        'nav.account',  'circle-user'],
         ];
     }
 
     if ($account['role'] === 'manager') {
-        return [
+        // Pages of a module the shop's plan switches off are not offered (the server refuses them anyway)
+        $plan_controlled = ['/reports.php' => 'reports', '/insights.php' => 'insights', '/transfers.php' => 'transfer'];
+        return array_values(array_filter([
             ['/overview.php',     'nav.overview',         'layout-dashboard'],
             ['/sales.php',        'nav.sales',            'scan-barcode'],
             ['/inventory.php',    'nav.inventory',        'package'],
@@ -35,7 +39,7 @@ function get_navigation_items(array $account): array
             ['/support.php',      'nav.support',          'life-buoy'],
             ['/subscription.php', 'nav.subscription',     'credit-card'],
             ['/settings.php',     'nav.settings',         'settings'],
-        ];
+        ], fn ($item) => !isset($plan_controlled[$item[0]]) || account_can($account, $plan_controlled[$item[0]])));
     }
 
     // Branch account: items depend on its permissions

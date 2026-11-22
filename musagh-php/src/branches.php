@@ -65,31 +65,54 @@ function save_branch(array $manager, ?int $branch_id, array $input): int
         'shop_id'           => $shop_id,
     ];
 
-    if ($branch_id === null) {
-        $statement = get_database_connection()->prepare(
-            'INSERT INTO branches (shop_id, name_ar, name_en, address_ar, address_en, phone, discount_limit_bp, is_active)
-             VALUES (:shop_id, :name_ar, :name_en, :address_ar, :address_en, :phone, :discount_limit_bp, :is_active)
-             RETURNING id'
-        );
-        $statement->execute($values);
-        $branch_id = (int) $statement->fetchColumn();
-        log_activity($manager, 'branch_created', 'branch', (string) $branch_id, $input['name']['en']);
-        return $branch_id;
-    }
+    // The plan's branch limit (when configured) counts ACTIVE branches: checked with the shop locked, so two
+    // requests at the same moment cannot pass it together. Throws BillingError PLAN_LIMIT_BRANCHES.
+    require_once __DIR__ . '/subscription_billing.php';
+    $database = get_database_connection();
+    $database->beginTransaction();
+    try {
+        lock_shop($database, $shop_id);
+        if ($branch_id === null) {
+            if ($input['is_active']) {
+                assert_plan_allows($database, $shop_id, 'branches');
+            }
+            $statement = $database->prepare(
+                'INSERT INTO branches (shop_id, name_ar, name_en, address_ar, address_en, phone, discount_limit_bp, is_active)
+                 VALUES (:shop_id, :name_ar, :name_en, :address_ar, :address_en, :phone, :discount_limit_bp, :is_active)
+                 RETURNING id'
+            );
+            $statement->execute($values);
+            $branch_id = (int) $statement->fetchColumn();
+            log_activity($manager, 'branch_created', 'branch', (string) $branch_id, $input['name']['en']);
+            $database->commit();
+            return $branch_id;
+        }
 
-    // "AND shop_id = :shop_id" makes sure a manager can never edit another shop's branch.
-    $statement = get_database_connection()->prepare(
-        'UPDATE branches
-            SET name_ar = :name_ar, name_en = :name_en, address_ar = :address_ar, address_en = :address_en,
-                phone = :phone, discount_limit_bp = :discount_limit_bp, is_active = :is_active
-          WHERE id = :id AND shop_id = :shop_id'
-    );
-    $statement->execute($values + ['id' => $branch_id]);
-    if ($statement->rowCount() === 0) {
-        return 0;   // Not found in this shop
+        $was = find_branch_in_shop($branch_id, $shop_id);
+        if ($was !== null && !$was['is_active'] && $input['is_active']) {
+            assert_plan_allows($database, $shop_id, 'branches');   // Turning a branch back on adds one
+        }
+        // "AND shop_id = :shop_id" makes sure a manager can never edit another shop's branch.
+        $statement = $database->prepare(
+            'UPDATE branches
+                SET name_ar = :name_ar, name_en = :name_en, address_ar = :address_ar, address_en = :address_en,
+                    phone = :phone, discount_limit_bp = :discount_limit_bp, is_active = :is_active
+              WHERE id = :id AND shop_id = :shop_id'
+        );
+        $statement->execute($values + ['id' => $branch_id]);
+        if ($statement->rowCount() === 0) {
+            $database->rollBack();
+            return 0;   // Not found in this shop
+        }
+        log_activity($manager, 'branch_updated', 'branch', (string) $branch_id, $input['name']['en']);
+        $database->commit();
+        return $branch_id;
+    } catch (Throwable $error) {
+        if ($database->inTransaction()) {
+            $database->rollBack();
+        }
+        throw $error;
     }
-    log_activity($manager, 'branch_updated', 'branch', (string) $branch_id, $input['name']['en']);
-    return $branch_id;
 }
 
 function find_branch_account(int $branch_id): ?array
@@ -116,10 +139,14 @@ function save_branch_account(array $manager, array $branch, string $email, array
 
 function create_branch_account(array $manager, array $branch, string $email, array $permissions): array
 {
+    require_once __DIR__ . '/subscription_billing.php';
     $database = get_database_connection();
     $database->beginTransaction();
 
     try {
+        // The plan's user limit (when configured): active and invited accounts of the shop
+        lock_shop($database, (int) $manager['shop_id']);
+        assert_plan_allows($database, (int) $manager['shop_id'], 'users');
         $statement = $database->prepare(
             "INSERT INTO accounts (role, shop_id, branch_id, display_name_ar, display_name_en, email, status,
                                    can_register_inventory, can_transfer, can_sell, can_print_invoices, can_use_support)
@@ -155,28 +182,53 @@ function update_branch_account(array $manager, array $account, string $email, ar
         return ['error' => 'EMAIL_LOCKED'];
     }
 
-    $new_status = $account['status'];
-    if ($requested_status === 'disabled') {
-        $new_status = 'disabled';
-    } elseif ($requested_status === 'enabled') {
-        $new_status = $account['password_hash'] === null ? 'invited' : 'active';
+    // One transaction with the shop locked, like creating an account: two requests enabling accounts at the same
+    // moment are checked one after the other against the plan's user limit (no race between check and update).
+    require_once __DIR__ . '/subscription_billing.php';
+    $database = get_database_connection();
+    $database->beginTransaction();
+    try {
+        lock_shop($database, (int) $manager['shop_id']);
+        // Read the account again under the lock: another request may have changed it since the page loaded
+        $statement = $database->prepare("SELECT * FROM accounts WHERE id = :id AND shop_id = :shop_id AND role = 'branch' FOR UPDATE");
+        $statement->execute(['id' => $account['id'], 'shop_id' => $manager['shop_id']]);
+        $current = $statement->fetch();
+        if ($current === false) {
+            $database->rollBack();
+            return ['error' => 'NOT_FOUND'];
+        }
+        $new_status = $current['status'];
+        if ($requested_status === 'disabled') {
+            $new_status = 'disabled';
+        } elseif ($requested_status === 'enabled') {
+            $new_status = $current['password_hash'] === null ? 'invited' : 'active';
+        }
+        if ($current['status'] === 'disabled' && $new_status !== 'disabled') {
+            assert_plan_allows($database, (int) $manager['shop_id'], 'users');   // Enabling again adds a user
+        }
+
+        $statement = $database->prepare(
+            'UPDATE accounts
+                SET email = :email, status = :status,
+                    can_register_inventory = :inventory, can_transfer = :transfers, can_sell = :sales,
+                    can_print_invoices = :invoice_print, can_use_support = :support
+              WHERE id = :id AND shop_id = :shop_id AND role = \'branch\''
+        );
+        $statement->execute([
+            'email'   => $email,
+            'status'  => $new_status,
+            'id'      => $account['id'],
+            'shop_id' => $manager['shop_id'],
+        ] + permission_values($permissions));
+
+        log_activity($manager, 'branch_account_updated', 'account', (string) $account['id'], describe_permissions($permissions) . ' · ' . $new_status);
+        $database->commit();
+    } catch (Throwable $error) {
+        if ($database->inTransaction()) {
+            $database->rollBack();
+        }
+        throw $error;
     }
-
-    $statement = get_database_connection()->prepare(
-        'UPDATE accounts
-            SET email = :email, status = :status,
-                can_register_inventory = :inventory, can_transfer = :transfers, can_sell = :sales,
-                can_print_invoices = :invoice_print, can_use_support = :support
-          WHERE id = :id AND shop_id = :shop_id AND role = \'branch\''
-    );
-    $statement->execute([
-        'email'   => $email,
-        'status'  => $new_status,
-        'id'      => $account['id'],
-        'shop_id' => $manager['shop_id'],
-    ] + permission_values($permissions));
-
-    log_activity($manager, 'branch_account_updated', 'account', (string) $account['id'], describe_permissions($permissions) . ' · ' . $new_status);
 
     // New email for an invited account: cancel the old link and send a new one to the new address.
     $token = null;

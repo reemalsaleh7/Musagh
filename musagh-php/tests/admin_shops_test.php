@@ -67,6 +67,13 @@ function delete_test_data(PDO $database, string $suffix): void
     $shops = $shop_ids === [] ? '0' : implode(',', array_map('intval', $shop_ids));
     $accounts = $account_ids === [] ? '0' : implode(',', array_map('intval', $account_ids));
 
+    // Subscription billing rows of the test shops (migration 009) go first: they refer to shops, periods and accounts
+    if ($database->query("SELECT to_regclass('public.subscription_billing_settings') IS NOT NULL")->fetchColumn()) {
+        $database->exec("DELETE FROM subscription_notices WHERE shop_id IN ({$shops})");
+        $database->exec("DELETE FROM subscription_events WHERE shop_id IN ({$shops}) OR actor_id IN ({$accounts})");
+        $database->exec("DELETE FROM subscription_payments WHERE shop_id IN ({$shops})");
+        $database->exec("DELETE FROM subscription_invoices WHERE shop_id IN ({$shops})");
+    }
     $database->exec("DELETE FROM activity_log WHERE shop_id IN ({$shops}) OR account_id IN ({$accounts})");
     $database->exec("DELETE FROM account_tokens WHERE account_id IN ({$accounts})");
     $database->exec("UPDATE shops SET status_changed_by = NULL WHERE id IN ({$shops})");
@@ -152,7 +159,7 @@ function test_actions_column(array $admin, array $active, array $pending): void
     $active_row = $row_of($active['cr']);
     $pending_row = $row_of($pending['cr']);
     check('an active shop shows Edit and Suspend', str_contains($active_row, 'data-action="edit-shop"') && str_contains($active_row, 'data-status-action="suspend"'));
-    check('a pending shop shows Resend activation, Edit and Cancel Registration', str_contains($pending_row, 'data-action="resend-activation"')
+    check('a pending shop shows Resend activation, Edit and Cancel Registration', str_contains($pending_row, 'data-action="resend-shop-activation"')
         && str_contains($pending_row, 'data-action="edit-shop"') && str_contains($pending_row, 'data-status-action="cancel_registration"'));
     check('the Edit button carries the current values for the prefilled form', str_contains($active_row, 'Shop ' . $active['label']));
 }
@@ -215,7 +222,8 @@ function test_suspension(PDO $database, array $admin, array $active, string $pas
     $counts_after = get_admin_overview_counts();
     check('dashboard: one more suspended shop, one fewer active shop', (int) $counts_after['shops_suspended'] === (int) $counts_before['shops_suspended'] + 1
         && (int) $counts_after['shops_active'] === (int) $counts_before['shops_active'] - 1);
-    check('the dashboard shows the suspended count', str_contains(http_request($admin, 'GET', '/admin.php', null, false)['body'], 'Suspended shops'));
+    check('the dashboard shows the suspended count (shop status summary, linked to the filtered list)',
+        str_contains(http_request($admin, 'GET', '/admin.php', null, false)['body'], 'href="/admin.php?status=suspended#shops"'));
 
     $response = post_api($admin, '/api/admin/change-shop-status.php', ['shop_id' => $active['id'], 'action' => 'suspend', 'reason' => 'Again']);
     check('suspending twice is refused', $response['status'] === 409 && ($response['json']['error'] ?? '') === 'SHOP_STATUS_CHANGED');

@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../../src/api_bootstrap.php';
 require_once __DIR__ . '/../../src/employee_stock.php';
+require_once __DIR__ . '/../../src/customer_display_sales.php';
 
 require_post_method();
 $account = require_signed_in_api();
@@ -10,9 +11,10 @@ try {
     $result = match (get_string_field($input, 'operation')) {
         'scan' => employee_scan($account, $input),
         'search' => employee_search($account, $input),
-        'quote' => employee_quote($account, $input),
+        // quote and checkout also update the customer display of the tab that sent them (if it has one)
+        'quote' => employee_quote($account, $input, publish_sales_quote_to_display($account, $input)),
         'discount_request' => employee_request_discount($account, $input),
-        'checkout' => employee_checkout($account, $input),
+        'checkout' => show_sale_thank_you_on_display($account, employee_checkout($account, $input)),
         'dispatch' => employee_dispatch($account, $input),
         'receive' => employee_receive($account, $input),
         'return_request' => employee_request_return($account, $input),

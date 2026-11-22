@@ -12,6 +12,12 @@
 
 require_once __DIR__ . '/test_helpers.php';
 require_once __DIR__ . '/../src/database.php';
+require_once __DIR__ . '/../src/subscription_billing.php';
+
+// After migration 009 the first period goes through the billing service. The test shop gets an explicit FREE period
+// (complimentary, with a reason): it needs no price and no billing settings, so nothing real has to be configured.
+date_default_timezone_set('Asia/Bahrain');   // Same "today" as the app (Bahrain), also just after midnight
+define('BILLING_READY', billing_schema_ready());
 
 $suffix = bin2hex(random_bytes(4));
 $created = ['account_ids' => [], 'shop_ids' => []];   // Everything to delete at the end
@@ -82,6 +88,12 @@ function delete_test_data(PDO $database, array $created, string $suffix): void
 
     $database->exec("DELETE FROM activity_log WHERE account_id IN ({$accounts}) OR shop_id IN ({$shops})");
     $database->exec("DELETE FROM account_tokens WHERE account_id IN ({$accounts})");
+    if (BILLING_READY) {   // Subscription history and invoices of the test shops (migration 009)
+        $database->exec("DELETE FROM subscription_events WHERE shop_id IN ({$shops}) OR actor_id IN ({$accounts})");
+        $database->exec("DELETE FROM subscription_payments WHERE shop_id IN ({$shops})");
+        $database->exec("DELETE FROM subscription_invoices WHERE shop_id IN ({$shops})");
+        $database->exec("DELETE FROM subscription_notices WHERE shop_id IN ({$shops})");
+    }
     // Subscriptions first: they record the administrator who created them (created_by -> accounts)
     $database->exec("DELETE FROM subscriptions WHERE shop_id IN ({$shops})");
     $database->exec("DELETE FROM accounts WHERE id IN ({$accounts})");
@@ -108,14 +120,17 @@ function count_rows(PDO $database, string $sql, array $params = []): int
 
 function valid_shop_form(string $suffix): array
 {
+    $subscription = BILLING_READY
+        ? ['plan_version_id' => newest_plan_version_id(get_database_connection(), 'professional'), 'billing_cycle' => 'annual', 'cycles' => '1',
+           'start_date' => '', 'complimentary' => true, 'complimentary_reason' => 'Automated test shop', 'complimentary_confirm' => true]
+        : ['plan' => 'professional', 'start_date' => '2026-11-01', 'end_date' => '2027-10-31'];
     return [
         'name_ar' => 'مجوهرات الاختبار', 'name_en' => 'Test Jewellers',
         'cr_number' => 'TEST-' . $suffix, 'phone' => '+973 1700 0000',
         'address_ar' => 'المنامة', 'address_en' => 'Manama', 'shop_email' => '',
-        'plan' => 'professional', 'start_date' => '2026-11-01', 'end_date' => '2027-10-31',
         'manager_name_ar' => 'مدير الاختبار', 'manager_name_en' => 'Test Manager',
         'manager_email' => 'manager-' . $suffix . TEST_EMAIL_DOMAIN, 'manager_phone' => '',
-    ];
+    ] + $subscription;
 }
 
 /* ---------- Tests ---------- */
@@ -134,11 +149,21 @@ function test_shop_registration(PDO $database, array &$state, string $suffix): v
     $response = post_api($admin, '/api/admin/register-shop.php', []);
     $fields = $response['json']['fields'] ?? [];
     check('empty form is rejected with an error per required field', $response['status'] === 422
-        && isset($fields['name_ar'], $fields['cr_number'], $fields['phone'], $fields['manager_email'], $fields['start_date']));
+        && isset($fields['name_ar'], $fields['cr_number'], $fields['phone'], $fields['manager_email'], $fields[BILLING_READY ? 'billing_cycle' : 'start_date']));
 
     $form = valid_shop_form($suffix);
-    $response = post_api($admin, '/api/admin/register-shop.php', ['end_date' => '2026-10-01'] + $form);
-    check('end date before start date is rejected', ($response['json']['fields']['end_date'] ?? '') === 'end_before_start');
+    if (BILLING_READY) {
+        $response = post_api($admin, '/api/admin/register-shop.php', ['complimentary_reason' => ''] + $form);
+        check('a free first period without a reason is refused', ($response['json']['fields']['complimentary_reason'] ?? '') === 'required');
+        $response = post_api($admin, '/api/admin/register-shop.php', ['complimentary_confirm' => false] + $form);
+        check('a free first period without the explicit confirmation is refused', ($response['json']['fields']['complimentary_confirm'] ?? '') === 'required');
+        $response = post_api($admin, '/api/admin/register-shop.php', ['start_date' => '2026-01-01'] + $form);
+        check('a first period starting in the past is refused', ($response['json']['fields']['start_date'] ?? '') === 'date_in_past');
+        check('refused registrations leave no shop behind', count_rows($database, 'SELECT COUNT(*) FROM shops WHERE cr_number = :cr', ['cr' => $form['cr_number']]) === 0);
+    } else {
+        $response = post_api($admin, '/api/admin/register-shop.php', ['end_date' => '2026-10-01'] + $form);
+        check('end date before start date is rejected', ($response['json']['fields']['end_date'] ?? '') === 'end_before_start');
+    }
 
     $response = post_api($admin, '/api/admin/register-shop.php', ['manager_email' => 'not-an-email'] + $form);
     check('invalid manager email is rejected', ($response['json']['fields']['manager_email'] ?? '') === 'invalid_email');
@@ -158,9 +183,22 @@ function test_shop_registration(PDO $database, array &$state, string $suffix): v
     $shop = $statement->fetch();
     $state['shop_id'] = (int) $shop['id'];
     check('shop is saved as "pending activation"', $shop['status'] === 'pending_activation');
-    check('subscription is saved with the chosen plan and dates', count_rows($database,
-        "SELECT COUNT(*) FROM subscriptions WHERE shop_id = :id AND plan = 'professional' AND start_date = '2026-11-01' AND end_date = '2027-10-31'",
-        ['id' => $shop['id']]) === 1);
+    if (BILLING_READY) {
+        $today = get_today();
+        check('subscription is saved with the chosen plan and dates, as an explicit free period with its reason', count_rows($database,
+            "SELECT COUNT(*) FROM subscriptions WHERE shop_id = :id AND plan = 'professional' AND start_date = :start AND end_date = :end
+                AND is_complimentary AND complimentary_reason = 'Automated test shop' AND agreed_price_fils = 0 AND plan_version_id IS NOT NULL",
+            ['id' => $shop['id'], 'start' => $today, 'end' => period_end_for_months($today, 12)]) === 1);
+        check('... with no invoice, and written to the subscription history and the activity log', count_rows($database,
+            "SELECT (SELECT COUNT(*) FROM subscription_invoices WHERE shop_id = :id)
+                  + 10 * (SELECT COUNT(*) FROM subscription_events WHERE shop_id = :id AND event_type = 'complimentary_period_granted' AND reason = 'Automated test shop')
+                  + 100 * (SELECT COUNT(*) FROM activity_log WHERE shop_id = :id AND action = 'complimentary_period_granted')",
+            ['id' => $shop['id']]) === 110);
+    } else {
+        check('subscription is saved with the chosen plan and dates', count_rows($database,
+            "SELECT COUNT(*) FROM subscriptions WHERE shop_id = :id AND plan = 'professional' AND start_date = '2026-11-01' AND end_date = '2027-10-31'",
+            ['id' => $shop['id']]) === 1);
+    }
     check('default pricing settings and invoice counter are created', count_rows($database,
         'SELECT (SELECT COUNT(*) FROM shop_settings WHERE shop_id = :id) + (SELECT COUNT(*) FROM invoice_counters WHERE shop_id = :id)',
         ['id' => $shop['id']]) === 2);
@@ -187,10 +225,10 @@ function test_shop_registration(PDO $database, array &$state, string $suffix): v
 
     $page = http_request($admin, 'GET', '/admin-shops.php', null, false);
     check('the new shop appears in the list with a "Resend activation" button',
-        str_contains($page['body'], 'TEST-' . $suffix) && str_contains($page['body'], 'data-action="resend-activation"'));
+        str_contains($page['body'], 'TEST-' . $suffix) && str_contains($page['body'], 'data-action="resend-shop-activation"'));
 
     $overview = http_request($admin, 'GET', '/admin.php', null, false);
-    check('admin overview page loads with real counts', $overview['status'] === 200 && str_contains($overview['body'], 'stat-value'));
+    check('admin overview page loads with real counts', $overview['status'] === 200 && str_contains($overview['body'], 'kpi-value'));
 
     $other_manager = new_browser();
     log_in($other_manager, $state['other']['manager_email'], $state['other']['password']);

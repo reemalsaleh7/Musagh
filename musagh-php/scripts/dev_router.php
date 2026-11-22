@@ -12,9 +12,29 @@
  * Static files (CSS, JS, images) are still served by the built-in server, which already sends a length.
  * Nothing else changes: the same PHP files run with the same security checks.
  * Production servers (Apache / nginx) set the length themselves and do not use this file.
+ *
+ * LOCAL NETWORK MODE (scripts/start-app-lan.cmd sets MUSAGH_LAN_ORIGIN and listens on the Wi-Fi too):
+ * so that a customer display on an iPad can connect. Other devices on the network may open ONLY the customer
+ * display page, its three endpoints, its stylesheet, scripts and logo. Sign-in, cashier, manager and admin pages stay
+ * available on this computer only (http://localhost:8000).
  */
 
 $requested_path = (string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+
+if (!in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)) {
+    $display_paths = ['/customer-display.php', '/api/customer-display/state.php', '/api/customer-display/pair.php', '/api/customer-display/photo.php'];
+    $static_files = ['/favicon.png', '/assets/css/main.css', '/assets/js/i18n.js', '/assets/js/customer-display.js'];
+    $allowed = getenv('MUSAGH_LAN_ORIGIN') !== false
+        && (in_array($requested_path, $display_paths, true) || in_array($requested_path, $static_files, true)
+            || preg_match('#^/assets/img/brand/[A-Za-z0-9_-]+\.png$#', $requested_path) === 1);
+    if (!$allowed) {
+        http_response_code(403);
+        header('Content-Type: text/plain; charset=utf-8');
+        echo "This page is available on the cashier's computer only.\n";
+        return true;
+    }
+}
+
 $is_php_request = str_ends_with($requested_path, '.php') || str_ends_with($requested_path, '/');
 
 if ($is_php_request) {
