@@ -2,14 +2,16 @@
 /*
  * The signed-in account's own details.
  * Platform administrator: a compact profile (initials, name, role, status), the details (name, email) and a short
- * Security section with the real last sign-in time. Everything is read-only: the app has no profile-edit or
- * password-change workflow for a signed-in account yet, so no such buttons are shown.
+ * Security section with the real last sign-in time and the team's password reset by email (forgot-password.php ->
+ * a single-use link valid PASSWORD_RESET_LINK_MINUTES; a reset signs out every session). The profile itself stays
+ * read-only: the app has no profile-edit workflow.
  * Other roles keep the original view unchanged.
  */
 
 require_once __DIR__ . '/../src/page_bootstrap.php';
 require_once __DIR__ . '/../src/permissions.php';
 require_once __DIR__ . '/../src/views/app_shell.php';
+require_once __DIR__ . '/../src/password_reset.php';
 
 $account = require_signed_in_page();
 
@@ -69,7 +71,15 @@ $name_en = (string) $account['display_name_en'];
         <div><dt><?= bilingual('آخر تسجيل دخول', 'Last sign-in') ?></dt>
           <dd><?= $account['last_login_at'] ? format_date_time($account['last_login_at']) . ' <span class="account-hint">' . bilingual('(يشمل الجلسة الحالية)', '(includes this session)') . '</span>' : '—' ?></dd></div>
         <div><dt><?= bilingual('كلمة المرور', 'Password') ?></dt>
-          <dd class="account-hint"><?= bilingual('تغيير كلمة المرور غير متاح من داخل التطبيق حاليًا.', 'Changing the password is not available in the app yet.') ?></dd></div>
+          <dd>
+            <p class="account-hint account-reset-text"><?= bilingual('تُغيَّر برابط يُرسل إلى بريد حسابك. الرابط لمرة واحدة وصالح ' . PASSWORD_RESET_LINK_MINUTES . ' دقيقة، والتغيير يُنهي كل الجلسات المفتوحة.',
+                'Changed with a link sent to your account email. The link works once, for ' . PASSWORD_RESET_LINK_MINUTES . ' minutes; the change signs out every open session.') ?></p>
+            <a class="button button-outline button-small" href="/forgot-password.php"><?= icon('mail') ?><?= bilingual('طلب رابط إعادة التعيين', 'Request a reset link') ?></a>
+            <?php if ((load_config()['mail']['mode'] ?? 'outbox') === 'outbox'): ?>
+              <p class="account-hint account-mail-note"><?= bilingual('إرسال البريد غير مفعّل على هذا الخادم: تُحفظ الرسالة في مجلد الرسائل المحلي (storage/outbox) بدل إرسالها.',
+                  'Email sending is not set up on this server: the message is saved in the local outbox folder (storage/outbox) instead of being sent.') ?></p>
+            <?php endif; ?>
+          </dd></div>
       </dl>
     </div>
   </section>

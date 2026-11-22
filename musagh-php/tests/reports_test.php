@@ -175,8 +175,9 @@ function test_access(array $main, array $other): void
     $page = http_request($manager, 'GET', '/reports.php', null, false);
     check('the manager opens Reports (200), marked in the menu', $page['status'] === 200
         && str_contains($page['body'], 'href="/reports.php" class="sidebar-link is-current"'));
-    check('Insights is still a separate, untouched page', str_contains($page['body'], 'href="/insights.php"')
-        && str_contains(http_request($manager, 'GET', '/insights.php', null, false)['body'], 'This section is being migrated'));
+    // Insights is its own page: it now hosts the MUSAGH assistant (it replaced the old "being migrated" placeholder)
+    check('Insights is still a separate page (the assistant)', str_contains($page['body'], 'href="/insights.php"')
+        && str_contains(http_request($manager, 'GET', '/insights.php', null, false)['body'], 'id="assistant-scroll"'));
     $dashboard = http_request($manager, 'GET', '/overview.php', null, false);
     check('the dashboard still works and links to the reports', $dashboard['status'] === 200 && substr_count($dashboard['body'], 'href="/reports.php"') >= 3);
     check('the activity log still works', http_request($manager, 'GET', '/activity.php', null, false)['status'] === 200);
