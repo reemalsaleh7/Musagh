@@ -80,7 +80,7 @@ function renderAnswer(answer) {
   const notes = answer.notes.slice();
   if (notes.length > 0) card.appendChild(bilingualElement("p", notes.shift(), "ai-caption"));
   if (answer.link) {
-    const link = bilingualElement("a", ["فتح صفحة القطعة", "Open the item page"], "ai-link");
+    const link = bilingualElement("a", answer.link_label || ["فتح صفحة القطعة", "Open the item page"], "ai-link");
     link.href = answer.link;
     card.appendChild(link);
   }

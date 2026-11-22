@@ -10,8 +10,14 @@
  *   stock, value, branches, oldest . inventory_reports.php (build_inventory_reports)
  *   item by code ................... items of the shop
  *   items registered in a period ... items.created_at, Bahrain time (report_periods.php)
- * Every answer carries the figures it is based on and their sources. Questions about sales,
- * approvals or forecasts are answered honestly as "not available here": nothing is estimated.
+ *   gross sales, refunds, net ...... dashboard.php (get_period_sales_summary), per branch too
+ *   pending approvals .............. approvals.php (count_pending_approvals)
+ *   transfers ...................... dashboard.php (get_pending_counts) + inventory_movements.php
+ *                                    (build_movement_report) for the period's movements
+ * Every answer carries the figures it is based on and their sources. "No data" (nothing was ever
+ * recorded) is said in words, never shown as zero. Profit and forecasts are answered honestly as
+ * "not available": nothing is estimated. Sales, transfers and branch sales also need the
+ * 'reports' capability, approvals the 'approve' capability (both manager-only today).
  *
  * Answers are returned in both languages (text pairs [Arabic, English]) so the page can switch
  * language without asking again. The text of a question never reaches SQL.
@@ -22,6 +28,10 @@ require_once __DIR__ . '/gold_rates.php';
 require_once __DIR__ . '/pricing.php';
 require_once __DIR__ . '/inventory_reports.php';
 require_once __DIR__ . '/report_periods.php';
+require_once __DIR__ . '/dashboard.php';
+require_once __DIR__ . '/sales_reports.php';
+require_once __DIR__ . '/inventory_movements.php';
+require_once __DIR__ . '/permissions.php';
 require_once __DIR__ . '/views/i18n.php';
 
 const ASSISTANT_MAX_QUESTION_LENGTH = 300;
@@ -180,10 +190,18 @@ function assistant_understand(string $question, array $branches, array $types): 
         $intent = 'forecast';
     } elseif ($entities['weight_mg'] !== null) {
         $intent = 'gold_value';
-    } elseif (assistant_has($n, ['مبيع', 'بيعت', 'فاتوره', 'فواتير', 'ايراد', 'ارباح', 'ربح', 'ضريبه', 'sales', 'sold', 'invoice', 'revenue', 'profit', 'vat'])) {
-        $intent = 'sales';
-    } elseif (assistant_has($n, ['موافقه', 'موافقات', 'طلبات', 'طلب خصم', 'مرتجع', 'approval', 'pending', 'discount request', 'returns'])) {
+    } elseif (assistant_has($n, ['ربح', 'ارباح', 'هامش', 'profit', 'margin'])) {
+        $intent = 'profit';
+    } elseif (assistant_has($n, ['موافقه', 'موافقات', 'معلق', 'بانتظار', 'ينتظر', 'طلبات', 'طلب خصم', 'فحص', 'approval', 'pending', 'awaiting', 'waiting', 'discount request', 'inspection'])) {
         $intent = 'approvals';
+    } elseif (assistant_has($n, ['تحويل', 'تحويلات', 'نقل', 'منقول', 'في الطريق', 'transfer', 'in transit', 'dispatched'])) {
+        $intent = 'transfers';
+    } elseif (($sales = assistant_has($n, ['مبيع', 'بيعت', 'باع', 'باعت', 'فاتوره', 'فواتير', 'ايراد', 'صافي', 'ضريبه', 'sales', 'sold', 'sell', 'invoice', 'revenue', 'net sales', 'gross', 'turnover', 'vat']))
+        || assistant_has($n, ['مرتجع', 'استرداد', 'مسترد', 'استرجاع', 'refund', 'returns', 'returned'])) {
+        $compare = $entities['branch'] === null && assistant_has($n, ['اي فرع', 'اكثر فرع', 'افضل فرع', 'الفروع', 'مقارنه', 'قارن', 'اداء', 'which branch', 'compare', 'branches', 'performance', 'best branch', 'top branch']);
+        $intent = $compare ? 'branch_sales' : ($sales ? 'sales' : 'refunds');
+    } elseif ($entities['branch'] === null && assistant_has($n, ['اداء الفروع', 'اداء الفرع', 'branch performance'])) {
+        $intent = 'branch_sales';
     } elseif ($entities['period'] !== null && assistant_has($n, ['سجل', 'تسجيل', 'مسجل', 'اضيف', 'اضفنا', 'جديد', 'دخلت', 'registered', 'added', 'new items'])) {
         $intent = 'registrations';
     } elseif (assistant_has($n, ['اقدم', 'راكد', 'قديم', 'oldest', 'slow', 'aging', 'longest'])) {
@@ -244,19 +262,54 @@ const UNIT_BHD_PER_GRAM = ['د.ب / غرام', 'BHD / g'];
 const UNIT_GRAMS = ['غرام', 'g'];
 const UNIT_ITEMS = ['قطعة', 'items'];
 const UNIT_DAYS = ['يوم', 'days'];
+const UNIT_INVOICES = ['فاتورة', 'invoices'];
+const UNIT_REFUNDS = ['عملية استرداد', 'refunds'];
+const UNIT_REQUESTS = ['طلب', 'requests'];
 
-/** Example questions the assistant answers. */
+/** Example questions the assistant answers (the sidebar shows them in this order). */
 function assistant_examples(): array
 {
     return [
+        pair('كم صافي المبيعات هذا الشهر؟', 'What are net sales this month?'),
+        pair('كم طلب ينتظر موافقتي؟', 'How many requests are waiting for my approval?'),
         pair('كم سعر غرام الذهب عيار 21؟', 'What is the price of 21K gold per gram?'),
-        pair('كم قيمة 10 غرام عيار 21 مع المصنعية؟', 'How much is 10 g of 21K with making charges?'),
         pair('كم قطعة في المخزون؟', 'How many items are in stock?'),
+        pair('أي فرع باع أكثر هذا الشهر؟', 'Which branch sold the most this month?'),
+        pair('كم المرتجعات هذا الشهر؟', 'How much was refunded this month?'),
+        pair('ما حالة التحويلات بين الفروع؟', 'What is the status of transfers between branches?'),
+        pair('كم قيمة 10 غرام عيار 21 مع المصنعية؟', 'How much is 10 g of 21K with making charges?'),
         pair('كم قيمة المخزون؟', 'What is the stock worth?'),
         pair('أي فرع فيه أكثر ذهب؟', 'Which branch has the most gold?'),
         pair('ما أقدم القطع غير المباعة؟', 'What are the oldest unsold items?'),
         pair('كم قطعة سُجّلت هذا الأسبوع؟', 'How many items were registered this week?'),
     ];
+}
+
+/** The period named in the question, or this month (the reports' default), resolved in Bahrain time. */
+function assistant_resolve_period(?string $key): array
+{
+    return resolve_report_period(['period' => $key ?? DEFAULT_REPORT_PERIOD]);
+}
+
+/** The period's name for a sentence ("this month" / "هذا الشهر"). */
+function period_name_pair(array $period): array
+{
+    $names = ['today' => pair('اليوم', 'today'), 'this_week' => pair('هذا الأسبوع', 'this week'), 'this_month' => pair('هذا الشهر', 'this month'),
+              'last_month' => pair('الشهر الماضي', 'last month'), 'this_year' => pair('هذه السنة', 'this year')];
+    return $names[$period['key']] ?? pair($period['first_day'] . ' – ' . $period['last_day'], $period['first_day'] . ' – ' . $period['last_day']);
+}
+
+/** The period's exact time range, as a source line. */
+function period_source_pair(string $what_ar, string $what_en, array $period): array
+{
+    $range = $period['start']->format('Y-m-d H:i') . ' – ' . $period['end']->format('Y-m-d H:i');
+    return pair($what_ar . ': ' . $range . ' بتوقيت البحرين', $what_en . ': ' . $range . ' Bahrain time');
+}
+
+/** A note added when the period was not named in the question. */
+function default_period_note(?string $asked): ?array
+{
+    return $asked === null ? pair('لم تذكر فترة، فعرضت هذا الشهر.', 'No period was named, so this month is shown.') : null;
 }
 
 /** The filters as words, e.g. "Branch A · 21K · Rings" (for sources). */
@@ -517,7 +570,8 @@ function answer_registrations(int $shop_id, array $entities, array $choices): ar
 {
     $period = resolve_report_period(['period' => $entities['period']]);
     $conditions = ['i.shop_id = :shop_id', 'i.created_at >= :start', 'i.created_at < :end'];
-    $params = ['shop_id' => $shop_id, 'start' => $period['start']->format('c'), 'end' => $period['end']->format('c')];
+    // period_time_param keeps microseconds, so items registered earlier in this same second are counted
+    $params = ['shop_id' => $shop_id, 'start' => period_time_param($period['start']), 'end' => period_time_param($period['end'])];
     foreach (['branch' => 'i.branch_id', 'karat' => 'i.karat', 'type' => 'i.item_type'] as $key => $column) {
         if ($entities[$key] !== null) {
             $conditions[] = "{$column} = :{$key}";
@@ -546,14 +600,217 @@ function answer_registrations(int $shop_id, array $entities, array $choices): ar
     return $answer;
 }
 
-/** Topics this version does not answer, said plainly (never an estimate). */
+/* ---------- Sales, refunds, approvals, transfers (PR #11 services) ---------- */
+
+function assistant_branch_id(array $entities): ?int
+{
+    return $entities['branch'] === null ? null : (int) $entities['branch']['id'];
+}
+
+/** The shop has never recorded a sale: say "no data" in words, with no figure (not zero sales). */
+function answer_no_sales_recorded(string $intent): array
+{
+    $answer = assistant_answer($intent, pair(
+        'لم يسجّل محلك أي عملية بيع بعد، فلا توجد أرقام مبيعات أو مرتجعات أو صافي لعرضها. هذا يعني عدم وجود بيانات، وليس أن المبيعات صفر.',
+        'Your shop has not recorded any sales yet, so there are no sales, refund or net figures to show. This means there is no data, not that sales are zero.'));
+    $answer['sources'] = [pair('فواتير البيع في محلك', 'Your shop\'s sales invoices')];
+    return $answer;
+}
+
+/** Gross sales, completed refunds and net sales in a period (get_period_sales_summary, the dashboard's rule). */
+function answer_sales(int $shop_id, array $entities, array $choices, string $intent): array
+{
+    if (!shop_has_sales($shop_id)) {
+        return answer_no_sales_recorded($intent);
+    }
+    $period = assistant_resolve_period($entities['period']);
+    $s = get_period_sales_summary($shop_id, assistant_branch_id($entities), $period);
+    [$p_ar, $p_en] = period_name_pair($period);
+    [$gross, $refunds, $net] = [format_fils_as_bhd($s['gross_fils']), format_fils_as_bhd($s['refund_fils']), format_fils_as_bhd($s['net_fils'])];
+
+    if ($s['invoices'] === 0 && $s['refunds'] === 0) {
+        $text = pair('لم تُسجَّل أي فاتورة أو عملية استرداد ' . $p_ar . '، فالمبيعات والمرتجعات في هذه الفترة صفر.',
+                     'No invoices or refunds were recorded ' . $p_en . ', so sales and refunds for this period are zero.');
+    } elseif ($intent === 'refunds') {
+        $text = pair('المرتجعات المكتملة ' . $p_ar . ': ' . $s['refunds'] . ' عملية استرداد بمبلغ ' . $refunds . ' د.ب. صافي المبيعات بعدها ' . $net . ' د.ب.',
+                     'Refunds completed ' . $p_en . ': ' . $s['refunds'] . ' refunds totalling ' . $refunds . ' BHD. Net sales after refunds: ' . $net . ' BHD.');
+    } else {
+        $text = pair('صافي المبيعات ' . $p_ar . ': ' . $net . ' د.ب، من إجمالي ' . $gross . ' د.ب في ' . $s['invoices'] . ' فاتورة، ناقص مرتجعات ' . $refunds . ' د.ب.',
+                     'Net sales ' . $p_en . ': ' . $net . ' BHD, from gross sales of ' . $gross . ' BHD in ' . $s['invoices'] . ' invoices, minus ' . $refunds . ' BHD in refunds.');
+    }
+    $answer = assistant_answer($intent, $text);
+
+    $cards = [
+        'net'      => highlight(pair('صافي المبيعات', 'Net sales'), $net, UNIT_BHD),
+        'gross'    => highlight(pair('إجمالي المبيعات', 'Gross sales'), $gross, UNIT_BHD),
+        'refunds'  => highlight(pair('المرتجعات', 'Refunds'), $refunds, UNIT_BHD),
+        'invoices' => highlight(pair('الفواتير', 'Invoices'), (string) $s['invoices'], UNIT_INVOICES),
+        'count'    => highlight(pair('عمليات الاسترداد', 'Refunds completed'), (string) $s['refunds'], UNIT_REFUNDS),
+    ];
+    $order = $intent === 'refunds' ? ['refunds', 'count', 'net'] : ['net', 'gross', 'refunds', 'invoices'];
+    $answer['highlights'] = array_map(fn ($key) => $cards[$key], $order);
+    $answer['figures'] = [
+        [pair('الفواتير', 'Invoices'), pair((string) $s['invoices'], (string) $s['invoices'])],
+        [pair('إجمالي المبيعات', 'Gross sales'), money_pair($s['gross_fils'])],
+        [pair('عمليات الاسترداد المكتملة', 'Refunds completed'), pair((string) $s['refunds'], (string) $s['refunds'])],
+        [pair('مبلغ المرتجعات', 'Refunded amount'), money_pair($s['refund_fils'])],
+        [pair('صافي المبيعات', 'Net sales'), money_pair($s['net_fils'])],
+    ];
+    $answer['notes'][] = pair('الإجمالي = مجموع الفواتير (شامل الضريبة وبعد الخصم). المرتجعات = ما اكتمل استرداده في الفترة، ولو كانت فاتورته أقدم. الصافي = الإجمالي − المرتجعات.',
+                              'Gross = invoice totals (VAT included, after discounts). Refunds = refunds completed in the period, even for older invoices. Net = gross − refunds.');
+    if ($s['net_fils'] < 0) {
+        $answer['notes'][] = pair('الصافي سالب لأن المرتجعات في هذه الفترة أكبر من المبيعات.', 'Net is negative because refunds in this period exceed sales.');
+    }
+    if (($note = default_period_note($entities['period'])) !== null) {
+        $answer['notes'][] = $note;
+    }
+    $answer['notes'][] = pair('لا أعرض الربح، لأنه يحتاج تعريفًا متفقًا عليه أولًا.', 'Profit is not shown: it needs an agreed definition first.');
+    $answer['sources'] = [period_source_pair('فواتير البيع والاسترداد المكتمل', 'Sales invoices and completed refunds', $period),
+                          scope_pair($entities['branch'], null, null, $choices['types'])];
+    $answer['link'] = '/sales-reports.php';
+    $answer['link_label'] = pair('فتح تقرير المبيعات', 'Open the sales report');
+    return $answer;
+}
+
+/** Every branch's gross, refunds and net sales in a period, ranked by net sales. */
+function answer_branch_sales(int $shop_id, array $entities, array $choices): array
+{
+    if (!shop_has_sales($shop_id)) {
+        return answer_no_sales_recorded('branch_sales');
+    }
+    $period = assistant_resolve_period($entities['period']);
+    [$p_ar, $p_en] = period_name_pair($period);
+    $rows = [];
+    foreach ($choices['branches'] as $branch) {
+        $rows[] = ['branch' => $branch] + get_period_sales_summary($shop_id, (int) $branch['id'], $period);
+    }
+    usort($rows, fn ($a, $b) => [$b['net_fils'], $b['gross_fils'], $b['invoices']] <=> [$a['net_fils'], $a['gross_fils'], $a['invoices']]);
+    $active = array_filter($rows, fn ($row) => $row['invoices'] > 0 || $row['refunds'] > 0);
+
+    if ($active === []) {
+        $answer = assistant_answer('branch_sales', pair('لم تُسجَّل أي فاتورة أو عملية استرداد في أي فرع ' . $p_ar . '.',
+                                                        'No invoices or refunds were recorded in any branch ' . $p_en . '.'));
+    } else {
+        $top = $rows[0];
+        $answer = assistant_answer('branch_sales', pair(
+            'أعلى فرع في صافي المبيعات ' . $p_ar . ' هو ' . $top['branch']['name_ar'] . ': ' . format_fils_as_bhd($top['net_fils']) . ' د.ب من ' . $top['invoices'] . ' فاتورة.',
+            'The branch with the highest net sales ' . $p_en . ' is ' . $top['branch']['name_en'] . ': ' . format_fils_as_bhd($top['net_fils']) . ' BHD from ' . $top['invoices'] . ' invoices.'));
+        $answer['highlights'] = [highlight(pair('صافي المبيعات · ' . $top['branch']['name_ar'], 'Net sales · ' . $top['branch']['name_en']), format_fils_as_bhd($top['net_fils']), UNIT_BHD),
+                                 highlight(pair('الفواتير · ' . $top['branch']['name_ar'], 'Invoices · ' . $top['branch']['name_en']), (string) $top['invoices'], UNIT_INVOICES)];
+    }
+    foreach ($rows as $row) {
+        $answer['figures'][] = [pair($row['branch']['name_ar'], $row['branch']['name_en']), pair(
+            'صافي ' . format_fils_as_bhd($row['net_fils']) . ' د.ب · إجمالي ' . format_fils_as_bhd($row['gross_fils']) . ' د.ب · مرتجعات ' . format_fils_as_bhd($row['refund_fils']) . ' د.ب · ' . $row['invoices'] . ' فاتورة',
+            'Net ' . format_fils_as_bhd($row['net_fils']) . ' BHD · gross ' . format_fils_as_bhd($row['gross_fils']) . ' BHD · refunds ' . format_fils_as_bhd($row['refund_fils']) . ' BHD · ' . $row['invoices'] . ' invoices')];
+    }
+    $answer['notes'][] = pair('تُحسب المبيعات في الفرع الذي أصدر الفاتورة، والمرتجعات في الفرع الذي أتمّ الاسترداد. الصافي = الإجمالي − المرتجعات.',
+                              'Sales count at the branch that issued the invoice, refunds at the branch that completed the refund. Net = gross − refunds.');
+    if (($note = default_period_note($entities['period'])) !== null) {
+        $answer['notes'][] = $note;
+    }
+    $answer['sources'] = [period_source_pair('فواتير البيع والاسترداد المكتمل', 'Sales invoices and completed refunds', $period),
+                          pair('كل فروع محلك', 'All your shop\'s branches')];
+    $answer['link'] = '/sales-reports.php';
+    $answer['link_label'] = pair('فتح تقرير المبيعات', 'Open the sales report');
+    return $answer;
+}
+
+/** Requests waiting for the manager's decision (counts only: the assistant never decides). */
+function answer_approvals(int $shop_id, array $entities, array $choices): array
+{
+    $c = count_pending_approvals($shop_id, assistant_branch_id($entities));
+    $total = $c['discount'] + $c['return'] + $c['transfer'] + $c['inspection'];
+    $answer = assistant_answer('approvals', $total === 0
+        ? pair('لا يوجد أي طلب ينتظر قرارك الآن.', 'Nothing is waiting for your decision right now.')
+        : pair($total . ' طلب ينتظر قرارك: ' . $c['discount'] . ' خصم، ' . $c['return'] . ' مرتجع، ' . $c['transfer'] . ' مشكلة تحويل، ' . $c['inspection'] . ' قطعة بانتظار الفحص.',
+               $total . ' requests are waiting for your decision: ' . $c['discount'] . ' discounts, ' . $c['return'] . ' returns, ' . $c['transfer'] . ' transfer issues, ' . $c['inspection'] . ' items awaiting inspection.'));
+    $rows = [
+        [pair('طلبات الخصم', 'Discount requests'), $c['discount'], UNIT_REQUESTS],
+        [pair('طلبات المرتجع', 'Return requests'), $c['return'], UNIT_REQUESTS],
+        [pair('مشكلات التحويل', 'Transfer issues'), $c['transfer'], UNIT_REQUESTS],
+        [pair('قطع بانتظار الفحص', 'Items awaiting inspection'), $c['inspection'], UNIT_ITEMS],
+    ];
+    foreach ($rows as [$label, $count, $unit]) {
+        $answer['highlights'][] = highlight($label, (string) $count, $unit);
+        $answer['figures'][] = [$label, pair((string) $count, (string) $count)];
+    }
+    $answer['notes'][] = pair('أعرض الأعداد فقط؛ القرار يُتخذ في صفحة الموافقات.', 'I only show the counts; decisions are made on the Approvals page.');
+    $answer['sources'] = [pair('طلبات الخصم والمرتجع والتحويل وفحص القطع في محلك (الحالية)', 'Your shop\'s discount, return, transfer and inspection requests (current)'),
+                          scope_pair($entities['branch'], null, null, $choices['types'])];
+    if ($entities['branch'] !== null) {
+        $answer['notes'][] = pair('مشكلة التحويل تُحسب للفرع المُرسِل والمستلِم.', 'A transfer issue counts for both the sending and the receiving branch.');
+    }
+    $answer['link'] = '/approvals.php';
+    $answer['link_label'] = pair('فتح صفحة الموافقات', 'Open the approvals page');
+    return $answer;
+}
+
+function assistant_shop_has_transfers(int $shop_id): bool
+{
+    $statement = get_database_connection()->prepare('SELECT EXISTS (SELECT 1 FROM transfers WHERE shop_id = :shop_id)');
+    $statement->execute(['shop_id' => $shop_id]);
+    return (bool) $statement->fetchColumn();
+}
+
+/** Transfers now (in transit, issues) and the period's transfer movements (build_movement_report). */
+function answer_transfers(int $shop_id, array $entities, array $choices): array
+{
+    if (!assistant_shop_has_transfers($shop_id)) {
+        $answer = assistant_answer('transfers', pair('لم يسجّل محلك أي تحويل بين الفروع بعد، فلا توجد بيانات تحويلات لعرضها.',
+                                                     'Your shop has not recorded any transfers between branches yet, so there is no transfer data to show.'));
+        $answer['sources'] = [pair('سجلات التحويل في محلك', 'Your shop\'s transfer records')];
+        return $answer;
+    }
+    $branch_id = assistant_branch_id($entities);
+    $now = get_pending_counts($shop_id, $branch_id);
+    $period = assistant_resolve_period($entities['period']);
+    [$p_ar, $p_en] = period_name_pair($period);
+    $moves = build_movement_report($shop_id, ['period' => $period, 'branch_id' => $branch_id, 'karat' => null, 'type' => null], $choices)['totals'];
+    [$sent, $received, $returned] = [$moves['dispatched'], $moves['received'], $moves['transfer_returned']];
+
+    $answer = assistant_answer('transfers', pair(
+        'الآن: ' . $now['transfers'] . ' قطعة في الطريق بين الفروع، و' . $now['transfer_issues'] . ' مشكلة تحويل تنتظر قرارك. ' . $p_ar . ': أُرسلت '
+            . $sent['count'] . ' قطعة، واستُلمت ' . $received['count'] . '، وأُعيدت ' . $returned['count'] . ' إلى الفرع المُرسِل.',
+        'Now: ' . $now['transfers'] . ' items in transit between branches, and ' . $now['transfer_issues'] . ' transfer issues waiting for you. ' . ucfirst($p_en) . ': '
+            . $sent['count'] . ' items sent, ' . $received['count'] . ' received, ' . $returned['count'] . ' returned to the sending branch.'));
+    $answer['highlights'] = [
+        highlight(pair('في الطريق الآن', 'In transit now'), (string) $now['transfers'], UNIT_ITEMS),
+        highlight(pair('مشكلات تنتظرك', 'Issues waiting for you'), (string) $now['transfer_issues'], UNIT_REQUESTS),
+        highlight(pair('أُرسلت · ' . $p_ar, 'Sent · ' . $p_en), (string) $sent['count'], UNIT_ITEMS),
+        highlight(pair('استُلمت · ' . $p_ar, 'Received · ' . $p_en), (string) $received['count'], UNIT_ITEMS),
+    ];
+    $answer['figures'] = [
+        [pair('في الطريق الآن', 'In transit now'), pair((string) $now['transfers'], (string) $now['transfers'])],
+        [pair('مشكلات تحويل تنتظر قرارك', 'Transfer issues waiting for you'), pair((string) $now['transfer_issues'], (string) $now['transfer_issues'])],
+        [pair('أُرسلت في الفترة', 'Sent in the period'), pair($sent['count'] . ' قطعة · ' . format_mg_as_grams($sent['weight_mg']) . ' غ', $sent['count'] . ' items · ' . format_mg_as_grams($sent['weight_mg']) . ' g')],
+        [pair('استُلمت في الفترة', 'Received in the period'), pair($received['count'] . ' قطعة · ' . format_mg_as_grams($received['weight_mg']) . ' غ', $received['count'] . ' items · ' . format_mg_as_grams($received['weight_mg']) . ' g')],
+        [pair('أُعيدت إلى الفرع المُرسِل', 'Returned to the sending branch'), pair($returned['count'] . ' قطعة · ' . format_mg_as_grams($returned['weight_mg']) . ' غ', $returned['count'] . ' items · ' . format_mg_as_grams($returned['weight_mg']) . ' g')],
+    ];
+    $answer['notes'][] = pair('الإرسال يُحسب في الفرع المُرسِل والاستلام في الفرع المستلِم. الوزن هو وزن القطعة الحالي.',
+                              'Sending counts at the sending branch, receiving at the receiving branch. Weights are the items\' current weights.');
+    if (($note = default_period_note($entities['period'])) !== null) {
+        $answer['notes'][] = $note;
+    }
+    $answer['sources'] = [pair('التحويلات الحالية في محلك', 'Your shop\'s current transfers'),
+                          period_source_pair('أوقات الإرسال والاستلام والإعادة', 'Send, receive and return times', $period),
+                          scope_pair($entities['branch'], null, null, $choices['types'])];
+    $answer['link'] = '/reports-movements.php';
+    $answer['link_label'] = pair('فتح تقرير الحركات', 'Open the movements report');
+    return $answer;
+}
+
+/** The answer when the account lacks the capability a topic needs (defence in depth). */
+function answer_not_permitted(string $intent): array
+{
+    return assistant_answer($intent, pair('ليست لديك صلاحية الاطلاع على هذه البيانات.', 'You do not have permission to view this data.'));
+}
+
+/** Topics the assistant does not answer, said plainly (never an estimate). */
 function answer_not_available(string $intent): array
 {
     $texts = [
-        'sales'     => pair('لا أجيب عن المبيعات أو الفواتير أو الضريبة أو الأرباح في هذه النسخة، لأن وحدة البيع وتقاريرها غير متاحة هنا، ولن أقدّر أرقامًا.',
-                            'I do not answer about sales, invoices, VAT or profit in this version, because the sales module and its reports are not available here, and I will not estimate figures.'),
-        'approvals' => pair('لا أجيب عن طلبات الموافقة (الخصومات والمرتجعات) في هذه النسخة، لأن وحدة الموافقات غير متاحة هنا.',
-                            'I do not answer about approval requests (discounts and returns) in this version, because the approvals module is not available here.'),
+        'profit'    => pair('لا أعرض الربح، لأنه يحتاج تعريفًا متفقًا عليه أولًا (التكلفة والمصنعية والخصومات والمرتجعات)، ولن أقدّر رقمًا. أستطيع عرض إجمالي المبيعات والمرتجعات والصافي.',
+                            'I do not show profit: it needs an agreed definition first (cost, making, discounts, refunds), and I will not estimate a figure. I can show gross sales, refunds and net sales.'),
         'forecast'  => pair('لا أقدّم توقعات لأسعار الذهب أو للمبيعات، حتى لا أعرض أرقامًا غير مؤكدة. أستطيع إخبارك بالسعر الحالي المحفوظ.',
                             'I do not give forecasts for gold prices or sales, so that no unverified figure is shown. I can tell you the current saved price.'),
     ];
@@ -567,8 +824,8 @@ function answer_help(string $intent): array
     $answer = assistant_answer($intent, $intent === 'help'
         ? pair('أنا مساعد مُصاغ الذكي. أجيب من بيانات محلك فقط، بحسابات ثابتة ودون أي خدمة ذكاء اصطناعي خارجية. جرّب أحد هذه الأسئلة:',
                'I am the MUSAGH AI Assistant. I answer from your shop\'s data only, with fixed calculations and no external AI service. Try one of these questions:')
-        : pair('لم أفهم السؤال. أستطيع الإجابة عن أسعار الذهب، وقيمة وزن معيّن، والمخزون والفروع، وأقدم القطع، والقطع المسجّلة في فترة، والبحث برمز القطعة. جرّب:',
-               'I did not understand the question. I can answer about gold prices, the value of a weight, stock and branches, the oldest items, items registered in a period, and finding an item by its code. Try:'));
+        : pair('لم أفهم السؤال. أستطيع الإجابة عن المبيعات والمرتجعات والصافي، وأداء الفروع، والطلبات المعلقة، والتحويلات، وأسعار الذهب، وقيمة وزن معيّن، والمخزون، وأقدم القطع، والقطع المسجّلة في فترة، والبحث برمز القطعة. جرّب:',
+               'I did not understand the question. I can answer about sales, refunds and net sales, branch performance, pending requests, transfers, gold prices, the value of a weight, stock, the oldest items, items registered in a period, and finding an item by its code. Try:'));
     $answer['suggestions'] = assistant_examples();
     return $answer;
 }
@@ -584,7 +841,12 @@ function assistant_reply(array $manager, string $question, bool $can_view_cost):
     $understood = assistant_understand($question, $choices['branches'], $choices['types']);
     $e = $understood['entities'];
 
-    switch ($understood['intent']) {
+    // Defence in depth: each topic also needs the capability of the page that shows it
+    $needs = ['sales' => 'reports', 'refunds' => 'reports', 'branch_sales' => 'reports', 'transfers' => 'reports', 'approvals' => 'approve'];
+    $permitted = !isset($needs[$understood['intent']]) || account_can($manager, $needs[$understood['intent']]);
+
+    switch ($permitted ? $understood['intent'] : 'not_permitted') {
+        case 'not_permitted':  $answer = answer_not_permitted($understood['intent']); break;
         case 'gold_price':     $answer = answer_gold_price($shop_id, $e['karat']); break;
         case 'gold_value':     $answer = answer_gold_value($shop_id, $e['weight_mg'], $e['karat'], $e['full']); break;
         case 'stock_count':    $answer = answer_stock_count($shop_id, $e, $choices); break;
@@ -594,7 +856,11 @@ function assistant_reply(array $manager, string $question, bool $can_view_cost):
         case 'item_lookup':    $answer = answer_item_lookup($shop_id, $e['code'], $choices['types'], $can_view_cost); break;
         case 'registrations':  $answer = answer_registrations($shop_id, $e, $choices); break;
         case 'sales':
-        case 'approvals':
+        case 'refunds':        $answer = answer_sales($shop_id, $e, $choices, $understood['intent']); break;
+        case 'branch_sales':   $answer = answer_branch_sales($shop_id, $e, $choices); break;
+        case 'transfers':      $answer = answer_transfers($shop_id, $e, $choices); break;
+        case 'approvals':      $answer = answer_approvals($shop_id, $e, $choices); break;
+        case 'profit':
         case 'forecast':       $answer = answer_not_available($understood['intent']); break;
         default:               $answer = answer_help($understood['intent']);
     }
