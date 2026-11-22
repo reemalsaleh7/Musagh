@@ -13,6 +13,7 @@
 require_once __DIR__ . '/database.php';
 require_once __DIR__ . '/gold_rates.php';
 require_once __DIR__ . '/approvals.php';
+require_once __DIR__ . '/report_periods.php';
 
 const DASHBOARD_RECENT_SALES = 5;
 const DASHBOARD_RECENT_ACTIVITY = 8;
@@ -188,6 +189,37 @@ function get_sales_summary(int $shop_id, ?int $branch_id): array
     return array_map('intval', $row + $gold);
 }
 
+/**
+ * Gross sales, completed refunds and net sales in a period (same rules as the sales reports):
+ *   gross   = invoice totals (VAT included, after discounts) of invoices created in the period,
+ *   refunds = refunds COMPLETED in the period (return_requests.refunded_at), even for older invoices,
+ *   net     = gross - refunds (can be negative when refunds exceed the period's sales).
+ * Limited to the shop, and to one branch when the filter is set. Money in fils.
+ */
+function get_period_sales_summary(int $shop_id, ?int $branch_id, array $period): array
+{
+    $range = ['period_start' => period_time_param($period['start']), 'period_end' => period_time_param($period['end'])];
+
+    [$scope, $params] = dashboard_scope('s', $shop_id, $branch_id);
+    $sales = fetch_one_row(
+        "SELECT COUNT(*) AS invoices, COALESCE(SUM(s.total_fils), 0) AS gross_fils
+           FROM sales s WHERE {$scope} AND s.created_at >= :period_start AND s.created_at < :period_end",
+        $params + $range
+    );
+
+    [$scope, $params] = dashboard_scope('r', $shop_id, $branch_id);
+    $refunds = fetch_one_row(
+        "SELECT COUNT(*) AS refunds, COALESCE(SUM(r.refund_fils), 0) AS refund_fils
+           FROM return_requests r
+          WHERE {$scope} AND r.status = 'refunded' AND r.refunded_at >= :period_start AND r.refunded_at < :period_end",
+        $params + $range
+    );
+
+    $summary = array_map('intval', $sales + $refunds);
+    $summary['net_fils'] = $summary['gross_fils'] - $summary['refund_fils'];
+    return $summary;
+}
+
 /** The latest sales with their branch name. */
 function list_recent_sales(int $shop_id, ?int $branch_id): array
 {
@@ -223,17 +255,23 @@ function get_pending_counts(int $shop_id, ?int $branch_id): array
     return $counts;
 }
 
-/** Everything the dashboard shows, for one shop and optionally one of its branches. */
-function build_dashboard(int $shop_id, ?int $branch_id): array
+/**
+ * Everything the dashboard shows, for one shop and optionally one of its branches.
+ * $period (resolve_report_period) applies to gross / refunds / net only; the default is this month.
+ */
+function build_dashboard(int $shop_id, ?int $branch_id, ?array $period = null): array
 {
     $inventory = get_inventory_summary($shop_id, $branch_id);
+    $period ??= resolve_report_period([]);
     return [
         'branch_id'   => $branch_id,
+        'period'      => $period,
+        'period_sales' => get_period_sales_summary($shop_id, $branch_id, $period),
         'inventory'   => $inventory,
         // get_shop_rate_max_age_hours() only reads (get_shop_settings() may create a missing row)
         'gold_value'  => estimate_stock_gold_value($inventory['by_karat'], get_shop_rate_max_age_hours($shop_id)),
         'branches'    => get_branch_summaries($shop_id, $branch_id),
-        'counts'      => get_branch_counts($shop_id),
+        'counts'      => get_branch_counts($shop_id),   // Always shop-wide (not filtered by branch)
         'sales'       => get_sales_summary($shop_id, $branch_id),
         'recent'      => list_recent_sales($shop_id, $branch_id),
         'pending'     => get_pending_counts($shop_id, $branch_id),

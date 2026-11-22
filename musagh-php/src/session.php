@@ -56,9 +56,24 @@ function sign_in_session(int $account_id): void
 {
     session_regenerate_id(true);               // New session ID after sign-in (prevents session fixation)
     $_SESSION['account_id'] = $account_id;
+    $_SESSION['password_fingerprint'] = get_password_fingerprint(get_stored_password_hash($account_id));
     $_SESSION['signed_in_at'] = time();
     $_SESSION['last_activity_at'] = time();
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
+/** A one-way fingerprint of the stored password hash, kept in the session (never the hash itself). */
+function get_password_fingerprint(?string $password_hash): string
+{
+    return hash('sha256', 'musagh-session|' . (string) $password_hash);
+}
+
+function get_stored_password_hash(int $account_id): ?string
+{
+    $statement = get_database_connection()->prepare('SELECT password_hash FROM accounts WHERE id = :id');
+    $statement->execute(['id' => $account_id]);
+    $hash = $statement->fetchColumn();
+    return is_string($hash) ? $hash : null;
 }
 
 function sign_out_current_session(): void
@@ -135,7 +150,13 @@ function get_signed_in_account(): ?array
     $statement->execute(['id' => $account_id]);
     $row = $statement->fetch();
 
-    if ($row === false || !account_may_sign_in($row)) {
+    // A changed password (e.g. a password reset) signs out every session created before the change.
+    $fingerprint_matches = $row !== false && hash_equals(
+        get_password_fingerprint($row['password_hash']),
+        (string) ($_SESSION['password_fingerprint'] ?? '')
+    );
+
+    if ($row === false || !$fingerprint_matches || !account_may_sign_in($row)) {
         sign_out_current_session();
         return null;
     }

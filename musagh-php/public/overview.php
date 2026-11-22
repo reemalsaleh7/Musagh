@@ -5,6 +5,8 @@
  *
  * - Manager only (capability 'overview'); every number is for the manager's own shop.
  * - "All branches" or one branch (?branch=ID, only the shop's own branches are accepted).
+ * - Period (?period=..., custom: ?from=&to=) for gross sales, completed refunds and net sales.
+ *   The other cards keep their own fixed times (today / this month). Branch counts are shop-wide.
  * - Sales numbers come from the sales tables; until the Sales module records sales the
  *   page shows empty states instead of numbers that look real.
  * - Read only: nothing on this page changes the database.
@@ -24,7 +26,8 @@ $can_view_cost = account_can($account, 'view_cost');
 
 $branches = list_shop_branches($shop_id);
 $branch_id = read_dashboard_branch_filter($branches, $_GET['branch'] ?? '');
-$dashboard = build_dashboard($shop_id, $branch_id);
+$period = resolve_report_period($_GET);
+$dashboard = build_dashboard($shop_id, $branch_id, $period);
 $recent_activity = list_recent_activity($shop_id, $branch_id, DASHBOARD_RECENT_ACTIVITY);
 
 /* ---------- Small formatting helpers for this page ---------- */
@@ -39,6 +42,25 @@ function weight_html(int $mg): string
     return '<span class="ltr">' . format_mg_as_grams($mg) . '</span>' . bilingual('غ', 'g', 'span', 'stat-card-unit');
 }
 
+function dashboard_option(string $value, bool $selected, string $label_ar, string $label_en): string
+{
+    return '<option value="' . escape_html($value) . '"' . ($selected ? ' selected' : '') . ' data-ar="' . escape_html($label_ar)
+        . '" data-en="' . escape_html($label_en) . '">' . escape_html(tx($label_ar, $label_en)) . '</option>';
+}
+
+/** Link to the sales reports with the same period and branch. */
+function sales_reports_link(array $period, ?int $branch_id): string
+{
+    $query = ['period' => $period['key']];
+    if ($period['key'] === 'custom') {
+        $query += ['from' => $period['from_input'], 'to' => $period['to_input']];
+    }
+    if ($branch_id !== null) {
+        $query['branch'] = $branch_id;
+    }
+    return '/sales-reports.php?' . http_build_query($query);
+}
+
 /** "<number> <words>" for hint lines, e.g. 3 in transit. */
 function count_html(int $count, string $words_ar, string $words_en): string
 {
@@ -48,6 +70,7 @@ function count_html(int $count, string $words_ar, string $words_en): string
 $inventory = $dashboard['inventory'];
 $gold_value = $dashboard['gold_value'];
 $sales = $dashboard['sales'];
+$period_sales = $dashboard['period_sales'];
 $pending = $dashboard['pending'];
 $counts = $dashboard['counts'];
 $selected_branch = null;
@@ -59,20 +82,33 @@ foreach ($branches as $branch) {
 
 /* ---------- Header with the branch filter ---------- */
 
-ob_start();
-if (count($branches) > 1): ?>
+ob_start(); ?>
   <form class="dashboard-filter" method="get" action="/overview.php" id="dashboard-filter">
-    <label class="visually-hidden" for="dashboard-branch" data-ar="عرض الفرع" data-en="Show branch"><?= tx('عرض الفرع', 'Show branch') ?></label>
-    <select class="form-input form-input-small" id="dashboard-branch" name="branch">
-      <option value="" data-i18n="common.allBranches"><?= t('common.allBranches') ?></option>
-      <?php foreach ($branches as $branch): ?>
-        <option value="<?= (int) $branch['id'] ?>" <?= $branch_id === (int) $branch['id'] ? 'selected' : '' ?>
-                data-ar="<?= escape_html($branch['name_ar']) ?>" data-en="<?= escape_html($branch['name_en']) ?>"><?= escape_html(tx($branch['name_ar'], $branch['name_en'])) ?></option>
+    <label class="visually-hidden" for="dashboard-period" data-ar="الفترة" data-en="Period"><?= tx('الفترة', 'Period') ?></label>
+    <select class="form-input form-input-small" id="dashboard-period" name="period">
+      <?php foreach (REPORT_PERIOD_LABELS as $key => [$label_ar, $label_en]): ?>
+        <?= dashboard_option($key, $period['key'] === $key, $label_ar, $label_en) ?>
       <?php endforeach; ?>
     </select>
+    <span class="filter-date" id="dashboard-dates">
+      <label class="small-text muted-text" for="dashboard-from"><?= translated('common.from') ?></label>
+      <input class="form-input form-input-small" id="dashboard-from" name="from" type="date" value="<?= escape_html($period['from_input']) ?>">
+      <label class="small-text muted-text" for="dashboard-to"><?= translated('common.to') ?></label>
+      <input class="form-input form-input-small" id="dashboard-to" name="to" type="date" value="<?= escape_html($period['to_input']) ?>">
+    </span>
+    <?php if (count($branches) > 1): ?>
+      <label class="visually-hidden" for="dashboard-branch" data-ar="عرض الفرع" data-en="Show branch"><?= tx('عرض الفرع', 'Show branch') ?></label>
+      <select class="form-input form-input-small" id="dashboard-branch" name="branch">
+        <option value="" data-i18n="common.allBranches"><?= t('common.allBranches') ?></option>
+        <?php foreach ($branches as $branch): ?>
+          <option value="<?= (int) $branch['id'] ?>" <?= $branch_id === (int) $branch['id'] ? 'selected' : '' ?>
+                  data-ar="<?= escape_html($branch['name_ar']) ?>" data-en="<?= escape_html($branch['name_en']) ?>"><?= escape_html(tx($branch['name_ar'], $branch['name_en'])) ?></option>
+        <?php endforeach; ?>
+      </select>
+    <?php endif; ?>
     <button type="submit" class="button button-outline button-small" id="dashboard-filter-submit"><?= bilingual('عرض', 'Show') ?></button>
   </form>
-<?php endif;
+<?php
 $header_actions = (string) ob_get_clean();
 
 render_app_start($account, '/overview.php', 'Overview');
@@ -139,12 +175,50 @@ render_page_header('لوحة المدير', 'Manager dashboard',
       . ' · <a class="small-link" href="/approvals.php">' . bilingual('مراجعة الطلبات', 'Review requests') . '</a>',
       $waiting > 0 ? 'warning' : '', 'stat-pending');
 
-  render_stat_card('building-2', 'الفروع النشطة', 'Active branches',
+  // Shop-wide on purpose: the branch filter does not change this card
+  render_stat_card('building-2', 'الفروع النشطة (كل المحل)', 'Active branches (whole shop)',
       '<span class="ltr">' . $counts['branches_active'] . ' / ' . $counts['branches_total'] . '</span>',
       count_html($counts['accounts_active'], 'حساب فرع نشط', 'active branch accounts')
-      . ($counts['accounts_invited'] > 0 ? ' · ' . count_html($counts['accounts_invited'], 'بانتظار التفعيل', 'awaiting activation') : ''),
+      . ($counts['accounts_invited'] > 0 ? ' · ' . count_html($counts['accounts_invited'], 'بانتظار التفعيل', 'awaiting activation') : '')
+      . ' · <span id="stat-branches-scope">' . bilingual('لكل المحل، لا يتأثر بفلتر الفرع', 'Shop-wide, not affected by the branch filter') . '</span>',
       '', 'stat-branches');
   ?>
+</section>
+
+<!-- ---------- Gross sales, completed refunds and net sales in the selected period ---------- -->
+<section class="section" id="dashboard-period-sales" aria-label="<?= tx('المبيعات في الفترة', 'Sales in the period') ?>">
+  <div class="section-title-row">
+    <?= bilingual('المبيعات في الفترة', 'Sales in the period', 'h2', 'section-title') ?>
+    <a class="button button-ghost button-small" href="<?= escape_html(sales_reports_link($period, $branch_id)) ?>"><?= bilingual('تقارير المبيعات', 'Sales reports') ?></a>
+  </div>
+  <?php if ($period['custom_invalid']): ?>
+    <div class="note" role="status"><?= icon('info') ?><?= bilingual('للفترة المخصصة اختر تاريخ البداية وتاريخ النهاية. يُعرض "هذا الشهر" بدلًا منها.',
+        'For a custom range, choose both a start and an end date. "This month" is shown instead.', 'div') ?></div>
+  <?php endif; ?>
+  <p class="report-scope small-text muted-text" id="dashboard-period-line">
+    <strong><?= bilingual(REPORT_PERIOD_LABELS[$period['key']][0], REPORT_PERIOD_LABELS[$period['key']][1]) ?>:</strong>
+    <span class="ltr num"><?= $period['start']->format('Y-m-d H:i') ?></span> –
+    <span class="ltr num"><?= ($period['ends_now'] ? $period['end'] : $period['end']->modify('-1 second'))->format('Y-m-d H:i') ?></span>
+    <?= bilingual('بتوقيت البحرين', 'Bahrain time') ?> ·
+    <?= $selected_branch === null ? translated('common.allBranches') : bilingual_field($selected_branch, 'name') ?>
+  </p>
+  <div class="dashboard-stats">
+    <?php
+    render_stat_card('coins', 'إجمالي المبيعات', 'Gross sales', money_html($period_sales['gross_fils']),
+        count_html($period_sales['invoices'], 'فاتورة', 'invoices') . ' · '
+        . bilingual('شامل الضريبة وبعد الخصم، كما في الفواتير', 'Including VAT, after discounts, as invoiced'),
+        '', 'stat-gross-sales');
+    render_stat_card('undo-2', 'المبالغ المستردة', 'Completed refunds', money_html($period_sales['refund_fils']),
+        count_html($period_sales['refunds'], 'استرداد مكتمل في الفترة', 'refunds completed in the period'),
+        '', 'stat-refunds');
+    render_stat_card('receipt-text', 'صافي المبيعات', 'Net sales', money_html($period_sales['net_fils']),
+        bilingual('إجمالي المبيعات ناقص المبالغ المستردة', 'Gross sales minus completed refunds'),
+        $period_sales['net_fils'] < 0 ? 'warning' : '', 'stat-net-sales');
+    ?>
+  </div>
+  <p class="muted-text small-text" id="dashboard-period-note"><?= bilingual(
+      'المبالغ المستردة هي الاستردادات المكتملة خلال الفترة، وقد تخص فواتير من فترات سابقة.',
+      'Refunds are those completed during the period and may belong to invoices from earlier periods.') ?></p>
 </section>
 
 <div class="dashboard-grid section">
@@ -249,7 +323,7 @@ render_page_header('لوحة المدير', 'Manager dashboard',
               <span class="activity-feed-dot" aria-hidden="true"></span>
               <div class="activity-feed-text">
                 <div><strong><?= activity_label($entry['action']) ?></strong>
-                  <?php if ($entry['details'] !== ''): ?><span class="muted-text"> · <?= escape_html(mb_strimwidth($entry['details'], 0, 90, '…')) ?></span><?php endif; ?>
+                  <?php if ($entry['details'] !== ''): ?><span class="muted-text"> · <?= activity_details_html($entry['action'], $entry['details'], 90) ?></span><?php endif; ?>
                 </div>
                 <div class="activity-feed-meta">
                   <?= $entry['display_name_en'] === null ? '—' : bilingual_field($entry, 'display_name') ?>

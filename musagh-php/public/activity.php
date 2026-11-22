@@ -62,7 +62,8 @@ render_page_header('سجل النشاط', 'Activity log',
   <select class="form-input form-input-small" id="activity-action" name="action">
     <?= option_tag('', $filters['action'] === null, 'كل الأحداث', 'All events') ?>
     <?php foreach ($actions as $action): ?>
-      <?php $label = get_translations()['activity.' . $action] ?? [$action, $action]; ?>
+      <?php $other = get_translations()['activity.other'];
+      $label = get_translations()['activity.' . $action] ?? [$other[0] . ' (' . $action . ')', $other[1] . ' (' . $action . ')']; ?>
       <?= option_tag($action, $filters['action'] === $action, $label[0], $label[1]) ?>
     <?php endforeach; ?>
   </select>
@@ -140,7 +141,7 @@ render_page_header('سجل النشاط', 'Activity log',
             <td class="activity-details">
               <?php $record = record_label($entry['record_type'], $entry['record_id']); ?>
               <?php if ($record !== ''): ?><div class="muted-text small-text"><?= $record ?></div><?php endif; ?>
-              <?= $entry['details'] === '' ? '' : '<div>' . escape_html($entry['details']) . '</div>' ?>
+              <?= $entry['details'] === '' ? '' : '<div>' . activity_details_html($entry['action'], $entry['details']) . '</div>' ?>
             </td>
             <td><?= $entry['branch_id'] === null ? bilingual('المحل', 'Shop') : bilingual_field($entry, 'branch_name') ?></td>
           </tr>

@@ -1,10 +1,11 @@
 <?php
 /*
- * GET /reports-movements-export.php?section=timeline|branch|karat|type|items&period=&from=&to=&branch=&karat=&type=
+ * GET /reports-movements-export.php?section=movements|events|timeline|branch|karat|type|items&period=&from=&to=&branch=&karat=&type=
  * Downloads one section of the inventory movements report as a CSV file for Excel
  * (manager only, capability 'reports').
  *
- * - Same period, filters and numbers as reports-movements.php (registrations only).
+ * - Same period, filters and numbers as reports-movements.php.
+ *   movements: totals per movement kind; events: every recorded movement; the other sections: registrations.
  * - UTF-8 with a byte order mark (Arabic shows correctly in Excel), comma separated, CRLF lines,
  *   column titles in the page language, cost only with 'view_cost', and text that Excel could
  *   run as a formula written as text (csv_safe_text).
@@ -18,7 +19,7 @@ require_once __DIR__ . '/../src/views/inventory_report_views.php';
 require_once __DIR__ . '/../src/views/movement_report_views.php';
 require_once __DIR__ . '/../src/inventory_movements.php';
 
-const MOVEMENT_SECTIONS = ['timeline', 'branch', 'karat', 'type', 'items'];
+const MOVEMENT_SECTIONS = ['movements', 'events', 'timeline', 'branch', 'karat', 'type', 'items'];
 
 $account = require_capability_page('reports');
 $shop_id = (int) $account['shop_id'];
@@ -52,7 +53,28 @@ function registration_values(array $totals, int $whole_weight, bool $can_view_co
 }
 
 $rows = [];
-if ($section === 'items') {
+$kind_name = fn (string $kind) => tx(MOVEMENT_KIND_LABELS[$kind][0][0], MOVEMENT_KIND_LABELS[$kind][0][1]);
+if ($section === 'movements') {
+    $header = [tx('الحركة', 'Movement'), tx('العدد', 'Count'), label_text(REPORT_COLUMNS['weight']),
+               tx('أُعيدت للمخزون', 'Back in stock'), tx('للفحص', 'To inspection')];
+    $movements = build_movement_report($shop_id, $filters, $choices);
+    foreach (MOVEMENT_KINDS as $kind) {
+        $totals = $movements['totals'][$kind];
+        $rows[] = [$kind_name($kind), (string) $totals['count'], format_mg_as_grams($totals['weight_mg']),
+                   $kind === 'refunded' ? (string) $totals['restocked'] : '', $kind === 'refunded' ? (string) $totals['inspection'] : ''];
+    }
+} elseif ($section === 'events') {
+    $header = [tx('الوقت (البحرين)', 'Time (Bahrain)'), tx('الحركة', 'Movement'), label_text(REPORT_COLUMNS['code']),
+               label_text(REPORT_COLUMNS['branch']), label_text(REPORT_COLUMNS['type']), label_text(REPORT_COLUMNS['karat']),
+               label_text(REPORT_COLUMNS['weight']), tx('بعد الاسترداد', 'After refund')];
+    foreach (list_movement_events($shop_id, $filters) as $event) {
+        [$type_ar, $type_en] = get_item_type_names($choices['types'], $event['item_type']);
+        $after = $event['restocked'] === null ? '' : ($event['restocked'] ? tx('أُعيدت للمخزون', 'Back in stock') : tx('للفحص', 'To inspection'));
+        $rows[] = [$event['moved_at'], $kind_name($event['kind']), csv_safe_text($event['code']),
+                   csv_safe_text(tx($event['branch_name_ar'], $event['branch_name_en'])), csv_safe_text(tx($type_ar, $type_en)),
+                   $event['karat'] . 'K', format_mg_as_grams((int) $event['weight_mg']), $after];
+    }
+} elseif ($section === 'items') {
     $header = [label_text(REPORT_COLUMNS['code']), tx('وقت التسجيل (البحرين)', 'Registered (Bahrain time)'), label_text(REPORT_COLUMNS['branch']),
                label_text(REPORT_COLUMNS['type']), label_text(REPORT_COLUMNS['description']), label_text(REPORT_COLUMNS['karat']),
                label_text(REPORT_COLUMNS['weight']), label_text(REPORT_COLUMNS['status']),
@@ -107,7 +129,8 @@ if ($section === 'items') {
     $rows[] = array_merge([tx('الإجمالي', 'Total')], registration_values($report['summary'], $whole, $can_view_cost));
 }
 
-$file_name = 'musagh-registrations-' . $section . '-' . $period['first_day'] . '_' . $period['last_day'] . '.csv';
+$file_prefix = in_array($section, ['movements', 'events'], true) ? 'musagh-movements-' : 'musagh-registrations-';
+$file_name = $file_prefix . $section . '-' . $period['first_day'] . '_' . $period['last_day'] . '.csv';
 header('Content-Type: text/csv; charset=utf-8');
 header('Content-Disposition: attachment; filename="' . $file_name . '"');
 header('Cache-Control: no-store');

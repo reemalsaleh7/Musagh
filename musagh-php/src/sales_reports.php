@@ -63,8 +63,8 @@ function sales_conditions(int $shop_id, array $filters): array
     $conditions = ['s.shop_id = :shop_id', 's.created_at >= :period_start', 's.created_at < :period_end'];
     $params = [
         'shop_id'      => $shop_id,
-        'period_start' => $filters['period']['start']->format('c'),
-        'period_end'   => $filters['period']['end']->format('c'),
+        'period_start' => period_time_param($filters['period']['start']),
+        'period_end'   => period_time_param($filters['period']['end']),   // Also used for refunds
     ];
     foreach (['branch_id' => 's.branch_id', 'payment' => 's.payment_method', 'seller_id' => 's.account_id'] as $key => $column) {
         if ($filters[$key] !== null) {

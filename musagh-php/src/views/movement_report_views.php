@@ -12,14 +12,37 @@
  */
 
 require_once __DIR__ . '/components.php';
+require_once __DIR__ . '/../report_periods.php';   // REPORT_PERIOD_LABELS
 
-const REPORT_PERIOD_LABELS = [
-    'today'      => ['اليوم', 'Today'],
-    'this_week'  => ['هذا الأسبوع', 'This week'],
-    'this_month' => ['هذا الشهر', 'This month'],
-    'last_month' => ['الشهر الماضي', 'Last month'],
-    'this_year'  => ['هذه السنة', 'This year'],
-    'custom'     => ['فترة مخصصة', 'Custom range'],
+/**
+ * Recorded movement kinds (src/inventory_movements.php): name, and which time, branch and values are used.
+ */
+const MOVEMENT_KIND_LABELS = [
+    'registered'        => [['تسجيل قطع', 'Registered'],
+                            ['وقت التسجيل · الفرع الحالي · القيم الحالية', 'Registration time · current branch · current values']],
+    'sold'              => [['مبيعات', 'Sold'],
+                            ['وقت الفاتورة · فرع البيع · القيم المحفوظة في الفاتورة', 'Invoice time · selling branch · values saved on the invoice']],
+    'dispatched'        => [['تحويلات مُرسلة', 'Transfers dispatched'],
+                            ['وقت الإرسال · الفرع المرسِل', 'Dispatch time · sending branch']],
+    'received'          => [['تحويلات مستلمة', 'Transfers received'],
+                            ['وقت الاستلام (أو حل المشكلة كـ"مستلم") · الفرع المستلِم', 'Receipt time (or issue resolved as received) · receiving branch']],
+    'transfer_returned' => [['تحويلات أُعيدت للمصدر', 'Transfers returned to source'],
+                            ['وقت حل المشكلة · الفرع المرسِل', 'Issue resolution time · sending branch']],
+    'refunded'          => [['استردادات مكتملة', 'Refunds completed'],
+                            ['وقت الاسترداد · فرع الإرجاع · القيم المحفوظة في الفاتورة', 'Refund time · returning branch · values saved on the invoice']],
+];
+
+/** Movements this report includes, for the coverage list. */
+const MOVEMENTS_AVAILABLE = [
+    'registrations' => [['تسجيل القطع', 'Item registrations'],
+                        ['يُحفظ وقت تسجيل كل قطعة مرة واحدة ولا يتغير.', 'Each item\'s registration time is saved once and never changes.']],
+    'sales'         => [['المبيعات', 'Sales'],
+                        ['من الفواتير: وقت البيع والعيار والنوع والوزن كما حُفظت في كل سطر.', 'From the invoices: time of sale, and karat, type and weight as saved on each line.']],
+    'transfers'     => [['التحويلات بين الفروع', 'Transfers between branches'],
+                        ['الإرسال والاستلام والإعادة للمصدر بأوقاتها. العيار والنوع والوزن هي القيم الحالية للقطعة.',
+                         'Dispatch, receipt and return to source with their times. Karat, type and weight are the item\'s current values.']],
+    'returns'       => [['الاستردادات', 'Refunds'],
+                        ['كل استرداد مكتمل بوقته، وهل أُعيدت القطعة للمخزون أو أُرسلت للفحص.', 'Every completed refund with its time, and whether the item went back into stock or to inspection.']],
 ];
 
 /**
@@ -27,21 +50,51 @@ const REPORT_PERIOD_LABELS = [
  * so a missing record is never mistaken for "nothing happened".
  */
 const MOVEMENTS_NOT_AVAILABLE = [
-    'sales'       => [['المبيعات', 'Sales'],
-                      ['تُضاف عندما تسجّل وحدة البيع كل عملية بيع بوقتها وقيم القطعة وقت البيع.',
-                       'Added once the sales module records every sale with its time and the item\'s values at the time of sale.']],
-    'transfers'   => [['التحويلات بين الفروع', 'Transfers between branches'],
-                      ['تُضاف عندما تسجّل وحدة التحويلات كل نقل بوقت الإرسال والاستلام.',
-                       'Added once the transfers module records every move with its dispatch and receipt times.']],
-    'returns'     => [['المرتجعات', 'Returns'],
-                      ['تُضاف عندما تسجّل وحدة المرتجعات كل استرداد ومتى أُعيدت القطعة للمخزون.',
-                       'Added once the returns module records every refund and when the item went back into stock.']],
+    'inspection_release' => [['إعادة القطع المفحوصة للمخزون', 'Inspected items released back into stock'],
+                      ['لا يُحفظ وقت الإفراج عن القطعة بعد الفحص، فلا يمكن وضعه في فترة بدقة.',
+                       'The time an item is released after inspection is not saved, so it cannot be placed in a period reliably.']],
     'adjustments' => [['تسويات المخزون (فقد، تلف، صهر، جرد)', 'Inventory adjustments (loss, damage, melting, stock count)'],
                       ['لا يوجد في النظام مكان لتسجيلها بعد.', 'The system has no place to record them yet.']],
     'balances'    => [['رصيد أول المدة وآخرها', 'Opening and closing stock balances'],
-                      ['لا تُعرض إلا عندما تُسجَّل كل الحركات أعلاه بشكل موثوق، حتى لا يظهر رصيد غير مؤكد.',
-                       'Shown only once every movement above is recorded reliably, so an unverified balance is never presented.']],
+                      ['تحتاج كل الحركات، ومنها الإفراج بعد الفحص والتسويات، فلا يُعرض رصيد غير مؤكد.',
+                       'They need every movement, including releases after inspection and adjustments, so an unverified balance is never presented.']],
 ];
+
+/** One cell: count, and weight in grams under it. */
+function movement_cell_html(array $totals): string
+{
+    return '<span class="num">' . $totals['count'] . '</span> '
+        . ($totals['count'] > 0 ? '<div class="small-text muted-text ltr num">' . format_mg_as_grams($totals['weight_mg']) . ' ' . tx('غ', 'g') . '</div>' : '');
+}
+
+/** A table with one row per group ($rows: [name_html, totals per kind]) and one column per movement kind. */
+function render_movement_table(string $id, array $name_label, array $rows): void
+{
+    ?>
+    <div class="table-wrapper">
+      <table class="data-table" id="<?= escape_html($id) ?>">
+        <thead>
+          <tr>
+            <th scope="col"><?= bilingual($name_label[0], $name_label[1]) ?></th>
+            <?php foreach (MOVEMENT_KINDS as $kind): ?>
+              <th scope="col"><?= bilingual(MOVEMENT_KIND_LABELS[$kind][0][0], MOVEMENT_KIND_LABELS[$kind][0][1]) ?></th>
+            <?php endforeach; ?>
+          </tr>
+        </thead>
+        <tbody>
+          <?php foreach ($rows as [$name_html, $totals]): ?>
+            <tr>
+              <th scope="row"><?= $name_html ?></th>
+              <?php foreach (MOVEMENT_KINDS as $kind): ?>
+                <td><?= movement_cell_html($totals[$kind]) ?></td>
+              <?php endforeach; ?>
+            </tr>
+          <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+    <?php
+}
 
 /** The two report tabs: current inventory (snapshot) and inventory movements (period). */
 function render_report_tabs(string $current): void

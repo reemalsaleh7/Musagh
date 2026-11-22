@@ -19,6 +19,9 @@ const ACTIVITY_ACTIONS = [
     'item_registered', 'item_edited', 'item_photo_changed', 'item_type_created',
     'settings_changed', 'shop_registered',
     'discount_approved', 'discount_rejected', 'return_approved', 'return_rejected', 'transfer_resolved', 'item_released',
+    'sale_completed', 'item_sold', 'discount_requested', 'return_requested', 'item_return_requested', 'refund_completed', 'item_refunded',
+    'transfer_dispatched', 'item_dispatched', 'transfer_received', 'item_received', 'ticket_created', 'customer_display_opened',
+    'password_reset_requested', 'password_reset_completed',
 ];
 
 /** The shop's accounts (manager and branch accounts) for the user filter. */

@@ -20,6 +20,16 @@ const DEFAULT_REPORT_PERIOD = 'this_month';
 const DAILY_CHART_MAX_DAYS = 62;
 const CUSTOM_PERIOD_MAX_DAYS = 3660;   // About ten years: keeps the monthly chart a sensible size
 
+/** Period names in Arabic and English (used by the dashboard's period filter). */
+const REPORT_PERIOD_LABELS = [
+    'today'      => ['اليوم', 'Today'],
+    'this_week'  => ['هذا الأسبوع', 'This week'],
+    'this_month' => ['هذا الشهر', 'This month'],
+    'last_month' => ['الشهر الماضي', 'Last month'],
+    'this_year'  => ['هذه السنة', 'This year'],
+    'custom'     => ['فترة مخصصة', 'Custom range'],
+];
+
 function report_timezone(): DateTimeZone
 {
     return new DateTimeZone(REPORT_TIMEZONE);
@@ -101,6 +111,16 @@ function resolve_report_period(array $query, ?DateTimeImmutable $now = null): ar
         'from_input'     => $key === 'custom' ? $start->format('Y-m-d') : '',
         'to_input'       => $key === 'custom' ? $last_moment->format('Y-m-d') : '',
     ];
+}
+
+/**
+ * A period bound as an SQL timestamp parameter, keeping microseconds.
+ * A period that ends "now" must include what was recorded earlier in this same second
+ * (format('c') would cut "now" to the whole second and leave those rows out).
+ */
+function period_time_param(DateTimeImmutable $moment): string
+{
+    return $moment->format('Y-m-d\TH:i:s.uP');
 }
 
 /** Every day or month in the period, as 'Y-m-d' or 'Y-m' keys, in order. */

@@ -18,8 +18,20 @@ return [
     ],
 
     // 'outbox' writes emails to musagh-php/storage/outbox/ instead of sending them (development).
+    // 'smtp' sends real email with PHPMailer (run "composer install" in musagh-php/ first).
+    // Put the SMTP password only in config.local.php (ignored by Git).
     'mail' => [
-        'mode' => 'outbox',
+        'mode'         => 'outbox',            // 'outbox' or 'smtp'
+        'from_address' => '',                  // e.g. no-reply@your-domain (must be allowed by the SMTP provider)
+        'from_name'    => 'Musagh | مُصاغ',
+        'smtp' => [
+            'host'       => '',
+            'port'       => 587,
+            'encryption' => 'tls',             // 'tls' = STARTTLS (port 587), 'ssl' = implicit TLS (port 465)
+            'username'   => '',
+            'password'   => '',                // local file only
+            'timeout'    => 15,                // seconds
+        ],
     ],
 
     // Live gold prices (see src/gold_rates.php).
