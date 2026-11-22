@@ -125,13 +125,21 @@ function test_list(array $admin, string $suffix, array $shop_a, array $shop_b, a
     check('searching by the subject text finds all 5 test tickets', rows_shown($page) === 5);
     check('the most recently updated ticket is first', strpos($page, 'data-ticket-row="' . $tickets['open_branch'] . '"') < strpos($page, 'data-ticket-row="' . $tickets['closed'] . '"'));
     $start = strpos($page, 'data-ticket-row="' . $tickets['open_branch'] . '"');
-    $row = substr($page, $start, (int) strpos($page, '</tr>', $start) - $start);
-    check('a row shows the ticket number, shop, CR number, branch, subject, status and last update',
-        str_contains($row, ticket_reference($tickets['open_branch'])) && str_contains($row, 'Shop A') && str_contains($row, $shop_a['cr'])
-        && str_contains($row, 'Riffa branch') && str_contains($row, 'Printer') && str_contains($row, 'data-en="New"') && str_contains($row, 'data-ar="جديد"') && preg_match('/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/', $row) === 1);
-    $start = strpos($page, 'data-ticket-row="' . $tickets['in_progress'] . '"');
-    $row = substr($page, $start, (int) strpos($page, '</tr>', $start) - $start);
-    check('a ticket sent by the manager (no branch) shows "—" for the branch', !str_contains($row, 'Riffa branch') && str_contains($row, '—'));
+    // The inbox list item is compact (subject, shop, ticket number, status, last update); the CR number and the branch
+    // are in the selected ticket's "Ticket details"
+    $row = substr($page, $start, (int) strpos($page, '</li>', $start) - $start);
+    check('a list item shows the ticket number, shop, subject, status and last update',
+        str_contains($row, ticket_reference($tickets['open_branch'])) && str_contains($row, 'Shop A')
+        && str_contains($row, 'Printer') && str_contains($row, 'data-en="New"') && str_contains($row, 'data-ar="جديد"') && preg_match('/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/', $row) === 1);
+    $details_of = function (int $id) use ($admin): string {
+        $body = http_request($admin, 'GET', '/admin-support.php?ticket=' . $id, null, false)['body'];
+        $start = (int) strpos($body, 'class="ticket-details-list"');
+        return substr($body, $start, (int) strpos($body, '</dl>', $start) - $start);
+    };
+    $details = $details_of($tickets['open_branch']);
+    check('the ticket details show the CR number and the branch', str_contains($details, $shop_a['cr']) && str_contains($details, 'Riffa branch'));
+    $details = $details_of($tickets['in_progress']);
+    check('a ticket sent by the manager (no branch) shows "—" for the branch', !str_contains($details, 'Riffa branch') && str_contains($details, '—'));
     check('subjects are shown as text, never run as HTML (XSS)', !str_contains($page, '<script>alert') && str_contains($page, '&lt;script&gt;alert'));
 
     $page = http_request($admin, 'GET', '/admin-support.php?status=open&q=' . urlencode($suffix), null, false)['body'];
@@ -247,7 +255,7 @@ try {
 
     echo "\nDashboard count\n";
     check('the dashboard counts the 3 new open / in-progress test tickets (resolved and closed are not counted)', count_open_tickets() === $open_before + 3);
-    check('the dashboard page shows that number', str_contains(http_request($admin, 'GET', '/admin.php', null, false)['body'], '<div class="stat-value num">' . ($open_before + 3) . '</div>'));
+    check('the dashboard page shows that number', str_contains(http_request($admin, 'GET', '/admin.php', null, false)['body'], 'data-count="' . ($open_before + 3) . '"'));
 
     test_access($admin, $shop_a, $tickets['open_branch'], $password);
     test_list($admin, $suffix, $shop_a, $shop_b, $tickets);

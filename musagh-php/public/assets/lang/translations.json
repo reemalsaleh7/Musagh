@@ -72,8 +72,8 @@
         "Shops"
     ],
     "nav.renewals": [
-        "الاشتراكات والتجديد",
-        "Subscriptions & Renewals"
+        "الاشتراكات",
+        "Subscriptions"
     ],
     "nav.account": [
         "الحساب",
@@ -620,12 +620,16 @@
         "The gold rate is too old. Refresh it before completing the sale."
     ],
     "err.DISCOUNT_EXCEEDS_SUBTOTAL": [
-        "الخصم أكبر من قيمة البيع.",
-        "The discount is larger than the sale value."
+        "الخصم أكبر من سعر القطعة.",
+        "The discount is larger than the item price."
     ],
     "err.DISCOUNT_NEEDS_APPROVAL": [
         "الخصم بانتظار موافقة المدير.",
         "The discount is waiting for manager approval."
+    ],
+    "err.INVOICE_DISCOUNT_UNSUPPORTED": [
+        "خصم الفاتورة الكامل لم يعد متاحًا. أدخل الخصم للقطعة الحالية.",
+        "The whole-invoice discount is no longer available. Enter the discount for the current item."
     ],
     "err.APPROVAL_MISMATCH": [
         "الخصم يتجاوز حد الفرع ويحتاج موافقة المدير لهذا العرض تحديدًا.",
@@ -1226,5 +1230,149 @@
     "activity.item_refunded": [
         "رد مبلغ القطعة",
         "Item refunded"
+    ],
+    "nav.plans": [
+        "الباقات والأسعار",
+        "Plans & prices"
+    ],
+    "nav.billingSettings": [
+        "إعدادات الفوترة",
+        "Billing settings"
+    ],
+    "err.PRICE_NOT_CONFIGURED": [
+        "سعر هذه الباقة لدورة الفوترة المختارة غير مُعدّ. عدّل الباقة وحدد السعر أولًا.",
+        "The price of this plan for the chosen billing cycle is not configured. Edit the plan and set the price first."
+    ],
+    "err.BILLING_NOT_CONFIGURED": [
+        "إعدادات الفوترة ناقصة (ضريبة الاشتراكات أو بيانات الشركة أو سياسة الوصول). أكملها من إعدادات الفوترة.",
+        "Billing settings are incomplete (subscription tax, company details or access policy). Complete them in Billing settings."
+    ],
+    "err.PLAN_ARCHIVED": [
+        "هذه الباقة مؤرشفة ولا يمكن اختيارها لاشتراك جديد.",
+        "This plan is archived and cannot be chosen for a new subscription."
+    ],
+    "err.PLAN_VERSION_OUTDATED": [
+        "تغيّر إصدار الباقة. حدّث الصفحة واختر الإصدار الحالي.",
+        "The plan version changed. Reload the page and choose the current version."
+    ],
+    "err.PLAN_BELOW_USAGE": [
+        "لا يمكن اختيار هذه الباقة: استخدام المحل الحالي أعلى من حدودها.",
+        "This plan cannot be chosen: the shop's current usage is above its limits."
+    ],
+    "err.PLAN_CODE_TAKEN": [
+        "رمز الباقة مستخدم.",
+        "The plan code is already used."
+    ],
+    "err.PLAN_STATUS_CHANGED": [
+        "تغيّرت حالة الباقة. حدّث الصفحة.",
+        "The plan status changed. Reload the page."
+    ],
+    "err.OVERPAYMENT": [
+        "المبلغ أكبر من الرصيد المستحق. لا يوجد رصيد دائن في النظام.",
+        "The amount is more than the balance due. There is no credit balance in the app."
+    ],
+    "err.INVOICE_VOID": [
+        "هذه الفاتورة ملغاة.",
+        "This invoice is void."
+    ],
+    "err.INVOICE_HAS_PAYMENTS": [
+        "لا يمكن إلغاء فاتورة عليها مدفوعات. سجّل تصحيحًا أو استردادًا أولًا.",
+        "An invoice with payments cannot be voided. Record a reversal or refund first."
+    ],
+    "err.NOTHING_TO_CANCEL": [
+        "لا توجد فترة تمتد بعد هذا التاريخ.",
+        "No period runs after this date."
+    ],
+    "err.PLAN_LIMIT_BRANCHES": [
+        "بلغ المحل حد الفروع النشطة في باقته الحالية. تواصل مع إدارة المنصة لتغيير الباقة.",
+        "The shop has reached the active branch limit of its current plan. Contact the platform team to change the plan."
+    ],
+    "err.PLAN_LIMIT_USERS": [
+        "بلغ المحل حد المستخدمين في باقته الحالية. تواصل مع إدارة المنصة لتغيير الباقة.",
+        "The shop has reached the user limit of its current plan. Contact the platform team to change the plan."
+    ],
+    "err.SUBSCRIPTION_INACTIVE": [
+        "اشتراك المحل غير نشط: هذه العملية غير متاحة حتى التجديد والدفع.",
+        "The shop's subscription is inactive: this action is unavailable until renewal and payment."
+    ],
+    "field.price_not_configured": [
+        "السعر غير مُعدّ لهذه الدورة",
+        "Price not configured for this cycle"
+    ],
+    "field.plan_archived": [
+        "باقة مؤرشفة",
+        "Archived plan"
+    ],
+    "field.outdated": [
+        "إصدار قديم",
+        "Outdated version"
+    ],
+    "field.below_usage": [
+        "أقل من الاستخدام الحالي",
+        "Below the current usage"
+    ],
+    "field.discount_exceeds_price": [
+        "الخصم أكبر من السعر",
+        "The discount is more than the price"
+    ],
+    "field.more_than_balance": [
+        "أكبر من الرصيد المستحق",
+        "More than the balance due"
+    ],
+    "field.more_than_payment": [
+        "أكبر من المتبقي من الدفعة",
+        "More than what is left of the payment"
+    ],
+    "field.date_in_future": [
+        "التاريخ في المستقبل",
+        "The date is in the future"
+    ],
+    "field.invalid_number": [
+        "رقم غير صحيح",
+        "Invalid number"
+    ],
+    "field.invalid_code": [
+        "حروف إنجليزية صغيرة وأرقام فقط",
+        "Lowercase letters and digits only"
+    ],
+    "field.taken": [
+        "مستخدم",
+        "Already used"
+    ],
+    "field.both_languages": [
+        "اكتب كل ميزة بالعربية والإنجليزية",
+        "Write each feature in Arabic and English"
+    ],
+    "err.PERIOD_NOT_BILLING_CYCLE": [
+        "يجب أن تكون المدة أشهرًا أو سنوات كاملة من تاريخ البدء حتى تُسعَّر من الباقة.",
+        "The period must be whole months or years from the start date so it can be priced from the plan."
+    ],
+    "err.PLAN_MODULE_DISABLED": [
+        "هذه الميزة غير مشمولة في باقة المحل الحالية.",
+        "This feature is not included in the shop's current plan."
+    ],
+    "err.SHOP_SUSPENDED": [
+        "المحل موقوف بقرار إداري. لا يرفع الدفع هذا الإيقاف؛ تواصل مع إدارة المنصة.",
+        "The shop is suspended by an administrative decision. Payment does not lift it; contact the platform team."
+    ],
+    "err.DUPLICATE_REQUEST": [
+        "أُرسل هذا الطلب من قبل وحُفظ. حدّث الصفحة.",
+        "This request was already sent and saved. Refresh the page."
+    ],
+    "field.not_billing_cycle": [
+        "ليست أشهرًا أو سنوات كاملة",
+        "Not whole months or years"
+    ],
+    "field.not_with_complimentary": [
+        "لا خصم مع الفترة المجانية",
+        "No discount with a free period"
+    ],
+    "err.PLAN_NOT_CONFIGURED": [
+        "حد الفروع أو وحدات هذه الباقة غير مُعدّة، فلا يمكن بيعها مدفوعة. عدّل الباقة أولًا.",
+        "This plan's branch limit or modules are not configured, so it cannot be sold as paid. Edit the plan first."
+    ],
+    "field.plan_not_configured": [
+        "الباقة غير مُعدّة للبيع",
+        "Plan not configured for sale"
     ]
 }

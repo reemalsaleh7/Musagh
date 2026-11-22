@@ -19,8 +19,22 @@ function is_sidebar_collapsed(): bool
     return ($_COOKIE['musagh_sidebar'] ?? '') === 'collapsed';
 }
 
+/**
+ * Remembers (from render_app_start) whether the signed-in account can sell. Then every page of the account gets
+ * the barcode scanner (scanner.js, in <head>) and keeps this tab's customer display connected (customer-display-cashier.js).
+ */
+function app_shell_account_can_sell(?bool $value = null): bool
+{
+    static $can_sell = false;
+    if ($value !== null) {
+        $can_sell = $value;
+    }
+    return $can_sell;
+}
+
 function render_app_start(array $account, string $current_path, string $browser_title): void
 {
+    app_shell_account_can_sell(account_can($account, 'sell'));
     $navigation = get_navigation_items($account);
     $current_item = null;
     foreach ($navigation as $item) {
@@ -41,8 +55,17 @@ function render_app_start(array $account, string $current_path, string $browser_
 <?= html_open_tag() ?>
 <head>
   <?php render_page_head($browser_title . ' · Musagh | مُصاغ'); ?>
+  <?php if ($account['role'] === 'admin'): ?>
+  <?php // Platform administrator only: own look (Tajawal, admin.css). Every rule there is scoped to body.role-admin ?>
+  <link rel="stylesheet" href="<?= escape_html(versioned_asset('/assets/css/admin.css')) ?>">
+  <?php endif; ?>
+  <?php if (app_shell_account_can_sell()): ?>
+  <?php // Inline (not a separate file): it listens from the first moment of the page, so a scan made while the
+        // page changes is not lost waiting for one more request ?>
+  <script><?php readfile(__DIR__ . '/../../public/assets/js/scanner.js'); ?></script>
+  <?php endif; ?>
 </head>
-<body class="app-body<?= $collapsed_class ?>">
+<body class="app-body role-<?= escape_html($account['role']) ?> page-<?= escape_html(trim(preg_replace('/[^a-z0-9]+/', '-', basename($current_path, '.php')), '-')) ?><?= $collapsed_class ?>">
   <a class="skip-link" href="#main-content" data-ar="تخطي إلى المحتوى" data-en="Skip to content"><?= tx('تخطي إلى المحتوى', 'Skip to content') ?></a>
 
   <div class="app-layout">
@@ -145,11 +168,61 @@ function render_app_start(array $account, string $current_path, string $browser_
 
       <main class="page-content" id="main-content">
     <?php
+    render_subscription_bar($account, $current_path);
+}
+
+/**
+ * Shop accounts: a warning on every page when the subscription is in its grace period, restricted, or has unread
+ * reminders (managers). Text and colour together; links to the subscription page for managers.
+ */
+function render_subscription_bar(array $account, string $current_path): void
+{
+    if ($account['role'] === 'admin' || empty($account['shop_id']) || $current_path === '/subscription.php') {
+        return;
+    }
+    require_once __DIR__ . '/../subscriptions.php';
+    if (!billing_schema_ready()) {
+        return;
+    }
+    require_once __DIR__ . '/billing_views.php';
+    require_once __DIR__ . '/../subscription_access.php';
+    $access = current_shop_access($account);
+    $unread = 0;
+    if ($account['role'] === 'manager') {
+        $database = get_database_connection();
+        // At most once per sign-in session and day: create the reminders that are due (in-app only, no messages sent)
+        $marker = 'subscription_notices_' . get_today();
+        if (empty($_SESSION[$marker])) {
+            refresh_subscription_notices($database, (int) $account['shop_id'], get_today());
+            $_SESSION[$marker] = true;
+        }
+        $unread = count(list_subscription_notices($database, (int) $account['shop_id'], true));
+    }
+    if (($access === null || $access['state'] === 'full') && $unread === 0) {
+        return;
+    }
+    $tone = $access !== null && $access['state'] === 'restricted' ? 'error' : 'warning';
+    echo '<p class="billing-flag subscription-bar" data-tone="' . $tone . '" role="status">';
+    if ($access !== null && $access['state'] !== 'full') {
+        echo billing_text('reason', $access['reason']) . '. ';
+        echo $access['until'] ? bilingual('فترة سماح حتى ', 'Grace period until ') . format_date($access['until']) . '. ' : '';
+    }
+    if ($unread > 0) {
+        echo bilingual('لديك ' . $unread . ' تنبيه اشتراك.', 'You have ' . $unread . ' subscription reminder(s).') . ' ';
+    }
+    if ($account['role'] === 'manager') {
+        echo '<a href="/subscription.php">' . bilingual('عرض الاشتراك', 'View subscription') . '</a>';
+    }
+    echo '</p>';
 }
 
 /** Closes the layout and loads the shared scripts plus any page scripts. */
 function render_app_end(array $page_scripts = []): void
 {
+    if (app_shell_account_can_sell()) {
+        // The customer display stays connected (heartbeat) on every page of a seller, not only on the sales page
+        $page_scripts = array_values(array_unique(array_merge(['/assets/js/customer-display-cashier.js'], $page_scripts)));
+    }
     ?>
       </main>
     </div>
@@ -158,9 +231,9 @@ function render_app_end(array $page_scripts = []): void
   <div class="toast-area" id="toast-area" role="status" aria-live="polite"></div>
 
   <?php render_common_scripts(); ?>
-  <script src="/assets/js/app-shell.js"></script>
+  <script src="<?= escape_html(versioned_asset('/assets/js/app-shell.js')) ?>"></script>
   <?php foreach ($page_scripts as $script): ?>
-  <script src="<?= escape_html($script) ?>"></script>
+  <script src="<?= escape_html(versioned_asset($script)) ?>"></script>
   <?php endforeach; ?>
 </body>
 </html>
