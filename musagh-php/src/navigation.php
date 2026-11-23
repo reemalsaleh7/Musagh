@@ -31,7 +31,8 @@ function get_navigation_items(array $account): array
             ['/gold-prices.php',  'nav.goldPrices',       'trending-up'],
             ['/transfers.php',    'nav.transfers',        'arrow-left-right'],
             ['/invoices.php',     'nav.invoices',         'receipt-text'],
-            ['/approvals.php',    'nav.returnsApprovals', 'undo-2'],   // returns.php stays the branch page
+            ['/returns.php',      'nav.returns',          'undo-2'],
+            ['/approvals.php',    'nav.returnsApprovals', 'undo-2'],
             ['/branches.php',     'nav.branches',         'building-2'],
             ['/insights.php',     'nav.insights',         'sparkles'],
             ['/reports.php',      'nav.reports',          'chart-column'],

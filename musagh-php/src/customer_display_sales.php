@@ -117,7 +117,12 @@ function show_sale_thank_you_on_display(array $account, array $checkout_result):
 {
     $status = 'none';
     try {
-        $found = find_sales_display($account, (int) $account['branch_id']);
+        // Managers' account rows have no branch_id. Read the committed sale's branch (also on a retry),
+        // rather than the session's possibly changed branch or a client-supplied branch.
+        $statement = get_database_connection()->prepare('SELECT branch_id FROM sales WHERE id = :id AND shop_id = :shop AND account_id = :actor');
+        $statement->execute(['id' => $checkout_result['sale_id'], 'shop' => $account['shop_id'], 'actor' => $account['id']]);
+        $branch_id = $statement->fetchColumn();
+        $found = $branch_id === false ? ['status' => 'none'] : find_sales_display($account, (int) $branch_id);
         if (isset($found['display'])) {
             $status = show_customer_display_thank_you($found['display'], read_display_seq_header()) === null ? 'stale' : 'thank_you';
         } else {
