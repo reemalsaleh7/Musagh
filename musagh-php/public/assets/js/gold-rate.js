@@ -69,7 +69,7 @@ function renderGoldRateGrid(data) {
     value.textContent = fils === null ? "—" : formatBhd(fils);
 
     const unit = document.createElement("div");
-    unit.className = "muted-text small-text";
+    unit.className = "muted-text small-text gold-rate-unit";
     unit.textContent = tx("د.ب / غ", "BHD / g");
 
     tile.append(label, value, unit);

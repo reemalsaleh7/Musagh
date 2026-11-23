@@ -1,6 +1,13 @@
 <?php
 require_once __DIR__ . '/../src/page_bootstrap.php';
 require_once __DIR__ . '/../src/views/employee_views.php';
+// Shop manager: every transfer of the shop, read only (src/views/manager_transfers.php); branches keep the page below
+$viewer = require_capability_page('transfer');
+if ($viewer['role'] === 'manager') {
+    require_once __DIR__ . '/../src/views/manager_transfers.php';
+    render_manager_transfers($viewer);
+    return;
+}
 $account = employee_page('transfer', '/transfers.php', 'nav.transfers');
 $list = employee_records($account, 'transfers', (int) ($_GET['page'] ?? 1));
 $statement = get_database_connection()->prepare('SELECT id, name_ar, name_en FROM branches WHERE shop_id = :shop AND id <> :branch AND is_active ORDER BY id');

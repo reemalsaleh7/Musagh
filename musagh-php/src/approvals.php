@@ -22,6 +22,7 @@
  * sales module still checks the quote, the items and every sale rule when the sale is completed.
  */
 
+require_once __DIR__ . '/notifications.php';
 require_once __DIR__ . '/database.php';
 require_once __DIR__ . '/activity.php';
 require_once __DIR__ . '/money.php';
@@ -112,7 +113,7 @@ function fetch_approval_rows(string $sql, array $params): array
 function list_discount_requests(int $shop_id, array $filters): array
 {
     $params = ['shop_id' => $shop_id];
-    $where = 'd.shop_id = :shop_id' . approval_status_condition('d.status', $filters['status'], ['pending'], ['approved', 'rejected', 'used']);
+    $where = 'd.shop_id = :shop_id' . approval_status_condition('d.status', $filters['status'], ['pending'], ['approved', 'rejected', 'used', 'superseded']);
     if ($filters['branch_id'] !== null) {
         $where .= ' AND d.branch_id = :branch_id';
         $params['branch_id'] = $filters['branch_id'];
@@ -309,6 +310,33 @@ function update_exactly_one(PDO $database, string $sql, array $params): void
  * Approving checks the request still makes sense: a positive discount not above the subtotal,
  * an active branch, and every requested item still available in that branch.
  */
+/** True once migration 011 allows the 'superseded' status (before that, nothing is marked). */
+function discount_superseded_ready(PDO $database): bool
+{
+    static $ready = null;
+    if ($ready === null) {
+        $ready = str_contains((string) $database->query(
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'discount_approvals_status_check'")->fetchColumn(), 'superseded');
+    }
+    return $ready;
+}
+
+/**
+ * Marks the PENDING discount requests for one item of one branch as replaced (the item was scanned again, or a newer
+ * request for it was sent): the manager can no longer act on them. $keep_id: a request that must stay as it is.
+ * Returns how many were replaced.
+ */
+function supersede_discount_requests(PDO $database, int $shop_id, int $branch_id, int $item_id, ?int $keep_id = null): int
+{
+    if (!discount_superseded_ready($database)) {
+        return 0;
+    }
+    $statement = $database->prepare("UPDATE discount_approvals SET status = 'superseded', superseded_at = now()
+        WHERE shop_id = :shop AND branch_id = :branch AND status = 'pending' AND :item = ANY(item_ids) AND id <> :keep");
+    $statement->execute(['shop' => $shop_id, 'branch' => $branch_id, 'item' => $item_id, 'keep' => $keep_id ?? 0]);
+    return $statement->rowCount();
+}
+
 function decide_discount_request(array $manager, int $request_id, bool $approve, string $reason): array
 {
     if (!$approve && $reason === '') {
@@ -318,6 +346,9 @@ function decide_discount_request(array $manager, int $request_id, bool $approve,
         $request = lock_shop_row($database,
             'SELECT d.*, b.is_active AS branch_is_active, b.discount_limit_bp FROM discount_approvals d JOIN branches b ON b.id = d.branch_id
               WHERE d.id = :id AND d.shop_id = :shop_id FOR UPDATE OF d', $request_id, (int) $manager['shop_id']);
+        if ($request['status'] === 'superseded') {
+            throw new ApprovalError('REQUEST_REPLACED', 409);   // The item was scanned again or a newer request replaced it
+        }
         if ($request['status'] !== 'pending') {
             throw new ApprovalError('ALREADY_DECIDED', 409);
         }
@@ -346,6 +377,7 @@ function decide_discount_request(array $manager, int $request_id, bool $approve,
 
         $percent = (int) $request['subtotal_fils'] > 0
             ? number_format((int) $request['discount_fils'] * 100 / (int) $request['subtotal_fils'], 2, '.', '') : '0';
+        notify_approval_decision((int) $manager['shop_id'], (int) $request['requested_by'], (int) $manager['id'], 'discount', $request_id, $approve, $reason);
         log_activity(['branch_id' => (int) $request['branch_id']] + $manager, 'discount_' . $status, 'discount', (string) $request_id,
             format_fils_as_bhd((int) $request['discount_fils']) . ' BHD (' . $percent . '%)' . ($reason === '' ? '' : ' · ' . $reason));
         return ['id' => $request_id, 'status' => $status];
@@ -381,6 +413,7 @@ function decide_return_request(array $manager, int $request_id, bool $approve, s
             "UPDATE return_requests SET status = :status, decided_by = :by, decided_at = now(), decision_reason = :reason
               WHERE id = :id AND status = 'pending'",
             ['status' => $status, 'by' => $manager['id'], 'reason' => $reason, 'id' => $request_id]);
+        notify_approval_decision((int) $manager['shop_id'], (int) $request['requested_by'], (int) $manager['id'], 'return', $request_id, $approve, $reason);
         log_activity(['branch_id' => (int) $request['branch_id']] + $manager, 'return_' . $status, 'return', (string) $request_id,
             $request['invoice_no'] . ' · ' . $request['item_code'] . ' · ' . $reason);
         return ['id' => $request_id, 'status' => $status];

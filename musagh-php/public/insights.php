@@ -131,16 +131,27 @@ function render_assistant_message(array $message): void
     <?php
 }
 
-render_app_start($account, '/insights.php', 'MUSAGH AI Assistant');
+// The assistant carries the shop's name and logo ("مساعد مجوهرات الدانة الذكي" / "Al Dana Jewellery Assistant"), with a
+// small "by Musagh" line. English falls back to the Arabic name when the shop has no English name.
+$assistant_shop = get_account_shop($account);
+$shop_ar = trim((string) ($assistant_shop['name_ar'] ?? ''));
+$shop_en = trim((string) ($assistant_shop['name_en'] ?? ''));
+$assistant_name_ar = $shop_ar !== '' ? 'مساعد ' . $shop_ar . ' الذكي' : ($shop_en !== '' ? 'مساعد ' . $shop_en . ' الذكي' : 'المساعد الذكي');
+$assistant_name_en = ($shop_en !== '' ? $shop_en : ($shop_ar !== '' ? $shop_ar : 'Shop')) . ' Assistant';
+$assistant_logo = resolve_account_logo($account);
+render_app_start($account, '/insights.php', $assistant_name_en);
 ?>
 <div class="ai-page">
   <header class="ai-page-header">
-    <?= bot_avatar('ai-mark') ?>
+    <?php if ($assistant_logo): ?>
+      <span class="ai-mark ai-shop-logo" aria-hidden="true"><img src="<?= escape_html($assistant_logo['url']) ?>" alt=""></span>
+    <?php else: ?>
+      <?= bot_avatar('ai-mark') ?>
+    <?php endif; ?>
     <div class="ai-page-heading">
       <div class="ai-title-group">
-        <?= bilingual('مساعد مُصاغ الذكي', 'MUSAGH AI Assistant', 'h1', 'ai-title') ?>
-        <?php /* The name in the other language, as a quiet subtitle next to the title */ ?>
-        <span class="ai-title-alt" dir="auto"><?= bilingual('MUSAGH AI Assistant', 'مساعد مُصاغ الذكي') ?></span>
+        <?= bilingual($assistant_name_ar, $assistant_name_en, 'h1', 'ai-title') ?>
+        <span class="ai-by-musagh"><?= bilingual('بواسطة مُصاغ', 'by Musagh') ?></span>
       </div>
       <?= bilingual('اسأل عن أسعار الذهب، والمخزون، والفروع، وقيمة القطع، وسأجيبك من بيانات محلك فقط.',
           'Ask about gold prices, stock, branches and item values; I answer from your shop\'s data only.', 'p', 'ai-page-text') ?>

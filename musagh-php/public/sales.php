@@ -79,6 +79,11 @@ render_page_header('البيع والتسعير', 'Sales & Pricing');
       <input class="form-input" id="sale-discount" value="0" inputmode="decimal" dir="ltr" disabled>
     </div>
     <button type="button" class="button button-outline" id="sale-price"><?= bilingual('تحديث السعر وحالة الموافقة', 'Refresh price and approval status') ?></button>
+    <?php // Optional reason, sent with the request (shown to the manager); only while a request can be sent ?>
+    <div class="form-field sale-discount-note" id="sale-discount-note-field" hidden>
+      <label class="form-label" for="sale-discount-note"><?= bilingual('سبب الخصم (اختياري)', 'Discount reason (optional)') ?></label>
+      <input class="form-input" id="sale-discount-note" maxlength="200" dir="auto" autocomplete="off">
+    </div>
     <button type="button" class="button button-outline" id="sale-request-discount" hidden><?= bilingual('طلب موافقة المدير على الخصم', 'Request manager discount approval') ?></button>
   </div>
   <p class="sale-status" id="sale-price-state" aria-live="polite"></p>

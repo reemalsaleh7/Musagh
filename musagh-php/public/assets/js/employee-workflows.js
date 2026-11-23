@@ -59,7 +59,9 @@ document.querySelectorAll("form.employee-operation").forEach(form => {
       });
       if (result) {
         succeeded = true;
-        window.location.href = data.operation === "support_create" ? "/support.php?id=" + result.ticket_id : window.location.href;
+        window.location.href = data.operation === "support_create" ? "/support.php?id=" + result.ticket_id + "&created=1"
+          : data.operation === "support_reply" ? "/support.php?id=" + result.ticket_id + "&sent=" + result.reply_id + "#reply-" + result.reply_id
+          : window.location.href;   // the server saved it
         return;
       }
     } finally {
@@ -162,18 +164,21 @@ if (scanForm) {
   const lineOf = item => shownQuote() && item ? shownQuote().lines.find(x => Number(x.item_id) === Number(item.id)) || null : null;
   const priceState = document.getElementById("sale-price-state");
   const approvalStatus = line => (line && line.approval ? line.approval.status : "");
-  /** Amber, green or red text for one line's discount state (null: nothing to say). */
+  /**
+   * Green, amber or red state of one line's discount, from the SERVER's quote only (null: nothing to say).
+   * A saved request is not an approval: it stays amber until the manager decides.
+   */
   function discountState(line) {
     if (!line || line.discount_fils === 0) return null;
-    if (!line.needs_approval) return ["success", "الخصم ضمن حد الفرع وطُبّق على هذه القطعة.", "Discount is within the branch limit and applied to this item."];
+    if (!line.needs_approval) return ["success", "طُبّق الخصم على هذه القطعة (ضمن حد الفرع).", "Discount applied to this item (within the branch limit)."];
     const status = approvalStatus(line);
-    if (status === "approved") return ["success", "وافق المدير على خصم هذه القطعة.", "The manager approved this item's discount."];
-    if (status === "pending") return ["warning", "طلب الخصم بانتظار موافقة المدير. لا يظهر الخصم للعميل قبل الموافقة.", "The discount request is waiting for the manager. The customer does not see the discount before approval."];
+    if (status === "approved") return ["success", "تمت الموافقة على الخصم.", "The discount was approved."];
+    if (status === "pending") return ["warning", "تم إرسال الطلب — بانتظار موافقة المدير.", "Request sent — waiting for the manager's approval."];
     if (status === "rejected") {
-      const reason = line.approval.decision_reason ? " " + line.approval.decision_reason : "";
-      return ["error", "رفض المدير الخصم." + reason, "The manager rejected the discount." + reason];
+      const reason = line.approval.decision_reason ? ": " + line.approval.decision_reason : ".";
+      return ["error", "تم رفض الخصم" + reason, "The discount was rejected" + reason];
     }
-    return ["warning", "الخصم يتجاوز حد الفرع ويحتاج موافقة المدير. أرسل الطلب.", "The discount is above the branch limit and needs manager approval. Send the request."];
+    return ["warning", "الخصم يتجاوز الحد المسموح. يلزم اعتماد المدير.", "The discount is above the allowed limit. Manager approval is required."];
   }
   const selected = new Set();   // Items ticked for "remove selected"
   const selectAll = document.getElementById("sale-select-all");
@@ -247,6 +252,8 @@ if (scanForm) {
     else setTone(approvalLine, "", "", "");
     const status = approvalStatus(currentLine);
     requestButton.hidden = !currentLine || !currentLine.needs_approval || ["pending", "approved"].includes(status);
+    const noteField = document.getElementById("sale-discount-note-field");
+    if (noteField) noteField.hidden = requestButton.hidden;
     requestButton.disabled = requestBusy;
     showCurrentDiscount();
     // While a request waits for the manager, the price and approval state are checked again every few seconds
@@ -518,12 +525,16 @@ if (scanForm) {
     const sentScan = item.scan;
     const sentDiscount = item.discount;
     try {
-      const result = await employeeCall({ operation: "discount_request", ...request(), item_id: Number(item.id), line_key: line.line_key, note: "" }, true);
+      const result = await employeeCall({ operation: "discount_request", ...request(), item_id: Number(item.id), line_key: line.line_key,
+        note: (document.getElementById("sale-discount-note") || { value: "" }).value.trim().slice(0, 200) }, true);
       const same = cart.get(Number(item.id)) === item && item.scan === sentScan && item.discount === sentDiscount;
       if (!same) return;   // Rescanned or changed meanwhile: this answer belongs to an older discount
       if (result) {
-        feedback("success", "تم إرسال طلب الخصم للقطعة " + item.code + " إلى المدير. لم تتم الموافقة بعد.",
-          "Discount request for " + item.code + " sent to the manager. Not approved yet.");
+        // No separate "sent" notice: the approval line shows the saved request (amber, waiting) from the server's
+        // fresh quote just below, so the message is never duplicated and never looks like an approval.
+        feedback("", "", "");
+        const note = document.getElementById("sale-discount-note");
+        if (note) note.value = "";   // sent with this request only
       } else {
         feedback("error", "لم يُرسل طلب الخصم. حاول مرة أخرى.", "The discount request was not sent. Try again.");
       }

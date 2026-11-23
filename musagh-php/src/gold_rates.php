@@ -699,3 +699,24 @@ function get_shop_rate_max_age_hours(?int $shop_id): int
     $hours = $statement->fetchColumn();
     return $hours === false ? 24 : (int) $hours;
 }
+
+/**
+ * Recorded price history for the Gold Prices chart (read only): the last SAVED price of each hour, per karat, for the
+ * last $days days, as [karat => [[ISO time, fils per gram], ...]] oldest first. Only karats with saved rows appear;
+ * nothing is estimated or filled in (the page derives other karats from 24K with the same display rule, and says so).
+ */
+function list_gold_rate_history(int $days = 30): array
+{
+    $statement = get_database_connection()->prepare(
+        "SELECT DISTINCT ON (karat, date_trunc('hour', fetched_at)) karat, fetched_at, price_per_unit_fils
+           FROM gold_rates
+          WHERE currency = 'BHD' AND unit = 'g' AND fetched_at >= now() - make_interval(days => :days)
+          ORDER BY karat, date_trunc('hour', fetched_at), fetched_at DESC, id DESC"
+    );
+    $statement->execute(['days' => max(1, min(365, $days))]);
+    $history = [];
+    foreach ($statement->fetchAll() as $row) {
+        $history[(int) $row['karat']][] = [gmdate('c', strtotime($row['fetched_at'])), (int) $row['price_per_unit_fils']];
+    }
+    return $history;
+}

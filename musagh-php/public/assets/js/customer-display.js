@@ -104,9 +104,29 @@ function showScreen(name) {
   });
 }
 
+let shopLogoRequested = false;
+/** The shop / branch logo (if one is set) replaces the Musagh logo; fetched once with the token in a header. */
+async function loadShopLogo() {
+  shopLogoRequested = true;
+  try {
+    const response = await fetch("/api/customer-display/logo.php", {
+      headers: { "X-Display-Token": displayToken }, credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer",
+    });
+    if (!response.ok) return;   // No logo: the Musagh logo stays
+    const holder = document.getElementById("cd-shop-logo");
+    holder.querySelector("img").src = URL.createObjectURL(await response.blob());
+    holder.querySelector("img").alt = lastNames ? tx(lastNames.shop.name_ar, lastNames.shop.name_en) : "";
+    holder.hidden = false;
+    document.getElementById("cd-musagh-logo").hidden = true;
+  } catch {
+    // Network problem: the Musagh logo stays
+  }
+}
+
 function showNames(data) {
   if (!data.shop) return;
   lastNames = data;
+  if (!shopLogoRequested && displayToken) loadShopLogo();
   setText("cd-shop-name", tx(data.shop.name_ar, data.shop.name_en));
   setText("cd-branch-name", tx(data.branch.name_ar, data.branch.name_en));
 }

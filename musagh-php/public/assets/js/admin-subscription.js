@@ -96,6 +96,13 @@ function showTabFromAddress() {
 showTabFromAddress();
 window.addEventListener("hashchange", showTabFromAddress);   // A link to #billing on the same page opens that tab
 
+/* ---------- Overview sections: each opens on its own (a heading button with aria-expanded; Enter / Space work natively) ---------- */
+document.querySelectorAll(".sub-section-toggle").forEach(button => button.addEventListener("click", () => {
+  const open = button.getAttribute("aria-expanded") !== "true";
+  button.setAttribute("aria-expanded", open ? "true" : "false");
+  document.getElementById(button.getAttribute("aria-controls")).hidden = !open;
+}));
+
 /* ---------- New subscription / renewal ---------- */
 const periodForm = document.getElementById("period-form");
 const shopId = Number(periodForm.dataset.shopId);

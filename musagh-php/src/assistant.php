@@ -822,8 +822,8 @@ function answer_not_available(string $intent): array
 function answer_help(string $intent): array
 {
     $answer = assistant_answer($intent, $intent === 'help'
-        ? pair('أنا مساعد مُصاغ الذكي. أجيب من بيانات محلك فقط، بحسابات ثابتة ودون أي خدمة ذكاء اصطناعي خارجية. جرّب أحد هذه الأسئلة:',
-               'I am the MUSAGH AI Assistant. I answer from your shop\'s data only, with fixed calculations and no external AI service. Try one of these questions:')
+        ? pair('أنا المساعد الذكي لمحلك. أجيب من بيانات محلك فقط، بحسابات ثابتة ودون أي خدمة ذكاء اصطناعي خارجية. جرّب أحد هذه الأسئلة:',
+               'I am the assistant for your shop. I answer from your shop\'s data only, with fixed calculations and no external AI service. Try one of these questions:')
         : pair('لم أفهم السؤال. أستطيع الإجابة عن المبيعات والمرتجعات والصافي، وأداء الفروع، والطلبات المعلقة، والتحويلات، وأسعار الذهب، وقيمة وزن معيّن، والمخزون، وأقدم القطع، والقطع المسجّلة في فترة، والبحث برمز القطعة. جرّب:',
                'I did not understand the question. I can answer about sales, refunds and net sales, branch performance, pending requests, transfers, gold prices, the value of a weight, stock, the oldest items, items registered in a period, and finding an item by its code. Try:'));
     $answer['suggestions'] = assistant_examples();

@@ -15,5 +15,8 @@ echo.
 echo Musagh (DEVELOPMENT TOOLS ON) is running at http://localhost:%PORT%
 echo Customer display test harness: http://localhost:%PORT%/dev-customer-display.php
 set "MUSAGH_DEV_TOOLS=1"
-"C:\xampp\php\php.exe" -S localhost:%PORT% -t "%~dp0..\public" "%~dp0dev_router.php"
+rem Logo resizing needs the GD image extension: load it for this server if php.ini does not.
+set "PHP_GD="
+"C:\xampp\php\php.exe" -m | findstr /x /i "gd" >nul || set "PHP_GD=-d extension=gd"
+"C:\xampp\php\php.exe" %PHP_GD% -S localhost:%PORT% -t "%~dp0..\public" "%~dp0dev_router.php"
 endlocal

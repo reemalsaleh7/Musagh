@@ -419,7 +419,7 @@ function test_dashboard_period_sales(PDO $database, array $main, array $other, a
     $body = http_request($manager, 'GET', '/overview.php?period=custom&from=bad', null, false)['body'];
     check('an incomplete custom range shows a note and falls back to this month',
         str_contains($body, 'For a custom range, choose both') && str_starts_with(stat_value($body, 'stat-gross-sales'), '123.456'));
-    check('Arabic labels are present for switching', str_contains($body, 'data-ar="صافي المبيعات" data-en="Net sales"')
+    check('Arabic labels are present for switching', str_contains($body, 'data-ar="صافي مبيعات الفترة" data-en="Net sales in the period"')
         && str_contains($body, 'data-ar="المبالغ المستردة" data-en="Completed refunds"'));
 
     // Refund rules on real rows, inside a transaction that is rolled back (no gold rate or sale is left behind)

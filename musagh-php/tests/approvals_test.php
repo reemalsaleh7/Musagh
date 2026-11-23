@@ -196,11 +196,12 @@ function test_page(array $main, array $other, array $data): void
         && stat_value($body, 'pending-return') === '3' && stat_value($body, 'pending-transfer') === '2' && stat_value($body, 'pending-inspection') === '3');
     preg_match('/data-request="discount-' . $data['d1'] . '"(.*?)<\/article>/s', $body, $card);
     check('a discount card shows 8% against the 5% branch limit, over by 3%', str_contains($card[1] ?? '', '8%') && str_contains($card[1] ?? '', '5%')
-        && str_contains($card[1] ?? '', 'Over the limit by') && str_contains($card[1] ?? '', '3%'));
+        && str_contains($card[1] ?? '', 'Over the branch limit by') && str_contains($card[1] ?? '', '3%'));
     check('it shows the seller, the item and the seller\'s note', str_contains($card[1] ?? '', 'User seller') && str_contains($card[1] ?? '', 'TAP-')
         && str_contains($card[1] ?? '', 'Regular customer'));
     preg_match('/data-request="discount-' . $data['d3'] . '"(.*?)<\/article>/s', $body, $sold_card);
-    check('a request whose item was sold can only be rejected (warning, Approve disabled)', str_contains($sold_card[1] ?? '', 'note-warning')
+    // The decision card shows the shared amber alert (data-tone="warning") for an item that can no longer be approved
+    check('a request whose item was sold can only be rejected (warning, Approve disabled)', str_contains($sold_card[1] ?? '', 'data-tone="warning"')
         && preg_match('/value="approve" disabled/', $sold_card[1] ?? '') === 1);
     check("the other shop's request never appears", !str_contains($body, 'data-request="discount-' . $data['dx'] . '"') && !str_contains($body, 'Branch X'));
     $returns = http_request($manager, 'GET', '/approvals.php?type=return', null, false)['body'];

@@ -89,22 +89,20 @@ $money_unit = bilingual('د.ب', 'BHD', 'span', 'stat-card-unit');
 $header_actions = '<button type="button" class="button button-outline no-print" data-action="print-report">' . icon('receipt-text') . bilingual('طباعة', 'Print') . '</button>';
 $shop = get_account_shop($account);
 
-render_app_start($account, '/reports.php', 'Sales reports');
-render_page_header('تقارير المبيعات والفواتير', 'Sales and invoice reports',
-    'متابعة المبيعات والفواتير والضريبة في كل الفروع، كما سُجّلت في الفواتير.',
-    'Monitor sales, invoices and VAT across your branches, exactly as recorded on the invoices.', $header_actions);
+render_app_start($account, '/sales-reports.php', 'Sales reports');
+render_page_header('المبيعات والفواتير', 'Sales & invoices', '', '', $header_actions);
 ?>
 <h1 class="report-print-title"><?= bilingual('تقارير المبيعات والفواتير', 'Sales and invoice reports') ?>
   <?php if ($shop !== null): ?> · <?= bilingual_field($shop, 'name') ?><?php endif; ?></h1>
 
-<form class="panel filter-bar report-filters no-print" id="sales-filters" method="get" action="/sales-reports.php">
+<form class="panel filter-bar report-filters no-print" id="sales-filters" method="get" action="/sales-reports.php" data-auto-filter>
   <label class="visually-hidden" for="sales-period" data-ar="الفترة" data-en="Period"><?= tx('الفترة', 'Period') ?></label>
-  <select class="form-input form-input-small" id="sales-period" name="period">
+  <select class="form-input form-input-small" id="sales-period" name="period" data-period>
     <?php foreach (SALES_PERIOD_LABELS as $key => [$label_ar, $label_en]): ?>
       <?= sales_option($key, $period['key'] === $key, $label_ar, $label_en) ?>
     <?php endforeach; ?>
   </select>
-  <div class="filter-date">
+  <div class="filter-date" data-custom-dates>
     <label class="small-text muted-text" for="sales-from"><?= translated('common.from') ?></label>
     <input class="form-input form-input-small" id="sales-from" name="from" type="date" value="<?= escape_html($period['from_input']) ?>">
     <label class="small-text muted-text" for="sales-to"><?= translated('common.to') ?></label>
@@ -135,7 +133,7 @@ render_page_header('تقارير المبيعات والفواتير', 'Sales an
   <label class="visually-hidden" for="sales-q" data-ar="رقم الفاتورة" data-en="Invoice number"><?= tx('رقم الفاتورة', 'Invoice number') ?></label>
   <input class="form-input form-input-small" id="sales-q" name="q" type="search" maxlength="<?= INVOICE_SEARCH_MAX_LENGTH ?>" value="<?= escape_html($filters['search']) ?>"
          data-ar-placeholder="رقم الفاتورة" data-en-placeholder="Invoice number" placeholder="<?= tx('رقم الفاتورة', 'Invoice number') ?>">
-  <button type="submit" class="button button-primary button-small"><?= translated('common.filter') ?></button>
+  <button type="submit" class="button button-primary button-small" data-filter-submit><?= translated('common.filter') ?></button>
   <?php if ($filters_active): ?>
     <a class="button button-ghost button-small" href="/sales-reports.php" id="sales-clear"><?= icon('x') ?><?= bilingual('مسح الفلاتر', 'Clear filters') ?></a>
   <?php endif; ?>
@@ -340,7 +338,7 @@ render_page_header('تقارير المبيعات والفواتير', 'Sales an
       <tbody>
         <?php foreach ($invoices['invoices'] as $invoice): ?>
           <tr data-invoice="<?= (int) $invoice['id'] ?>">
-            <td><span class="code-text ltr"><?= escape_html($invoice['invoice_no']) ?></span>
+            <td><a class="code-text ltr" href="/invoice.php?id=<?= (int) $invoice['id'] ?>" data-drawer=".invoice-document" data-drawer-title="<?= escape_html($invoice['invoice_no']) ?>"><?= escape_html($invoice['invoice_no']) ?></a>
               <?php if ((int) $invoice['refunded_lines'] > 0): ?><span class="badge badge-neutral"><?= bilingual('فيها استرداد', 'Has a refund') ?></span><?php endif; ?></td>
             <td class="ltr num"><?= escape_html($invoice['sold_at']) ?></td>
             <td><?= bilingual_field($invoice, 'branch_name') ?></td><td><?= bilingual_field($invoice, 'seller_name') ?></td>
@@ -366,4 +364,4 @@ render_page_header('تقارير المبيعات والفواتير', 'Sales an
 <?php endif; ?>
 <?php endif; ?>
 <?php
-render_app_end(['/assets/js/reports.js']);
+render_app_end(['/assets/js/reports.js', '/assets/js/drawer.js', '/assets/js/list-filters.js']);

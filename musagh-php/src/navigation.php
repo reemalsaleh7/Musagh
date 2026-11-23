@@ -23,16 +23,15 @@ function get_navigation_items(array $account): array
 
     if ($account['role'] === 'manager') {
         // Pages of a module the shop's plan switches off are not offered (the server refuses them anyway)
-        $plan_controlled = ['/reports.php' => 'reports', '/insights.php' => 'insights', '/transfers.php' => 'transfer'];
+        $plan_controlled = ['/reports.php' => 'reports', '/sales-reports.php' => 'reports', '/insights.php' => 'insights', '/transfers.php' => 'transfer'];
         return array_values(array_filter([
             ['/overview.php',     'nav.overview',         'layout-dashboard'],
-            ['/sales.php',        'nav.sales',            'scan-barcode'],
+            // No "Sales & Pricing": a manager sells by signing in to a branch account (permissions.php)
             ['/inventory.php',    'nav.inventory',        'package'],
             ['/gold-prices.php',  'nav.goldPrices',       'trending-up'],
             ['/transfers.php',    'nav.transfers',        'arrow-left-right'],
-            ['/invoices.php',     'nav.invoices',         'receipt-text'],
-            ['/returns.php',      'nav.returns',          'undo-2'],
-            ['/approvals.php',    'nav.returnsApprovals', 'undo-2'],
+            ['/sales-reports.php', 'nav.invoices',        'receipt-text'],   // Sales & invoices: filters, totals, every invoice
+            ['/approvals.php',    'nav.returnsApprovals', 'undo-2'],   // returns.php stays the branch page
             ['/branches.php',     'nav.branches',         'building-2'],
             ['/insights.php',     'nav.insights',         'sparkles'],
             ['/reports.php',      'nav.reports',          'chart-column'],
@@ -40,6 +39,7 @@ function get_navigation_items(array $account): array
             ['/support.php',      'nav.support',          'life-buoy'],
             ['/subscription.php', 'nav.subscription',     'credit-card'],
             ['/settings.php',     'nav.settings',         'settings'],
+            ['/account.php',      'nav.account',          'circle-user'],
         ], fn ($item) => !isset($plan_controlled[$item[0]]) || account_can($account, $plan_controlled[$item[0]])));
     }
 

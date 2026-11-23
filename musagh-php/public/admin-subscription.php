@@ -3,7 +3,10 @@
  * Platform administrator: one shop's subscription (opened from the Subscriptions overview).
  * Header: Renew (a three-step section: plan & duration -> server preview -> confirm) and a menu with Cancel subscription and
  *         Suspend / Reactivate (confirmation dialogs).
- * Tabs: Overview (coverage timeline of the current and scheduled periods with real gaps, plan, money, shop),
+ * Under the header: one summary (plan, subscription status, coverage, outstanding) and the restriction / overdue alerts,
+ *       which are never hidden in a collapsed section.
+ * Tabs: Overview (four sections that open independently: Subscription & coverage (open), Shop & manager, Plan & usage,
+ *       Financial details; each collapsed heading carries a short summary),
  *       Invoices & payments (record payment, reversal / refund, void), History (every period, every event).
  * Every action is checked again on the server (api/admin/subscription-billing.php, api/admin/change-shop-status.php).
  */
@@ -40,47 +43,168 @@ $back_link = $back_to === null ? ['/admin-renewals.php', 'كل الاشتراك�
 $can_change_status = in_array($shop['status'], ['active', 'suspended'], true);
 
 render_app_start($account, '/admin-renewals.php', 'Subscription · ' . $shop['name_en']);
+
+// ---------- What the summary, the alerts and the sections show (presentation only; every value comes from $details) ----------
+$billing_access = $details['access']['billing'];
+$payment_status = $details['payment_status'];
+$legacy_money = $current !== null && $current['agreed_price_fils'] === null;   // An older period: price and payments never recorded
+$outstanding_unknown = $payment_status === 'unknown';                       // Never shown as paid or as 0
+$plan_name = fn (array $p) => bilingual((string) ($p['name_ar'] ?? $p['plan']), (string) ($p['name_en'] ?? $p['plan']));
+$days = fn (int $n) => bilingual($n . ' يوم', $n . ($n === 1 ? ' day' : ' days'));
+$dot = ' <span class="sub-dot" aria-hidden="true">·</span> ';
+
+// Coverage timeline: the current period and the scheduled ones, in date order, with the real gaps between them.
+// Periods voided before they started stay visible as cancelled (they never cover). Earlier periods are in History.
+$timeline = [];
+$last_end = null;
+foreach ($details['periods'] as $period) {
+    if ($period['end_date'] < $today) {
+        continue;
+    }
+    if (!$period['voided'] && $last_end !== null && $period['start_date'] > add_days($last_end, 1)) {
+        $timeline[] = ['kind' => 'gap', 'from' => add_days($last_end, 1), 'to' => add_days($period['start_date'], -1),
+            'days' => days_between($last_end, $period['start_date']) - 1];
+    }
+    $timeline[] = ['kind' => 'period', 'period' => $period];
+    if (!$period['voided']) {
+        $last_end = $last_end === null ? $period['end_date'] : max($last_end, $period['end_date']);
+    }
+}
+$ended = array_values(array_filter($details['periods'], fn ($p) => !$p['voided'] && $p['end_date'] < $today));
+$last_ended = $ended === [] ? null : end($ended);
+$running = array_filter($timeline, fn ($i) => $i['kind'] === 'period' && !$i['period']['voided'] && $i['period']['start_date'] <= $today);
+$later = array_filter($timeline, fn ($i) => !($i['kind'] === 'period' && !$i['period']['voided'] && $i['period']['start_date'] <= $today));
+$scheduled_count = count(array_filter($later, fn ($i) => $i['kind'] === 'period' && !$i['period']['voided']));
+$gap_days = array_sum(array_map(fn ($i) => $i['kind'] === 'gap' ? $i['days'] : 0, $later));
+
+// Collapsed-header summaries
+$coverage_summary = [];
+if ($running !== []) {
+    $coverage_summary[] = bilingual('فترة جارية', 'Current period');
+}
+if ($scheduled_count > 0) {
+    $coverage_summary[] = bilingual($scheduled_count === 1 ? 'فترة مجدولة' : $scheduled_count . ' فترات مجدولة', $scheduled_count . ' scheduled');
+}
+if ($gap_days > 0) {
+    $coverage_summary[] = bilingual('فجوة ' . $gap_days . ' يوم', $gap_days . '-day gap', 'span', 'text-warning');
+}
+if ($coverage_summary === []) {
+    $coverage_summary[] = bilingual('لا توجد فترة حالية أو مجدولة', 'No current or scheduled period');
+}
+$manager = $details['manager'];
+$shop_summary = [$manager ? bilingual($manager['display_name_ar'], $manager['display_name_en']) : bilingual('بلا مدير', 'No manager')];
+if ($manager && $manager['status'] !== 'active') {
+    $shop_summary[] = status_badge('acc', $manager['status']);
+}
+if ($shop['phone'] !== '') {
+    $shop_summary[] = ltr_text($shop['phone']);
+}
+$on_modules = $current && is_array($current['modules']) ? count(array_filter($current['modules'])) : null;
+$branch_limit = $current && $current['max_branches'] !== null ? (int) $current['max_branches'] : null;
+$plan_summary = $current === null ? [] : [
+    bilingual('الفروع', 'Branches') . ' <span class="num ltr">' . $details['usage']['branches'] . ' / ' . ($branch_limit ?? '—') . '</span>',
+    $on_modules === null ? bilingual('الوحدات غير مُعدّة', 'Modules not configured')
+        : bilingual($on_modules . ' من ' . count(PLAN_MODULES) . ' وحدات مفعّلة', $on_modules . ' of ' . count(PLAN_MODULES) . ' modules on'),
+];
+$money_summary = [];
+if ($legacy_money) {
+    $money_summary[] = bilingual('غير معروف — سجل قديم', 'Unknown — older record', 'span', 'sub-legacy');
+} elseif ($current && $current['is_complimentary']) {
+    $money_summary[] = bilingual('مجانية بقرار إداري', 'Complimentary (admin decision)');
+} elseif ($invoice) {
+    $money_summary[] = bilingual('الإجمالي', 'Total') . ' ' . money_cell($invoice['total_fils']);
+    $money_summary[] = bilingual('المدفوع', 'Paid') . ' ' . money_cell($invoice['paid_fils']);
+} elseif ($current) {
+    $money_summary[] = bilingual('السعر المتفق عليه', 'Agreed price') . ' ' . money_cell((int) $current['agreed_price_fils']);
+}
+
+/** One collapsible Overview section: a heading with a disclosure button (title, short summary, chevron) and its body. */
+$section_start = function (string $key, string $ar, string $en, array $summary, bool $open) use ($dot): void {
+    ?>
+    <section class="sub-section" data-section="<?= $key ?>">
+      <h2 class="sub-section-heading">
+        <button type="button" class="sub-section-toggle" id="sec-<?= $key ?>-toggle" aria-expanded="<?= $open ? 'true' : 'false' ?>" aria-controls="sec-<?= $key ?>">
+          <span class="sub-section-title"><?= bilingual($ar, $en) ?></span>
+          <span class="sub-section-summary"><?= implode($dot, $summary) ?></span>
+          <?= icon('chevron-down', 'icon sub-section-chevron') ?>
+        </button>
+      </h2>
+      <div class="sub-section-body" id="sec-<?= $key ?>" role="region" aria-labelledby="sec-<?= $key ?>-toggle"<?= $open ? '' : ' hidden' ?>>
+    <?php
+};
+$section_end = function (): void {
+    echo "      </div>\n    </section>\n";
+};
 ?>
 <div class="admin-page sub-details-page">
-<div class="page-header sub-details-header">
-  <div class="sub-details-title">
-    <a class="sub-back" href="<?= escape_html($back_link[0]) ?>"><?= icon('chevron-left', 'icon back-icon') ?><?= bilingual($back_link[1], $back_link[2]) ?></a>
-    <h1 class="page-title"><?= bilingual($shop['name_ar'], $shop['name_en']) ?></h1>
-    <p class="sub-details-meta"><?= bilingual('اشتراك المحل', 'Shop subscription') ?> · <?= bilingual('س.ت', 'CR') ?> <?= ltr_text($shop['cr_number']) ?></p>
-  </div>
-  <div class="page-actions">
-    <button type="button" class="button button-primary" data-action="open-renew"><?= icon('refresh-ccw') ?><?= $summary['status'] === 'none' ? bilingual('إنشاء اشتراك', 'Create subscription') : bilingual('تجديد', 'Renew') ?></button>
-    <div class="row-menu">
-      <button type="button" class="button button-outline row-menu-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="sub-actions-menu"
-              aria-label="<?= escape_html(tx('إجراءات أخرى', 'More actions')) ?>"><?= icon('ellipsis-vertical') ?></button>
-      <div class="row-menu-list" role="menu" id="sub-actions-menu" hidden>
-        <button type="button" role="menuitem" tabindex="-1" class="is-danger" data-action="open-cancel"><?= icon('circle-x') ?><?= bilingual('إلغاء الاشتراك…', 'Cancel subscription…') ?></button>
-        <?php if ($shop['status'] === 'active'): ?>
-          <button type="button" role="menuitem" tabindex="-1" class="is-danger" data-action="open-status"><?= icon('circle-x') ?><?= bilingual('إيقاف المحل…', 'Suspend shop…') ?></button>
-        <?php elseif ($shop['status'] === 'suspended'): ?>
-          <button type="button" role="menuitem" tabindex="-1" data-action="open-status"><?= icon('refresh-ccw') ?><?= bilingual('إعادة تفعيل المحل…', 'Reactivate shop…') ?></button>
-        <?php endif; ?>
-        <a role="menuitem" tabindex="-1" href="/admin-renewals.php"><?= icon('layout-dashboard') ?><?= bilingual('كل الاشتراكات', 'All subscriptions') ?></a>
+<header class="sub-details-header">
+  <a class="sub-back" href="<?= escape_html($back_link[0]) ?>"><?= icon('chevron-left', 'icon back-icon') ?><?= bilingual($back_link[1], $back_link[2]) ?></a>
+  <div class="sub-details-head-row">
+    <div class="sub-details-title">
+      <h1 class="page-title"><?= bilingual($shop['name_ar'], $shop['name_en']) ?></h1>
+      <p class="sub-details-meta"><?= bilingual('س.ت', 'CR') ?> <?= ltr_text($shop['cr_number']) ?></p>
+    </div>
+    <div class="page-actions">
+      <button type="button" class="button button-primary button-small" data-action="open-renew"><?= icon('refresh-ccw') ?><?= $summary['status'] === 'none' ? bilingual('إنشاء اشتراك', 'Create subscription') : bilingual('تجديد', 'Renew') ?></button>
+      <div class="row-menu">
+        <button type="button" class="button button-outline button-small row-menu-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="sub-actions-menu"
+                aria-label="<?= escape_html(tx('إجراءات أخرى', 'More actions')) ?>"><?= icon('ellipsis-vertical') ?></button>
+        <div class="row-menu-list" role="menu" id="sub-actions-menu" hidden>
+          <button type="button" role="menuitem" tabindex="-1" class="is-danger" data-action="open-cancel"><?= icon('circle-x') ?><?= bilingual('إلغاء الاشتراك…', 'Cancel subscription…') ?></button>
+          <?php if ($shop['status'] === 'active'): ?>
+            <button type="button" role="menuitem" tabindex="-1" class="is-danger" data-action="open-status"><?= icon('circle-x') ?><?= bilingual('إيقاف المحل…', 'Suspend shop…') ?></button>
+          <?php elseif ($shop['status'] === 'suspended'): ?>
+            <button type="button" role="menuitem" tabindex="-1" data-action="open-status"><?= icon('refresh-ccw') ?><?= bilingual('إعادة تفعيل المحل…', 'Reactivate shop…') ?></button>
+          <?php endif; ?>
+          <a role="menuitem" tabindex="-1" href="/admin-renewals.php"><?= icon('layout-dashboard') ?><?= bilingual('كل الاشتراكات', 'All subscriptions') ?></a>
+        </div>
       </div>
     </div>
   </div>
-</div>
+</header>
 <?php render_billing_setup_notice($settings); ?>
-<div class="panel subscription-status-bar" data-shop-id="<?= (int) $shop['id'] ?>">
-  <div><span class="muted-text"><?= bilingual('الاشتراك', 'Subscription') ?></span> <?= billing_badge('sub', $summary['status']) ?></div>
-  <div><span class="muted-text"><?= bilingual('المحل', 'Shop') ?></span> <?= status_badge('shop', $shop['status']) ?></div>
-  <div><span class="muted-text"><?= bilingual('الدفع', 'Payment') ?></span> <?= billing_badge('pay', $details['payment_status']) ?></div>
-  <?php $billing_access = $details['access']['billing']; ?>
-  <?php if ($details['access']['kind'] === 'administrative'): ?>
-    <div data-access-kind="administrative"><span class="muted-text"><?= bilingual('قرار إداري', 'Administrative') ?></span> <?= billing_badge('access', 'restricted') ?>
-      <span class="muted-text"><?= billing_text('reason', $details['access']['reason']) ?> · <?= bilingual('لا يرفعه الدفع أو التجديد، فقط إعادة التفعيل', 'payment or renewal never lifts it, only reactivation') ?></span></div>
-  <?php endif; ?>
-  <div data-access-kind="billing"><span class="muted-text"><?= bilingual('وصول الفوترة', 'Billing access') ?></span> <?= billing_badge('access', $billing_access['state']) ?>
-    <?php if ($billing_access['reason'] !== 'ok'): ?><span class="muted-text"><?= billing_text('reason', $billing_access['reason']) ?>
-      <?php if (!$billing_access['enforced']): ?> · <?= bilingual('السياسة غير مُفعّلة: لا تقييد', 'policy not enforced: no restriction') ?><?php endif; ?>
-      <?php if ($billing_access['until']): ?> · <?= bilingual('السماح حتى', 'grace until') ?> <?= format_date($billing_access['until']) ?><?php endif; ?></span><?php endif; ?></div>
-  <div><span class="muted-text"><?= bilingual('المستحق', 'Outstanding') ?></span> <?= money_cell($details['outstanding_fils']) ?></div>
-</div>
+
+<?php // One summary: plan, subscription status, coverage, money. The shop's own status (an administrative decision) is an alert below, never mixed with payment. ?>
+<section class="panel sub-summary" data-shop-id="<?= (int) $shop['id'] ?>" aria-label="<?= escape_html(tx('ملخص الاشتراك', 'Subscription summary')) ?>">
+  <dl class="sub-summary-grid">
+    <div data-summary="plan"><dt><?= bilingual('الباقة الحالية', 'Current plan') ?></dt>
+      <dd><?php if ($current): ?><strong><?= $plan_name($current) ?></strong> <span class="plan-version num">v<?= (int) $current['version'] ?></span>
+          <?php else: ?><span class="muted-text"><?= bilingual('لا توجد باقة سارية', 'No plan in effect') ?></span><?php endif; ?></dd></div>
+    <div data-summary="status"><dt><?= bilingual('حالة الاشتراك', 'Subscription') ?></dt><dd><?= billing_badge('sub', $summary['status']) ?></dd></div>
+    <div data-summary="coverage"><dt><?= bilingual('التغطية', 'Coverage') ?></dt>
+      <dd><?php if ($summary['covered_until'] !== null): ?><?= bilingual('حتى', 'Until') ?> <strong><?= format_date($summary['covered_until']) ?></strong><span class="sub-nowrap"><?= $dot ?><?= remaining_days_text($summary['remaining_days'], $summary['status']) ?></span>
+          <?php elseif ($summary['status'] === 'expired'): ?><span class="text-danger"><?= bilingual('انتهت في', 'Ended on') ?> <strong><?= format_date($summary['period']['end_date']) ?></strong></span><?= $dot ?><?= remaining_days_text($summary['remaining_days'], 'expired') ?>
+          <?php elseif ($summary['status'] === 'upcoming'): ?><span class="text-warning"><?= bilingual('لا تغطية اليوم', 'Not covered today') ?></span><?= $dot ?><?= bilingual('تبدأ في', 'Starts on') ?> <strong><?= format_date($summary['period']['start_date']) ?></strong>
+          <?php else: ?><span class="text-danger"><?= bilingual('لا تغطية', 'No coverage') ?></span><?php endif; ?></dd></div>
+    <div data-summary="outstanding"><dt><?= bilingual('المستحق', 'Outstanding') ?></dt>
+      <dd><?php if ($outstanding_unknown): ?><span class="sub-unknown"><?= bilingual('غير معروف', 'Unknown') ?></span>
+            <?php if ($details['outstanding_fils'] > 0): ?><?= $dot ?><?= money_cell($details['outstanding_fils']) ?> <?= bilingual('في الفواتير', 'on invoices', 'span', 'muted-text') ?><?php endif; ?>
+          <?php else: ?><strong><?= money_cell($details['outstanding_fils']) ?></strong> <?= billing_badge('pay', $payment_status) ?><?php endif; ?></dd></div>
+  </dl>
+</section>
+
+<?php // Restrictions and overdue warnings are always visible (never inside a collapsed section) ?>
+<?php $alerts = [];
+if ($details['access']['kind'] === 'administrative') {
+    $alerts[] = ['danger', billing_badge('access', 'restricted') . ' ' . bilingual('قرار إداري', 'Administrative decision', 'strong') . ': ' . billing_text('reason', $details['access']['reason'])
+        . ($shop['status_reason'] !== '' ? ' — ' . escape_html($shop['status_reason']) : '')
+        . '. ' . bilingual('لا يرفعه الدفع أو التجديد، فقط إعادة التفعيل.', 'Payment or renewal never lifts it, only reactivation.')];
+}
+if ($billing_access['reason'] !== 'ok') {
+    $alerts[] = [$billing_access['state'] === 'restricted' ? 'danger' : 'warning', billing_badge('access', $billing_access['state']) . ' '
+        . bilingual('الفوترة', 'Billing', 'strong') . ': ' . billing_text('reason', $billing_access['reason'])
+        . (!$billing_access['enforced'] ? $dot . bilingual('السياسة غير مُفعّلة: لا تقييد', 'policy not enforced: no restriction') : '')
+        . ($billing_access['until'] ? $dot . bilingual('السماح حتى', 'grace until') . ' ' . format_date($billing_access['until']) : '')];
+}
+if ($payment_status === 'overdue' && $billing_access['reason'] !== 'overdue') {
+    $alerts[] = ['warning', billing_badge('pay', 'overdue') . ' ' . bilingual('فاتورة متأخرة السداد.', 'An invoice is overdue.')];
+}
+?>
+<?php if ($alerts !== []): ?>
+  <ul class="sub-alerts">
+    <?php foreach ($alerts as [$tone, $html]): ?><li class="sub-alert" data-tone="<?= $tone ?>"><?= $html ?></li><?php endforeach; ?>
+  </ul>
+<?php endif; ?>
 
 <div class="tabs" role="tablist" aria-label="<?= tx('أقسام الاشتراك', 'Subscription sections') ?>">
   <?php foreach (['overview' => ['نظرة عامة', 'Overview'], 'billing' => ['الفواتير والمدفوعات', 'Invoices & payments'],
@@ -90,145 +214,133 @@ render_app_start($account, '/admin-renewals.php', 'Subscription · ' . $shop['na
   <?php endforeach; ?>
 </div>
 
-<!-- ---------- Overview ---------- -->
+<!-- ---------- Overview: four sections that open independently ---------- -->
 <section class="tab-panel" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
-  <div class="detail-grid">
-    <?php
-    // Coverage timeline: the current period and the scheduled ones, in date order, with the real gaps between them.
-    // Periods voided before they started stay visible as cancelled (they never cover). Earlier periods are in History.
-    $timeline = [];
-    $last_end = null;
-    foreach ($details['periods'] as $period) {
-        if ($period['end_date'] < $today) {
-            continue;
-        }
-        if (!$period['voided'] && $last_end !== null && $period['start_date'] > add_days($last_end, 1)) {
-            $timeline[] = ['kind' => 'gap', 'from' => add_days($last_end, 1), 'to' => add_days($period['start_date'], -1),
-                'days' => days_between($last_end, $period['start_date']) - 1];
-        }
-        $timeline[] = ['kind' => 'period', 'period' => $period];
-        if (!$period['voided']) {
-            $last_end = $last_end === null ? $period['end_date'] : max($last_end, $period['end_date']);
-        }
-    }
-    $ended = array_values(array_filter($details['periods'], fn ($p) => !$p['voided'] && $p['end_date'] < $today));
-    $last_ended = $ended === [] ? null : end($ended);
-    ?>
-    <div class="panel detail-card timeline-card">
-      <div class="card-head">
-        <?= bilingual('التغطية والفترات', 'Coverage and periods', 'h2', 'section-title') ?>
-        <p class="card-head-note"><?= $summary['covered_until'] === null
-            ? bilingual('لا تغطية اليوم', 'Not covered today', 'span', 'coverage-days')
-            : bilingual('مغطى حتى', 'Covered until') . ' ' . format_date($summary['covered_until']) . ' · ' . remaining_days_text($summary['remaining_days'], $summary['status']) ?></p>
-      </div>
+  <div class="sub-sections">
+    <?php $section_start('coverage', 'الاشتراك والتغطية', 'Subscription & coverage', $coverage_summary, true); ?>
       <?php if ($timeline === []): ?>
-        <p class="muted-text timeline-empty"><?= bilingual('لا توجد فترة حالية أو مجدولة.', 'No current or scheduled period.') ?>
-          <?php if ($last_ended): ?><?= bilingual('آخر فترة انتهت في', 'The last period ended on') ?> <?= format_date($last_ended['end_date']) ?>.<?php endif; ?></p>
+        <p class="sub-empty"><?= bilingual('لا توجد فترة حالية أو مجدولة.', 'No current or scheduled period.') ?>
+          <?php if ($last_ended && $summary['status'] !== 'expired'): // An expired subscription already shows its end date in the summary ?><?= bilingual('آخر فترة انتهت في', 'The last period ended on') ?> <?= format_date($last_ended['end_date']) ?>.<?php endif; ?></p>
       <?php else: ?>
-        <ol class="period-timeline">
-          <?php foreach ($timeline as $item): ?>
-            <?php if ($item['kind'] === 'gap'): ?>
-              <li class="timeline-gap" data-tone="warning">
-                <span class="timeline-gap-label"><?= bilingual('فجوة بلا تغطية', 'Gap without coverage') ?> · <?= bilingual($item['days'] . ' يوم', $item['days'] . ' days') ?></span>
-                <span class="timeline-dates"><bdi dir="ltr" class="date-range"><?= format_date($item['from']) ?> → <?= format_date($item['to']) ?></bdi></span>
-              </li>
-            <?php else: ?>
-              <?php
-              $p = $item['period'];
-              [$state_ar, $state_en, $tone] = $p['voided'] ? ['ملغاة قبل بدئها', 'Cancelled before it started', 'neutral']
-                  : ($p['start_date'] > $today ? ['مجدولة', 'Scheduled', 'info'] : ['جارية', 'Current', 'success']);
-              ?>
-              <li class="timeline-period<?= $p['voided'] ? ' is-voided' : '' ?>" data-tone="<?= $tone ?>">
-                <div class="timeline-period-head">
-                  <span class="badge badge-<?= $tone ?>"><?= bilingual($state_ar, $state_en) ?></span>
-                  <strong><?= bilingual((string) ($p['name_ar'] ?? $p['plan']), (string) ($p['name_en'] ?? $p['plan'])) ?></strong>
-                  <span class="plan-version num">v<?= (int) $p['version'] ?></span>
-                </div>
-                <div class="timeline-dates"><bdi dir="ltr" class="date-range"><?= format_date($p['start_date']) ?> → <?= format_date($p['end_date']) ?></bdi></div>
-                <div class="timeline-meta">
-                  <?php if ($p['agreed_price_fils'] === null): ?><?= bilingual('السعر غير معروف (فترة قديمة)', 'Price unknown (older period)') ?>
-                  <?php elseif ($p['is_complimentary']): ?><?= bilingual('مجانية بقرار إداري', 'Complimentary (admin decision)') ?>
-                  <?php else: ?><?= billing_text('cycle', $p['billing_cycle']) ?> × <span class="num"><?= (int) $p['cycles'] ?></span> · <?= money_cell((int) $p['agreed_price_fils']) ?><?php endif; ?>
-                  <?php if ($p['cancelled_at'] && !$p['voided']): ?> · <?= bilingual('أُنهيت مبكرًا، كانت تنتهي', 'ended early, was ending') ?> <?= format_date((string) $p['original_end_date']) ?><?php endif; ?>
-                  <?php if ($current && !$p['voided'] && $p['start_date'] > $today && $p['plan'] !== $current['plan']): ?> · <?= bilingual('تغيير باقة', 'plan change') ?><?php endif; ?>
-                </div>
-              </li>
-            <?php endif; ?>
-          <?php endforeach; ?>
-        </ol>
+        <?php foreach (['running' => $running, 'later' => $later] as $group => $items): ?>
+          <?php if ($items === []) continue; ?>
+          <?php if ($group === 'later'): ?><h3 class="sub-subheading"><?= bilingual('الفترات المجدولة', 'Scheduled periods') ?></h3><?php endif; ?>
+          <ol class="period-rows">
+            <?php foreach ($items as $item): ?>
+              <?php if ($item['kind'] === 'gap'): ?>
+                <li class="period-row is-gap" data-tone="warning">
+                  <span class="period-state"><?= bilingual('فجوة بلا تغطية', 'Gap without coverage', 'span', 'badge badge-warning') ?></span>
+                  <span class="period-dates"><bdi dir="ltr" class="date-range"><?= format_date($item['from']) ?> → <?= format_date($item['to']) ?></bdi></span>
+                  <span class="period-terms"><?= $days($item['days']) ?></span>
+                </li>
+              <?php else: ?>
+                <?php
+                $p = $item['period'];
+                [$state_ar, $state_en, $tone] = $p['voided'] ? ['ملغاة قبل بدئها', 'Cancelled before it started', 'neutral']
+                    : ($p['start_date'] > $today ? ['مجدولة', 'Scheduled', 'info'] : ['جارية', 'Current', 'success']);
+                $terms = [];
+                if ($p['start_date'] > $today || ($current && $p['plan_version_id'] !== $current['plan_version_id'])) {
+                    $terms[] = '<strong>' . $plan_name($p) . '</strong> <span class="plan-version num">v' . (int) $p['version'] . '</span>';
+                }
+                if ($p['is_complimentary']) {
+                    $terms[] = bilingual('مجانية بقرار إداري', 'Complimentary (admin decision)');
+                } elseif ($p['agreed_price_fils'] !== null) {   // An older period's unknown price is explained once, in Financial details
+                    $terms[] = billing_text('cycle', $p['billing_cycle']) . ' × <span class="num">' . (int) $p['cycles'] . '</span>' . $dot . money_cell((int) $p['agreed_price_fils']);
+                }
+                if ($p['cancelled_at'] && !$p['voided']) {
+                    $terms[] = bilingual('أُنهيت مبكرًا، كانت تنتهي', 'ended early, was ending') . ' ' . format_date((string) $p['original_end_date']);
+                }
+                if ($current && !$p['voided'] && $p['start_date'] > $today && $p['plan'] !== $current['plan']) {
+                    $terms[] = bilingual('تغيير باقة', 'plan change', 'span', 'badge badge-info');
+                }
+                ?>
+                <li class="period-row<?= $p['voided'] ? ' is-voided' : '' ?>" data-tone="<?= $tone ?>">
+                  <span class="period-state"><span class="badge badge-<?= $tone ?>"><?= bilingual($state_ar, $state_en) ?></span></span>
+                  <span class="period-dates"><bdi dir="ltr" class="date-range"><?= format_date($p['start_date']) ?> → <?= format_date($p['end_date']) ?></bdi></span>
+                  <span class="period-terms"><?= $terms === [] ? '' : implode($dot, $terms) ?></span>
+                </li>
+              <?php endif; ?>
+            <?php endforeach; ?>
+          </ol>
+        <?php endforeach; ?>
       <?php endif; ?>
-    </div>
-    <div class="panel detail-card">
-      <?= bilingual('المحل', 'Shop', 'h2', 'section-title') ?>
-      <dl class="details-list">
-        <div><dt><?= bilingual('الاسم', 'Name') ?></dt><dd><?= bilingual($shop['name_ar'], $shop['name_en']) ?></dd></div>
-        <div><dt><?= bilingual('السجل التجاري', 'CR number') ?></dt><dd><?= ltr_text($shop['cr_number']) ?></dd></div>
-        <div><dt><?= bilingual('الهاتف', 'Phone') ?></dt><dd><?= $shop['phone'] === '' ? '—' : ltr_text($shop['phone']) ?></dd></div>
-        <div><dt><?= bilingual('البريد', 'Email') ?></dt><dd><?= $shop['email'] === '' ? '—' : ltr_text($shop['email']) ?></dd></div>
-        <div><dt><?= bilingual('العنوان', 'Address') ?></dt><dd><?= $shop['address_ar'] . $shop['address_en'] === '' ? '—' : bilingual($shop['address_ar'], $shop['address_en']) ?></dd></div>
-        <?php // The shops list shows only the manager's name: the email, phone and account status are here ?>
-        <div><dt><?= bilingual('المدير', 'Manager') ?></dt><dd><?= $details['manager'] ? bilingual($details['manager']['display_name_ar'], $details['manager']['display_name_en']) : '—' ?></dd></div>
-        <?php if ($details['manager']): ?>
-          <div><dt><?= bilingual('بريد المدير', 'Manager email') ?></dt><dd><?= ltr_text($details['manager']['email']) ?></dd></div>
-          <div><dt><?= bilingual('هاتف المدير', 'Manager phone') ?></dt><dd><?= (string) $details['manager']['phone'] === '' ? '—' : ltr_text($details['manager']['phone']) ?></dd></div>
-          <div><dt><?= bilingual('حساب المدير', 'Manager account') ?></dt><dd><?= status_badge('acc', $details['manager']['status']) ?></dd></div>
-        <?php endif; ?>
-        <div><dt><?= bilingual('حالة المحل', 'Shop status') ?></dt><dd><?= status_badge('shop', $shop['status']) ?>
-          <?php if ($shop['status_reason'] !== ''): ?><span class="muted-text"> · <?= escape_html($shop['status_reason']) ?></span><?php endif; ?></dd></div>
-      </dl>
-    </div>
+    <?php $section_end(); ?>
 
-    <div class="panel detail-card">
-      <?= bilingual('الباقة الحالية', 'Current plan', 'h2', 'section-title') ?>
-      <?php if ($current === null): ?>
-        <p class="muted-text"><?= bilingual('لا توجد فترة تغطي اليوم.', 'No period covers today.') ?></p>
-      <?php else: ?>
-        <p><strong><?= bilingual((string) $current['name_ar'], (string) $current['name_en']) ?></strong>
-          <span class="muted-text"><?= bilingual('الإصدار ' . (int) $current['version'], 'version ' . (int) $current['version']) ?></span></p>
-        <?php if ($current['features'] === []): ?>
-          <p class="muted-text"><?= bilingual('لم تُسجَّل مزايا لهذا الإصدار.', 'No features recorded for this version.') ?></p>
-        <?php else: ?>
-          <ul class="feature-list"><?php foreach ($current['features'] as $feature): ?><li><?= bilingual($feature['ar'], $feature['en']) ?></li><?php endforeach; ?></ul>
-        <?php endif; ?>
-        <dl class="details-list">
-          <?php foreach (array_filter(['branches' => ['max_branches', 'الفروع النشطة', 'Active branches'], 'users' => ['max_users', 'المستخدمون', 'Users']],
-              fn ($row, $kind) => $kind === 'branches' || $current['max_users'] !== null, ARRAY_FILTER_USE_BOTH) as $kind => [$field, $ar, $en]): ?>
-            <?php $limit = $current[$field] === null ? null : (int) $current[$field]; $used = $details['usage'][$kind]; ?>
-            <div><dt><?= bilingual($ar, $en) ?></dt><dd>
-              <span class="num ltr"><?= $used ?> / <?= $limit ?? '—' ?></span>
-              <?php if ($limit === null): ?><?= bilingual('حد غير مُعدّ', 'limit not configured', 'span', 'badge badge-warning') ?>
-              <?php elseif ($used > $limit): ?><?= bilingual('فوق الحد', 'above the limit', 'span', 'badge badge-danger') ?>
-              <?php elseif ($used === $limit): ?><?= bilingual('بلغ الحد', 'limit reached', 'span', 'badge badge-warning') ?><?php endif; ?>
-            </dd></div>
-          <?php endforeach; ?>
-          <div><dt><?= bilingual('الحسابات', 'Accounts') ?></dt><dd><?= plan_accounts_text($current['max_branches'] === null ? null : (int) $current['max_branches']) ?></dd></div>
-        </dl>
-      <?php endif; ?>
-    </div>
-
-    <div class="panel detail-card">
-      <?= bilingual('مبالغ الفترة الحالية', 'Current period money', 'h2', 'section-title') ?>
-      <?php if ($current === null): ?>
-        <p class="muted-text">—</p>
-      <?php elseif ($current['agreed_price_fils'] === null): ?>
-        <p class="billing-flag" data-tone="warning"><?= bilingual('فترة قديمة: سعرها ومدفوعاتها لم تُسجَّل في النظام، فهي غير معروفة (ليست صفرًا ولا مدفوعة).',
-            'Older period: its price and payments were never recorded, so they are unknown (not zero, not paid).') ?></p>
-      <?php else: ?>
-        <dl class="details-list">
-          <div><dt><?= bilingual('دورة الفوترة', 'Billing cycle') ?></dt><dd><?= billing_text('cycle', $current['billing_cycle']) ?> × <span class="num"><?= (int) $current['cycles'] ?></span></dd></div>
-          <div><dt><?= bilingual('سعر القائمة', 'List price') ?></dt><dd><?= money_cell((int) $current['list_price_fils']) ?></dd></div>
-          <div><dt><?= bilingual('الخصم', 'Discount') ?></dt><dd><?= money_cell((int) $current['discount_fils']) ?><?= $current['discount_reason'] ? ' · ' . escape_html($current['discount_reason']) : '' ?></dd></div>
-          <div><dt><?= bilingual('السعر المتفق عليه', 'Agreed price') ?></dt><dd><?= money_cell((int) $current['agreed_price_fils']) ?></dd></div>
-          <?php if ($invoice): ?>
-            <div><dt><?= bilingual('الضريبة', 'Tax') ?></dt><dd><?= $invoice['tax_mode'] === 'vat' ? format_percent((int) $invoice['tax_rate_bp']) . ' · ' . money_cell((int) $invoice['tax_fils']) : bilingual('بدون ضريبة', 'No tax') ?></dd></div>
-            <div><dt><?= bilingual('الإجمالي', 'Total') ?></dt><dd><strong><?= money_cell($invoice['total_fils']) ?></strong></dd></div>
-            <div><dt><?= bilingual('المدفوع', 'Paid') ?></dt><dd><?= money_cell($invoice['paid_fils']) ?></dd></div>
-            <div><dt><?= bilingual('الرصيد المستحق', 'Balance') ?></dt><dd><?= money_cell($invoice['balance_fils']) ?> <?= billing_badge('pay', $invoice['status']) ?></dd></div>
-            <div><dt><?= bilingual('تاريخ الاستحقاق', 'Due date') ?></dt><dd><?= format_date($invoice['due_date']) ?></dd></div>
+    <?php $section_start('shop', 'المحل والمدير', 'Shop & manager', $shop_summary, false); ?>
+      <div class="sub-columns">
+        <div>
+          <h3 class="sub-subheading"><?= bilingual('المحل', 'Shop') ?></h3>
+          <dl class="sub-fields">
+            <div><dt><?= bilingual('الحالة', 'Status') ?></dt><dd><?= status_badge('shop', $shop['status']) ?></dd></div>
+            <div><dt><?= bilingual('الهاتف', 'Phone') ?></dt><dd><?= $shop['phone'] === '' ? '—' : ltr_text($shop['phone']) ?></dd></div>
+            <div><dt><?= bilingual('البريد', 'Email') ?></dt><dd><?= $shop['email'] === '' ? '—' : ltr_text($shop['email']) ?></dd></div>
+            <div><dt><?= bilingual('العنوان', 'Address') ?></dt><dd><?= $shop['address_ar'] . $shop['address_en'] === '' ? '—' : bilingual($shop['address_ar'], $shop['address_en']) ?></dd></div>
+          </dl>
+        </div>
+        <div>
+          <h3 class="sub-subheading"><?= bilingual('المدير', 'Manager') ?></h3>
+          <?php if ($manager): ?>
+            <dl class="sub-fields">
+              <div><dt><?= bilingual('الاسم', 'Name') ?></dt><dd><?= bilingual($manager['display_name_ar'], $manager['display_name_en']) ?></dd></div>
+              <div><dt><?= bilingual('الحساب', 'Account') ?></dt><dd><?= status_badge('acc', $manager['status']) ?></dd></div>
+              <div><dt><?= bilingual('البريد', 'Email') ?></dt><dd><?= ltr_text($manager['email']) ?></dd></div>
+              <div><dt><?= bilingual('الهاتف', 'Phone') ?></dt><dd><?= (string) $manager['phone'] === '' ? '—' : ltr_text($manager['phone']) ?></dd></div>
+            </dl>
+          <?php else: ?>
+            <p class="sub-empty"><?= bilingual('لا يوجد حساب مدير لهذا المحل.', 'This shop has no manager account.') ?></p>
           <?php endif; ?>
-        </dl>
-      <?php endif; ?>
-    </div>
+        </div>
+      </div>
+    <?php $section_end(); ?>
+
+    <?php if ($current !== null): ?>
+      <?php $section_start('plan', 'الباقة والاستخدام', 'Plan & usage', $plan_summary, false); ?>
+        <div class="sub-columns">
+          <dl class="sub-fields">
+            <div><dt><?= bilingual('الإصدار', 'Version') ?></dt><dd><span class="num">v<?= (int) $current['version'] ?></span></dd></div>
+            <?php foreach (array_filter(['branches' => ['max_branches', 'الفروع النشطة', 'Active branches'], 'users' => ['max_users', 'المستخدمون', 'Users']],
+                fn ($row, $kind) => $kind === 'branches' || $current['max_users'] !== null, ARRAY_FILTER_USE_BOTH) as $kind => [$field, $ar, $en]): ?>
+              <?php $limit = $current[$field] === null ? null : (int) $current[$field]; $used = $details['usage'][$kind]; ?>
+              <div><dt><?= bilingual($ar, $en) ?></dt><dd>
+                <span class="num ltr"><?= $used ?> / <?= $limit ?? '—' ?></span>
+                <?php if ($limit === null): ?><?= bilingual('حد غير مُعدّ', 'limit not configured', 'span', 'badge badge-warning') ?>
+                <?php elseif ($used > $limit): ?><?= bilingual('فوق الحد', 'above the limit', 'span', 'badge badge-danger') ?>
+                <?php elseif ($used === $limit): ?><?= bilingual('بلغ الحد', 'limit reached', 'span', 'badge badge-warning') ?><?php endif; ?>
+              </dd></div>
+            <?php endforeach; ?>
+            <div><dt><?= bilingual('الحسابات', 'Accounts') ?></dt><dd><?= plan_accounts_text($current['max_branches'] === null ? null : (int) $current['max_branches']) ?></dd></div>
+            <?php if ($current['features'] !== []): ?>
+              <div><dt><?= bilingual('المزايا', 'Features') ?></dt><dd><?= implode('، ', array_map(fn ($f) => bilingual($f['ar'], $f['en']), $current['features'])) ?></dd></div>
+            <?php endif; ?>
+          </dl>
+          <div class="sub-modules">
+            <h3 class="sub-subheading"><?= bilingual('الوحدات', 'Modules') ?></h3>
+            <?= plan_modules_cell($current['modules']) ?>
+          </div>
+        </div>
+      <?php $section_end(); ?>
+
+      <?php $section_start('money', 'التفاصيل المالية', 'Financial details', $money_summary, false); ?>
+        <?php if ($legacy_money): ?>
+          <p class="sub-legacy-note"><?= bilingual('هذه فترة قديمة سُجلت قبل نظام الفوترة: سعرها ومدفوعاتها لم تُسجَّل، فهي غير معروفة — ليست صفرًا وليست مدفوعة. الفواتير الجديدة تبدأ من أول تجديد.',
+              'This is an older period recorded before billing: its price and payments were never recorded, so they are unknown — not zero and not paid. New invoices start with the first renewal.') ?></p>
+        <?php else: ?>
+          <dl class="sub-fields sub-fields-2">
+            <div><dt><?= bilingual('دورة الفوترة', 'Billing cycle') ?></dt><dd><?= billing_text('cycle', $current['billing_cycle']) ?> × <span class="num"><?= (int) $current['cycles'] ?></span></dd></div>
+            <div><dt><?= bilingual('سعر القائمة', 'List price') ?></dt><dd><?= money_cell($current['list_price_fils'] === null ? null : (int) $current['list_price_fils']) ?></dd></div>
+            <div><dt><?= bilingual('الخصم', 'Discount') ?></dt><dd><?= money_cell((int) $current['discount_fils']) ?><?= $current['discount_reason'] ? $dot . escape_html($current['discount_reason']) : '' ?></dd></div>
+            <div><dt><?= bilingual('السعر المتفق عليه', 'Agreed price') ?></dt><dd><?= money_cell((int) $current['agreed_price_fils']) ?></dd></div>
+            <?php if ($invoice): ?>
+              <div><dt><?= bilingual('الضريبة', 'Tax') ?></dt><dd><?= $invoice['tax_mode'] === 'vat' ? format_percent((int) $invoice['tax_rate_bp']) . $dot . money_cell((int) $invoice['tax_fils']) : bilingual('بدون ضريبة', 'No tax') ?></dd></div>
+              <div><dt><?= bilingual('الإجمالي', 'Total') ?></dt><dd><strong><?= money_cell($invoice['total_fils']) ?></strong></dd></div>
+              <div><dt><?= bilingual('المدفوع', 'Paid') ?></dt><dd><?= money_cell($invoice['paid_fils']) ?></dd></div>
+              <div><dt><?= bilingual('الرصيد المستحق', 'Balance') ?></dt><dd><?= money_cell($invoice['balance_fils']) ?> <?= billing_badge('pay', $invoice['status']) ?></dd></div>
+              <div><dt><?= bilingual('تاريخ الاستحقاق', 'Due date') ?></dt><dd><?= format_date($invoice['due_date']) ?></dd></div>
+            <?php endif; ?>
+          </dl>
+        <?php endif; ?>
+      <?php $section_end(); ?>
+    <?php endif; ?>
   </div>
 </section>
 

@@ -35,7 +35,9 @@ header('X-Frame-Options: DENY');   // Cannot be shown inside another site's fram
 </head>
 <body class="customer-display">
   <header class="cd-header">
-    <img class="cd-logo" src="/assets/img/brand/musagh-logo_ivory.png" alt="مُصاغ MUSAGH" draggable="false">
+    <img class="cd-logo" id="cd-musagh-logo" src="/assets/img/brand/musagh-logo_ivory.png" alt="مُصاغ MUSAGH" draggable="false">
+    <?php // The shop / branch logo replaces it when one is set (loaded with the display token, customer-display.js) ?>
+    <span class="cd-shop-logo" id="cd-shop-logo" hidden><img alt="" draggable="false"></span>
     <div class="cd-shop">
       <div class="cd-shop-name" id="cd-shop-name"></div>
       <div class="cd-branch-name" id="cd-branch-name"></div>

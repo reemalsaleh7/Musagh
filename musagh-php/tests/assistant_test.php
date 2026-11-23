@@ -182,10 +182,11 @@ try {
     $page = http_request($manager, 'GET', '/insights.php', null, false);
     check('the manager opens the assistant (200) with a welcome message and example questions', $page['status'] === 200
         && str_contains($page['body'], 'data-intent="help"') && substr_count($page['body'], 'data-question-ar=') === 12);
-    check('the header shows both names: "مساعد مُصاغ الذكي" and "MUSAGH AI Assistant", with the assistant icon',
-        str_contains($page['body'], '<h1 class="ai-title" data-ar="مساعد مُصاغ الذكي" data-en="MUSAGH AI Assistant">')
-        && str_contains($page['body'], 'class="ai-title-alt"') && str_contains($page['body'], '>MUSAGH AI Assistant</span></span>')
-        && str_contains($page['body'], 'class="ai-mark"'));
+    // The assistant carries the shop's name ("مساعد {shop} الذكي" / "{shop} Assistant") and a small "by Musagh" line
+    check('the header shows the shop\'s assistant name and "by Musagh", with the shop logo or the assistant icon',
+        preg_match('/<h1 class="ai-title" data-ar="مساعد [^"]+ الذكي" data-en="[^"]+ Assistant">/u', $page['body']) === 1
+        && str_contains($page['body'], 'class="ai-by-musagh"') && !str_contains($page['body'], 'MUSAGH AI Assistant')
+        && (str_contains($page['body'], 'class="ai-mark"') || str_contains($page['body'], 'class="ai-mark ai-shop-logo"')));
     check('two columns: the suggestions sidebar and the chat, with the composer inside the chat column',
         preg_match('/<div class="ai-layout">\s*<aside class="ai-side".*?<section class="ai-main".*?<div class="ai-chat-scroll".*?<form class="ai-composer"/s', $page['body']) === 1);
     check('the sidebar lists the 12 suggested questions, 5 shown and 7 behind "Show more"',

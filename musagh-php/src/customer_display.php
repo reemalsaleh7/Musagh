@@ -637,6 +637,21 @@ function get_customer_display_photo(string $token, string $ref): ?array
     return $bytes === null ? null : ['bytes' => $bytes, 'type' => $type];
 }
 
+/**
+ * The logo of the display's own branch (else its shop), for a valid display token; null = the Musagh logo.
+ * Only the display's shop and branch are ever read (src/branding.php).
+ */
+function get_customer_display_logo(string $token): ?array
+{
+    require_once __DIR__ . '/branding.php';
+    $display = find_display_by_token($token);
+    if ($display === null) {
+        return null;
+    }
+    $logo = resolve_logo((int) $display['shop_id'], (int) $display['branch_id']);
+    return $logo === null ? null : read_logo_file($logo['file'], $logo['kind']);
+}
+
 /* ---------- Development tools ---------- */
 
 /** The development-only test harness is available only when the server was started with MUSAGH_DEV_TOOLS=1. */

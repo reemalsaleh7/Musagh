@@ -99,7 +99,7 @@ test("generic forms suppress double clicks and remain disabled after success", a
   const pending = form.events.submit(event); await form.events.submit(event); assert.equal(calls, 1);
   resolve({ ok: true, data: { ticket_id: 5 } }); await pending;
   assert.equal(form.querySelector().disabled, true); await form.events.submit(event); assert.equal(calls, 1);
-  assert.equal(p.context.window.location.href, "/support.php?id=5");
+  assert.equal(p.context.window.location.href, "/support.php?id=5&created=1");   // the server saved it
 });
 test("refund checkbox is an explicit boolean; failure permits safe retry", async () => {
   const form = element(); form.dataset.operation = "refund"; form.fields = { return_id: "2", condition: "good" };
@@ -156,7 +156,9 @@ test("manager approval request (one item's discount) refreshes the employee stat
   assert.equal(sent.line_key, "line-fixture"); assert.equal(sent.item_id, 7);
   assert.match(p.elements.get("sale-approval").textContent, /waiting for the manager/);
   assert.equal(p.elements.get("sale-approval").dataset.tone, "warning");
-  assert.match(p.elements.get("sale-feedback").textContent, /sent to the manager/);
+  // One message only: the saved request is shown (amber) on the approval line; no extra "sent" notice
+  assert.match(p.elements.get("sale-approval").textContent, /Request sent/);
+  assert.equal(p.elements.get("sale-feedback").textContent, "");
   assert.equal(p.elements.get("sale-request-discount").hidden, true);
 });
 test("unconfirmed checkout can be retried after page reload", async () => {

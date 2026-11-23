@@ -179,7 +179,8 @@ function test_access(array $main, array $other): void
     check('Insights is still a separate page (the assistant)', str_contains($page['body'], 'href="/insights.php"')
         && str_contains(http_request($manager, 'GET', '/insights.php', null, false)['body'], 'id="assistant-scroll"'));
     $dashboard = http_request($manager, 'GET', '/overview.php', null, false);
-    check('the dashboard still works and links to the reports', $dashboard['status'] === 200 && substr_count($dashboard['body'], 'href="/reports.php"') >= 3);
+    // Menu item + the "Stock by karat" panel (the quick-action duplicates of menu items were removed)
+    check('the dashboard still works and links to the reports', $dashboard['status'] === 200 && substr_count($dashboard['body'], 'href="/reports.php"') >= 2);
     check('the activity log still works', http_request($manager, 'GET', '/activity.php', null, false)['status'] === 200);
 }
 

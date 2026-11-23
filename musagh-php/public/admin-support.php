@@ -90,6 +90,10 @@ if (($_GET['partial'] ?? '') === 'ticket') {
 }
 
 $title_reference = $selected_id !== null ? ' · ' . ticket_reference($selected_id) : '';
+if ($selected_ticket !== null) {   // viewing a conversation reads its notifications (this administrator only)
+    require_once __DIR__ . '/../src/notifications.php';
+    mark_ticket_notifications_read($account, (int) $selected_ticket['id']);
+}
 render_app_start($account, '/admin-support.php', 'Support' . $title_reference);
 ?>
 <div class="admin-page support-inbox<?= $selected_id !== null ? ' has-selection' : '' ?>" id="support-inbox">

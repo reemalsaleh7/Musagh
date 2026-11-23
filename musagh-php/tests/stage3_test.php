@@ -434,11 +434,19 @@ function test_language_and_placeholders(array &$state): void
     $page = http_request($state['manager'], 'GET', '/branches.php', null, false);
     check('Arabic is the default (lang="ar" dir="rtl")', str_contains($page['body'], '<html lang="ar" dir="rtl">'));
 
-    foreach (['/overview.php', '/sales.php', '/inventory.php', '/invoices.php', '/settings.php'] as $path) {
+    foreach (['/overview.php', '/inventory.php', '/sales-reports.php', '/settings.php', '/account.php'] as $path) {
         $response = http_request($state['manager'], 'GET', $path, null, false);
-        check("manager opens {$path} (coming-soon page inside the app layout)",
+        check("manager opens {$path} (inside the app layout)",
             $response['status'] === 200 && str_contains($response['body'], 'class="sidebar'));
     }
+    // The manager's Sales & invoices is the sales report: /invoices.php (the branch list) sends the manager there
+    $response = http_request($state['manager'], 'GET', '/invoices.php', null, false);
+    check('manager /invoices.php goes to the sales and invoice report', $response['status'] === 302 && str_contains((string) ($response['location'] ?? ''), '/sales-reports.php'));
+    // Selling is done from a branch account: the manager account has no sales page, menu entry or scanner
+    $response = http_request($state['manager'], 'GET', '/sales.php', null, false);
+    check('manager cannot open /sales.php (403): sales belong to branch accounts', $response['status'] === 403);
+    $overview = http_request($state['manager'], 'GET', '/overview.php', null, false)['body'];
+    check('manager menu has no "Sales & Pricing" entry and no scanner', !str_contains($overview, 'href="/sales.php"') && !str_contains($overview, 'MusaghScanner'));
 }
 
 /* ---------- Run ---------- */

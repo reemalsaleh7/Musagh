@@ -2681,6 +2681,12 @@ body.customer-display {
 .cd-header { flex: none; display: flex; align-items: center; gap: 1.25rem; padding: 0.5rem clamp(1rem, 2.5vw, 2.25rem);
   background-color: var(--primary); color: var(--primary-foreground); border-bottom: 2px solid var(--cd-gold-line); }
 .cd-logo { height: clamp(2rem, 4vh, 2.625rem); }
+.cd-logo[hidden] { display: none; }
+/* Shop / branch logo on the display: a neutral container keeps any logo readable; proportions kept */
+.cd-shop-logo { display: inline-flex; align-items: center; justify-content: center; block-size: clamp(2.5rem, 5vh, 3.25rem); max-inline-size: 14rem;
+  padding: 0.25rem 0.625rem; border-radius: 8px; background-color: #ffffff; }
+.cd-shop-logo[hidden] { display: none; }
+.cd-shop-logo img { max-inline-size: 100%; max-block-size: 100%; object-fit: contain; }
 .cd-shop { flex: 1; min-width: 0; }
 .cd-shop-name { font-size: clamp(1.125rem, 2vw, 1.5rem); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cd-branch-name { font-size: 1.0625rem; opacity: 0.85; }

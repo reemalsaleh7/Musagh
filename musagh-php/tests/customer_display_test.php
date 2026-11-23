@@ -318,12 +318,11 @@ function test_separate_sessions_and_branches(array $a, array $b, string $passwor
     open_display($other_shop);
     check("another shop's cashier cannot price this shop's items (not found)", (publish($other_shop, [$a['codes'][0]])['json']['error'] ?? '') === 'ITEM_NOT_FOUND');
 
+    // Selling (and its customer display) belongs to branch accounts: a manager account is refused on the server
     $manager = cashier($a['manager_email'], $password);
     post_api($manager, '/api/set-active-branch.php', ['branch_id' => $a['branch_1']]);
-    open_display($manager);
-    post_api($manager, '/api/set-active-branch.php', ['branch_id' => $a['branch_2']]);
-    check('a manager who switches branch must open the display again (no mixing branches)',
-        (publish($manager, [$a['codes'][3]])['json']['error'] ?? '') === 'DISPLAY_BRANCH_CHANGED');
+    check('a manager account cannot open a customer display (403)', tab_post($manager, '/api/customer-display/open.php')['status'] === 403);
+    check('a manager account cannot publish a cart to a display (403)', (publish($manager, [$a['codes'][3]])['status'] ?? 0) === 403);
 }
 
 function test_refresh_and_duplicated_tabs(array $a, string $password): void

@@ -221,7 +221,9 @@ function test_gold_prices_page(PDO $database, array $shop): void
     check('the page says the prices are the raw gold value only', str_contains($manager_page, 'Raw gold value only') || str_contains($manager_page, 'قيمة الذهب الخام فقط'));
     check('the page never contains the API key or the provider\'s API address', !str_contains($manager_page, 'goldapi.dev/api')
         && !str_contains($manager_page, 'X-API-Key') && ($api_key === '' || !str_contains($manager_page, $api_key)));
-    check('the calculator offers the item karats only (no 14K)', !str_contains($manager_page, '<option value="14"'));
+    // The calculator form only (the price chart may list 14K, which is shown but not used for item pricing)
+    preg_match('/<form[^>]*id="gold-calc-form".*?<\/form>/s', $manager_page, $calculator);
+    check('the calculator offers the item karats only (no 14K)', ($calculator[0] ?? '') !== '' && !str_contains($calculator[0], '<option value="14"'));
 
     $manager = signed_in($shop, 'manager');
     $page = http_request($manager, 'GET', '/gold-prices.php?weight=abc&karat=21', null, false)['body'];

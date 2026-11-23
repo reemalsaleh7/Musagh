@@ -7,6 +7,9 @@
  *
  * Capabilities:
  *   sell, register_inventory, transfer, print_invoices, use_support   (branch permissions)
+ *     "sell" (scanning, cart, checkout, returns at the counter, customer display) belongs to BRANCH accounts only:
+ *     a manager who wants to sell signs in to the branch account; managers keep inventory, prices, invoices,
+ *     reports and approvals. Platform administrators never sell.
  *   view_inventory, view_invoices, view_gold_prices                  (all shop accounts)
  *   approve, manage_branches, settings, insights, activity, subscription,
  *   view_cost, overview, reports                                     (manager only)
@@ -43,7 +46,7 @@ function account_can(?array $account, string $capability): bool
     }
 
     if ($account['role'] === 'manager') {
-        $allowed = $capability !== 'admin';
+        $allowed = $capability !== 'admin' && $capability !== 'sell';   // Selling is done from a branch account
     } elseif ($capability === 'view_inventory' || $capability === 'view_invoices' || $capability === 'view_gold_prices') {
         $allowed = true;   // Branch account
     } else {
