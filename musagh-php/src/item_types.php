@@ -115,11 +115,40 @@ function resolve_item_type(string $text, array $lookup): ?string
  */
 function create_item_type(array $account, string $name_ar, string $name_en): array
 {
+    require_once __DIR__ . '/inventory_access.php';
+    $db = get_database_connection();
+    $db->beginTransaction();
+    try {
+        // Serialize cross-language aliases and the per-shop limit, as well as the insert/audit.
+        $statement = $db->prepare('SELECT id FROM shops WHERE id = :id FOR UPDATE');
+        $statement->execute(['id' => $account['shop_id']]);
+        $actor = inventory_live_actor($db, $account);
+        if ($actor === null) {
+            $db->rollBack();
+            return ['error' => 'FORBIDDEN'];
+        }
+        $result = insert_checked_item_type($actor, trim($name_ar), trim($name_en));
+        if (isset($result['errors'])) {
+            $db->rollBack();
+        } else {
+            $db->commit();
+        }
+        return $result;
+    } catch (Throwable $error) {
+        if ($db->inTransaction()) $db->rollBack();
+        throw $error;
+    }
+}
+
+function insert_checked_item_type(array $account, string $name_ar, string $name_en): array
+{
     $shop_id = (int) $account['shop_id'];
     $errors = [];
     foreach (['name_ar' => $name_ar, 'name_en' => $name_en] as $field => $name) {
         if ($name === '') {
             $errors[$field] = 'required';
+        } elseif (str_contains($name, "\0") || !mb_check_encoding($name, 'UTF-8')) {
+            $errors[$field] = 'invalid_choice';
         } elseif (mb_strlen($name) > MAX_ITEM_TYPE_NAME_LENGTH) {
             $errors[$field] = 'too_long';
         }

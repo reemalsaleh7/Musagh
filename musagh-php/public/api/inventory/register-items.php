@@ -16,7 +16,7 @@ require_valid_csrf_token();
 
 $body = read_json_body();
 $rows = $body['rows'] ?? null;
-if (!is_array($rows) || $rows === []) {
+if (!is_array($rows) || !array_is_list($rows) || $rows === []) {
     send_json(['error' => 'EMPTY_BATCH'], 422);
 }
 if (count($rows) > MAX_ITEMS_PER_BATCH) {

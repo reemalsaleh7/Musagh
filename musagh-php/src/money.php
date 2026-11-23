@@ -15,9 +15,11 @@ function round_div(int $numerator, int $denominator): int
     if ($denominator <= 0) {
         throw new InvalidArgumentException('round_div: denominator must be positive');
     }
-    $sign = $numerator < 0 ? -1 : 1;
-    $absolute = abs($numerator);
-    return $sign * intdiv(2 * $absolute + $denominator, 2 * $denominator);
+    // Avoid doubling large valid monetary products (which silently converts an integer to float).
+    $quotient = intdiv($numerator, $denominator);
+    $remainder = $numerator % $denominator;
+    $half = intdiv($denominator, 2) + ($denominator % 2);
+    return abs($remainder) >= $half ? $quotient + ($numerator < 0 ? -1 : 1) : $quotient;
 }
 
 /**

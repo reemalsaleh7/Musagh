@@ -15,7 +15,7 @@ require_once __DIR__ . '/../src/gold_rates.php';
 require_once __DIR__ . '/../src/barcode.php';
 
 $account = require_capability_page('view_inventory');
-$item_id = ctype_digit((string) ($_GET['id'] ?? '')) ? (int) $_GET['id'] : 0;
+$item_id = inventory_read_id($_GET['id'] ?? null) ?? 0;
 $item = $item_id > 0 ? find_item_for_account($account, $item_id) : null;
 if ($item === null) {
     http_response_code(404);
@@ -58,7 +58,7 @@ function describe_making(array $item): string
 
 $estimate = estimate_item_price($item, $rate, $rate_status, $settings);
 $history = get_item_history($account, (int) $item['id']);
-$can_edit_photo = account_can($account, 'register_inventory');
+$can_edit_photo = account_can($account, 'register_inventory') && $item['status'] !== 'archived';
 $can_edit_item = $can_edit_photo && item_can_be_edited($item);
 $types = list_item_types((int) $account['shop_id']);
 
@@ -143,5 +143,32 @@ render_page_header($item['code'], $item['code'], '', '', $header_actions);
 
   <?php render_item_history($history); ?>
 </div>
+<?php if ($account['role'] === 'branch' && account_can($account, 'register_inventory')): ?>
+<section class="panel">
+  <?php if (in_array($item['status'], ['available', 'archived'], true)): ?>
+    <button type="button" class="button button-outline" id="item-archive-open"><?= $item['status'] === 'archived'
+      ? bilingual('استعادة القطعة', 'Restore item') : bilingual('إزالة / أرشفة القطعة', 'Remove / Archive item') ?></button>
+    <dialog class="dialog" id="item-archive-dialog" aria-labelledby="item-archive-title">
+      <form class="employee-operation" data-operation="<?= $item['status'] === 'archived' ? 'item_restore' : 'item_archive' ?>">
+        <div class="dialog-header"><h2 id="item-archive-title"><?= bilingual('تأكيد تغيير حالة القطعة', 'Confirm item state change') ?></h2></div>
+        <div class="dialog-body"><p><?= $item['status'] === 'archived'
+          ? bilingual('ستعود القطعة إلى المتاح في هذا الفرع. يُعاد التحقق من الصلاحيات والارتباطات على الخادم.', 'The item will become Available in this branch. The server rechecks permissions and dependencies.')
+          : bilingual('لن تُحذف السجلات أو الصورة. تُخفى القطعة من المخزون النشط ولا يمكن بيعها أو تحويلها. القطع ذات الارتباطات المالية أو الطلبات المفتوحة لا يمكن أرشفتها.',
+              'Records and the photo are retained. The item leaves active inventory and cannot be sold or transferred. Financial links or open requests prevent archiving.') ?></p></div>
+        <input type="hidden" name="item_id" value="<?= (int) $item['id'] ?>">
+        <p class="field-error" data-operation-error role="alert"></p>
+        <div class="dialog-footer"><button type="button" class="button button-outline" id="item-archive-cancel"><?= translated('common.cancel') ?></button>
+          <button type="submit" class="button button-primary"><?= bilingual('تأكيد', 'Confirm') ?></button></div>
+      </form>
+    </dialog>
+  <?php endif; ?>
+  <?php if ($can_edit_photo && $item['photo_path'] !== null): ?>
+    <form class="employee-operation" data-operation="photo_remove" data-confirm="photo">
+      <input type="hidden" name="item_id" value="<?= (int) $item['id'] ?>">
+      <button type="submit" class="button button-outline"><?= bilingual('إزالة الصورة', 'Remove photo') ?></button>
+    </form>
+  <?php endif; ?>
+</section>
+<?php endif; ?>
 <?php
-render_app_end($can_edit_photo ? ['/assets/js/item.js'] : []);
+render_app_end(array_merge(['/assets/js/item.js'], $account['role'] === 'branch' ? ['/assets/js/employee-workflows.js'] : []));

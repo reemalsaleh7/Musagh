@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../../src/api_bootstrap.php';
 require_once __DIR__ . '/../../src/employee_stock.php';
+require_once __DIR__ . '/../../src/employee_inventory.php';
 require_once __DIR__ . '/../../src/customer_display_sales.php';
 
 require_post_method();
@@ -17,9 +18,14 @@ try {
         'checkout' => show_sale_thank_you_on_display($account, employee_checkout($account, $input)),
         'dispatch' => employee_dispatch($account, $input),
         'receive' => employee_receive($account, $input),
+        'transfer_issue' => employee_report_transfer_issue($account, $input),
+        'item_archive' => employee_archive_item($account, $input),
+        'item_restore' => employee_archive_item($account, $input, true),
+        'photo_remove' => employee_remove_item_photo($account, $input),
         'return_request' => employee_request_return($account, $input),
         'refund' => employee_refund($account, $input),
         'support_create' => employee_create_support($account, $input),
+        'support_reply' => employee_reply_support($account, $input),
         'support_detail' => employee_support_detail($account, employee_id($input['ticket_id'] ?? 0)),
         default => throw new EmployeeWorkflowError('VALIDATION'),
     };

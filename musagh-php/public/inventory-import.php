@@ -60,4 +60,4 @@ render_page_header('استيراد القطع من ملف', 'Import items from a
   <?php render_items_review_table($settings, $types); ?>
 <?php endif; ?>
 <?php
-render_app_end($branch === null ? [] : ['/assets/js/item-types.js', '/assets/js/items-review.js', '/assets/js/inventory-import.js']);
+render_app_end($branch === null ? [] : ['/assets/js/item-types.js', '/assets/js/inventory-validation.js', '/assets/js/items-review.js', '/assets/js/inventory-import.js']);

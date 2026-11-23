@@ -36,7 +36,7 @@ function employee_receive(array $account, array $input): array
         if (!$transfer) {
             employee_fail('NOT_FOUND', 404);
         }
-        if (!in_array($transfer['status'], ['in_transit', 'issue_reported'], true)) {
+        if ($transfer['status'] !== 'in_transit') {
             employee_fail('TRANSFER_NOT_PENDING', 409);
         }
         $statement = $db->prepare('SELECT * FROM items WHERE id = :id AND shop_id = :shop FOR UPDATE');
@@ -52,6 +52,63 @@ function employee_receive(array $account, array $input): array
         employee_item_event($actor, $item, 'item_received');
         log_activity($actor, 'transfer_received', 'transfer', (string) $transfer['id']);
         return ['transfer_id' => (int) $transfer['id'], 'status' => 'received'];
+    });
+}
+
+/** Only the receiving branch reports problems; the manager resolves them through approvals.php. */
+function employee_report_transfer_issue(array $account, array $input): array
+{
+    return employee_mutation($account, 'transfer', 'transfer_issue', $input, function ($db, $actor, $data) {
+        $reason = employee_text($data, 'reason', 500, true);
+        $statement = $db->prepare('SELECT * FROM transfers WHERE id = :id AND shop_id = :shop AND to_branch_id = :branch FOR UPDATE');
+        $statement->execute(['id' => employee_id($data['transfer_id'] ?? null), 'shop' => $actor['shop_id'], 'branch' => $actor['branch_id']]);
+        $transfer = $statement->fetch();
+        if (!$transfer) {
+            employee_fail('NOT_FOUND', 404);
+        }
+        if ($transfer['status'] !== 'in_transit') {
+            employee_fail('TRANSFER_NOT_PENDING', 409);
+        }
+        $statement = $db->prepare('SELECT * FROM items WHERE id = :id AND shop_id = :shop FOR UPDATE');
+        $statement->execute(['id' => $transfer['item_id'], 'shop' => $actor['shop_id']]);
+        $item = $statement->fetch();
+        if (!$item || $item['status'] !== 'in_transit' || (int) $item['branch_id'] !== (int) $transfer['from_branch_id']) {
+            employee_fail('TRANSFER_NOT_PENDING', 409);
+        }
+        $db->prepare("UPDATE transfers SET status = 'issue_reported', issue_reason = :reason,
+            issue_reported_by = :actor, issue_reported_at = now() WHERE id = :id")
+            ->execute(['reason' => $reason, 'actor' => $actor['id'], 'id' => $transfer['id']]);
+        employee_item_event($actor, $item, 'item_transfer_issue_reported');
+        log_activity($actor, 'transfer_issue_reported', 'transfer', (string) $transfer['id'], $reason);
+        return ['transfer_id' => (int) $transfer['id'], 'status' => 'issue_reported'];
+    });
+}
+
+function employee_support_ticket(PDO $db, array $actor, int $id, bool $lock = false): array
+{
+    $statement = $db->prepare('SELECT * FROM support_tickets WHERE id = :id AND shop_id = :shop AND branch_id = :branch AND account_id = :actor'
+        . ($lock ? ' FOR UPDATE' : ''));
+    $statement->execute(['id' => $id, 'shop' => $actor['shop_id'], 'branch' => $actor['branch_id'], 'actor' => $actor['id']]);
+    $ticket = $statement->fetch();
+    if (!$ticket) {
+        employee_fail('NOT_FOUND', 404);
+    }
+    return $ticket;
+}
+
+function employee_reply_support(array $account, array $input): array
+{
+    return employee_mutation($account, 'use_support', 'support_reply', $input, function ($db, $actor, $data) {
+        $ticket = employee_support_ticket($db, $actor, employee_id($data['ticket_id'] ?? null), true);
+        if ($ticket['status'] === 'closed') {
+            employee_fail('TICKET_CLOSED', 409);
+        }
+        $id = employee_insert($db, 'support_replies', ['ticket_id' => $ticket['id'], 'account_id' => $actor['id'],
+            'message' => employee_text($data, 'message', 2000, true)]);
+        $db->prepare('UPDATE support_tickets SET updated_at = now() WHERE id = :id')->execute(['id' => $ticket['id']]);
+        // Like administrator replies: a reply does not silently change the ticket status.
+        log_activity($actor, 'support_reply_added', 'support_ticket', (string) $ticket['id']);
+        return ['ticket_id' => (int) $ticket['id'], 'reply_id' => $id, 'status' => $ticket['status']];
     });
 }
 

@@ -21,7 +21,7 @@ $account = require_capability_api('register_inventory');
 require_valid_csrf_token();
 
 $body = read_json_body();
-$item_id = read_optional_id($body, 'item_id');
+$item_id = inventory_read_id($body['item_id'] ?? null);
 $item = $item_id === null ? null : find_item_for_account($account, $item_id);
 if ($item === null) {
     send_json(['error' => 'NOT_FOUND'], 404);
@@ -50,6 +50,6 @@ if ($warning !== null && $cost_changed && ($body['confirm_cost_warnings'] ?? fal
 
 $result = update_item($account, (int) $item['id'], $checked['item'], list_item_types((int) $account['shop_id']));
 if (isset($result['error'])) {
-    send_json(['error' => $result['error']], 409);
+    send_json(['error' => $result['error']], $result['error'] === 'NOT_FOUND' ? 404 : 409);
 }
 send_json(['saved' => true, 'changed_count' => count($result['changed'])]);

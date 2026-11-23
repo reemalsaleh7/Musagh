@@ -300,6 +300,17 @@ async function saveReviewRows() {
   if (reviewRequestRunning) return;
   const rows = getReviewRows();
   if (rows.length === 0) { showToast(errorMessage("EMPTY_BATCH"), "error", "review-check"); return; }
+  if (rows.length > reviewConfig.max_rows) { showToast(errorMessage("TOO_MANY_ROWS"), "error", "review-check"); return; }
+  const errors = {};
+  rows.forEach((row, index) => {
+    const fields = validateInventoryValues(row);
+    if (Object.keys(fields).length) errors[index] = fields;
+  });
+  if (Object.keys(errors).length) {
+    showRowMessages(errors, {});
+    showToast(errorMessage("ROWS_HAVE_ERRORS"), "error", "review-check");
+    return;
+  }
 
   setReviewBusy(true);
   const key = registrationKeyFor(rows);
