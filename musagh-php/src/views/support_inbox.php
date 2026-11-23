@@ -7,6 +7,7 @@
  */
 
 require_once __DIR__ . '/../support.php';
+require_once __DIR__ . '/../support_attachments.php';
 
 /** Date and time as written everywhere in the app (left-to-right inside Arabic). */
 function support_time(string $time): string
@@ -131,7 +132,9 @@ function render_support_conversation(?array $ticket, string $saved, string $back
             <div><dt><?= bilingual('الرقم المخزّن', 'Stored number') ?></dt><dd><?= ltr_text($ticket['ticket_number']) ?></dd></div>
             <?php if ($screenshots > 0): ?>
               <div><dt><?= bilingual('لقطات الشاشة', 'Screenshots') ?></dt>
-                <dd><?= bilingual($screenshots . ' مرفقة (العرض غير متاح بعد)', $screenshots . ' attached (viewing not available yet)') ?></dd></div>
+                <dd><?php foreach (list_support_screenshots($id) as $screenshot): ?>
+                  <a href="/support-screenshot.php?id=<?= (int) $screenshot['id'] ?>" target="_blank" rel="noopener noreferrer"><?= bilingual('عرض المرفق', 'View attachment') ?> #<?= (int) $screenshot['id'] ?></a>
+                <?php endforeach; ?></dd></div>
             <?php endif; ?>
           </dl>
         </details>

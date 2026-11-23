@@ -62,6 +62,9 @@ function table_to_item_rows(array $table): array
     foreach (array_shift($table) as $index => $name) {
         $field = find_import_column((string) $name);
         if ($field !== null) {
+            if (in_array($field, $columns, true)) {
+                return ['error' => 'FILE_COLUMNS'];
+            }
             $columns[$index] = $field;
         }
     }

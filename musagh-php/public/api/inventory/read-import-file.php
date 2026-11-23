@@ -14,7 +14,8 @@ $account = require_capability_api('register_inventory');
 require_valid_csrf_token();
 
 $upload = $_FILES['file'] ?? null;
-if (!is_array($upload) || $upload['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($upload['tmp_name'])) {
+if (!is_array($upload) || ($upload['error'] ?? null) !== UPLOAD_ERR_OK || !is_string($upload['tmp_name'] ?? null)
+    || !is_string($upload['name'] ?? null) || !is_uploaded_file($upload['tmp_name'])) {
     send_json(['error' => ($upload['error'] ?? null) === UPLOAD_ERR_INI_SIZE ? 'FILE_TOO_LARGE' : 'FILE_MISSING'], 422);
 }
 

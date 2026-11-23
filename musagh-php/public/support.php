@@ -9,6 +9,7 @@
 require_once __DIR__ . '/../src/page_bootstrap.php';
 require_once __DIR__ . '/../src/views/employee_views.php';
 require_once __DIR__ . '/../src/support_shop.php';
+require_once __DIR__ . '/../src/support_attachments.php';
 
 // Shop manager: every ticket of the shop (own and branches'), new requests and replies (src/views/support_manager_view.php)
 $viewer = require_capability_page('use_support');
@@ -122,6 +123,17 @@ render_app_start($actor, '/support.php', 'Support');
               </li>
             <?php endforeach; ?>
           </ol>
+          <?php $screenshots = list_support_screenshots((int) $t['id']); ?>
+          <?php if ($screenshots !== []): ?>
+            <section aria-labelledby="branch-attachments-title">
+              <h3 class="section-title" id="branch-attachments-title"><?= bilingual('المرفقات', 'Attachments') ?></h3>
+              <ul>
+                <?php foreach ($screenshots as $screenshot): ?>
+                  <li><a href="/support-screenshot.php?id=<?= (int) $screenshot['id'] ?>" target="_blank" rel="noopener noreferrer"><?= bilingual('عرض لقطة الشاشة', 'View screenshot') ?> · <?= employee_time($screenshot['uploaded_at']) ?></a></li>
+                <?php endforeach; ?>
+              </ul>
+            </section>
+          <?php endif; ?>
           <footer class="composer">
             <?php if ($t['status'] === 'closed'): ?>
               <p class="closed-note"><?= icon('info') ?><?= bilingual('هذا الطلب مغلق. لمشكلة جديدة أرسل طلبًا جديدًا.', 'This request is closed. For a new problem, send a new request.') ?></p>
@@ -130,10 +142,18 @@ render_app_start($actor, '/support.php', 'Support');
               <form class="employee-operation branch-reply" data-operation="support_reply" novalidate>
                 <input type="hidden" name="ticket_id" value="<?= (int) $t['id'] ?>">
                 <div class="form-field"><label class="form-label" for="br-message"><?= bilingual('ردّك', 'Your reply') ?></label>
-                  <textarea class="form-input form-textarea" id="br-message" name="message" required maxlength="5000" rows="3" dir="auto"></textarea></div>
+                  <textarea class="form-input form-textarea" id="br-message" name="message" required maxlength="2000" rows="3" dir="auto"></textarea></div>
                 <div class="composer-row"><p class="composer-hint"><?= bilingual('يصل ردّك إلى دعم المنصة ومدير المحل.', 'Your reply goes to platform support and the shop manager.') ?></p>
                   <button type="submit" class="button button-primary button-small"><?= icon('send') ?><?= bilingual('إرسال الرد', 'Send reply') ?></button></div>
               </form>
+              <details>
+                <summary><?= bilingual('إرفاق لقطة شاشة', 'Attach screenshot') ?></summary>
+                <form id="support-screenshot-form" data-ticket-id="<?= (int) $t['id'] ?>">
+                  <label class="form-label" for="branch-screenshot"><?= bilingual('JPEG / PNG / WebP، حتى 3 MB', 'JPEG / PNG / WebP, up to 3 MB') ?></label>
+                  <input class="form-input" id="branch-screenshot" type="file" name="screenshot" accept="image/jpeg,image/png,image/webp" required>
+                  <button type="submit" class="button button-outline button-small"><?= bilingual('إرفاق', 'Attach') ?></button>
+                </form>
+              </details>
             <?php endif; ?>
           </footer>
         </article>
@@ -153,4 +173,4 @@ render_app_start($actor, '/support.php', 'Support');
     </section>
   </div>
 </div>
-<?php render_app_end(['/assets/js/employee-workflows.js']); ?>
+<?php render_app_end(['/assets/js/employee-workflows.js', '/assets/js/support-attachments.js']); ?>

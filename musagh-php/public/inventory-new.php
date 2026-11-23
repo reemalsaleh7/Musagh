@@ -94,4 +94,4 @@ render_page_header('إدخال سريع للقطع', 'Quick item entry',
   <?php render_items_review_table($settings, $types); ?>
 <?php endif; ?>
 <?php
-render_app_end($branch === null ? [] : ['/assets/js/item-types.js', '/assets/js/items-review.js', '/assets/js/inventory-new.js']);
+render_app_end($branch === null ? [] : ['/assets/js/item-types.js', '/assets/js/inventory-validation.js', '/assets/js/items-review.js', '/assets/js/inventory-new.js']);

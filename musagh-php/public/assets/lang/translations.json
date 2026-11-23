@@ -1606,5 +1606,41 @@
     "field.wrong_password": [
         "كلمة المرور غير صحيحة",
         "Incorrect password"
+    ],
+    "status.archived": [
+        "مؤرشفة",
+        "Archived"
+    ],
+    "err.ITEM_HAS_DEPENDENCIES": [
+        "لا يمكن أرشفة القطعة لارتباطها ببيع أو إرجاع أو تحويل أو طلب خصم مفتوح. تُحفظ السجلات المالية والتاريخية.",
+        "This item has a sale, return, active transfer or open discount request and cannot be archived. Financial and historical records are retained."
+    ],
+    "activity.item_archived": [
+        "أرشفة قطعة",
+        "Item archived"
+    ],
+    "activity.item_restored": [
+        "استعادة قطعة",
+        "Item restored"
+    ],
+    "activity.item_photo_removed": [
+        "إزالة صورة قطعة",
+        "Item photo removed"
+    ],
+    "activity.item_transfer_issue_reported": [
+        "الإبلاغ عن مشكلة تحويل للقطعة",
+        "Item transfer issue reported"
+    ],
+    "activity.transfer_issue_reported": [
+        "الإبلاغ عن مشكلة تحويل",
+        "Transfer issue reported"
+    ],
+    "activity.support_attachment_added": [
+        "إضافة لقطة شاشة للدعم",
+        "Support screenshot attached"
+    ],
+    "err.PHOTO_CHANGED": [
+        "تغيّرت صورة القطعة. أعد تحميل الصفحة قبل محاولة الإزالة.",
+        "The item photo changed. Reload the page before trying to remove it."
     ]
 }

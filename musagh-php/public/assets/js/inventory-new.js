@@ -8,7 +8,12 @@ const sharedForm = document.getElementById("shared-details-form");
 sharedForm.addEventListener("submit", function (event) {
   event.preventDefault();
   const shared = readForm(sharedForm);
-  const count = Math.min(50, Math.max(1, parseInt(shared.count, 10) || 1));
+  const count = Number(shared.count);
+  if (!/^\d+$/.test(shared.count) || count < 1 || count > 50
+      || document.querySelectorAll("#review-rows tr.item-row").length + count > 200) {
+    showToast(errorMessage("TOO_MANY_ROWS"), "error");
+    return;
+  }
   delete shared.count;
   if (shared.type === ADD_TYPE_VALUE) shared.type = "";   // "+ Add type" is a choice, not a type
 

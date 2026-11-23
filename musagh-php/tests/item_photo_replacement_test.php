@@ -28,6 +28,10 @@ function photo_test_database(): PDO
     if (getenv('MUSAGH_PHOTO_TESTS') !== '1') {
         throw new RuntimeException('Set MUSAGH_PHOTO_TESTS=1 to opt in to fixture writes');
     }
+    if (getenv('MUSAGH_MEMBER3_TESTS') === '1') {
+        require_once __DIR__ . '/member3_test_guard.php';
+        return member3_test_database();
+    }
     $config = load_config();
     $db = $config['database'] ?? [];
     if (($db['host'] ?? '') !== '127.0.0.1' || (int) ($db['port'] ?? 0) !== 5433
@@ -146,16 +150,21 @@ try {
     delete_unreferenced_item_photo_file($database, $photos[1]);
     photo_test_assert(is_file(get_photo_folder() . '/' . $photos[1]), 'cleanup preserves a referenced file');
 
-    // Inject an audit foreign-key failure after UPDATE, without changing schema or privileges.
+    // Invalid actors are now refused before persistence. Inject an audit failure with a valid actor,
+    // without changing schema/privileges, so the test still reaches the post-UPDATE rollback path.
     $invalid_actor = $account;
     $invalid_actor['id'] = 0;
-    photo_test_assert((int) $database->query('SELECT count(*) FROM accounts WHERE id = 0')->fetchColumn() === 0,
-        'audit failure injection uses a nonexistent actor');
+    photo_test_assert(inventory_live_actor($database, $invalid_actor) === null, 'live authorization rejects nonexistent actor');
     $audit_failed = false;
+    $original_ip = $_SERVER['REMOTE_ADDR'] ?? null;
     try {
-        set_item_photo($invalid_actor, $snapshot, $photos[2]);
-    } catch (PDOException $error) {
-        $audit_failed = $error->getCode() === '23503';
+        $_SERVER['REMOTE_ADDR'] = [];
+        set_item_photo($account, $snapshot, $photos[2]);
+    } catch (TypeError $error) {
+        $audit_failed = true;
+    } finally {
+        if ($original_ip === null) unset($_SERVER['REMOTE_ADDR']);
+        else $_SERVER['REMOTE_ADDR'] = $original_ip;
     }
     photo_test_assert($audit_failed, 'audit persistence failure is propagated');
     photo_test_assert(photo_test_item($database, $item_id)['photo_path'] === $photos[1]

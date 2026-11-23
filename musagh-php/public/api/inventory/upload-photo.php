@@ -11,7 +11,7 @@ require_post_method();
 $account = require_capability_api('register_inventory');
 require_valid_csrf_token();
 
-$item_id = ctype_digit((string) ($_POST['item_id'] ?? '')) ? (int) $_POST['item_id'] : 0;
+$item_id = inventory_read_id($_POST['item_id'] ?? null) ?? 0;
 $item = $item_id > 0 ? find_item_for_account($account, $item_id) : null;
 if ($item === null) {
     send_json(['error' => 'NOT_FOUND'], 404);

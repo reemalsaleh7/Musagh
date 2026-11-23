@@ -24,17 +24,18 @@ $types = list_item_types((int) $account['shop_id']);
 /** Reads the filter form (GET). Unknown values are ignored. */
 function read_inventory_filters(array $type_keys): array
 {
-    $status = $_GET['status'] ?? '';
-    $type = $_GET['type'] ?? '';
-    $karat = (int) ($_GET['karat'] ?? 0);
-    $branch = $_GET['branch'] ?? '';
+    $text = fn ($value) => is_string($value) ? trim($value) : '';
+    $status = $text($_GET['status'] ?? '');
+    $type = $text($_GET['type'] ?? '');
+    $karat = (int) $text($_GET['karat'] ?? '');
+    $branch = $text($_GET['branch'] ?? '');
     return [
         'status'    => in_array($status, ITEM_STATUSES, true) ? $status : null,
         'type'      => in_array($type, $type_keys, true) ? $type : null,
         'karat'     => in_array($karat, KARATS, true) ? $karat : null,
-        'branch_id' => ctype_digit((string) $branch) ? (int) $branch : null,
-        'search'    => mb_substr(trim((string) ($_GET['q'] ?? '')), 0, 60),
-        'page'      => max(1, (int) ($_GET['page'] ?? 1)),
+        'branch_id' => inventory_read_id($branch),
+        'search'    => mb_substr($text($_GET['q'] ?? ''), 0, 60),
+        'page'      => inventory_read_id($_GET['page'] ?? null) ?? 1,
     ];
 }
 

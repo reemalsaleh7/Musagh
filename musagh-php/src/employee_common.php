@@ -17,15 +17,35 @@ function employee_fail(string $code, int $status = 422): never
 /** Reload live permissions; mutations hold account/shop/branch share locks until commit. */
 function employee_actor(array $account, string $capability, bool $lock = false): array
 {
-    $sql = 'SELECT a.*, s.status AS shop_status, b.is_active AS branch_is_active
+    if ($lock) {
+        // Match manager account/branch changes: shop, then account/branch, then domain rows.
+        $shop = get_database_connection()->prepare('SELECT id FROM shops WHERE id = :id FOR SHARE');
+        $shop->execute(['id' => $account['shop_id']]);
+        if ($shop->fetchColumn() === false) employee_fail('FORBIDDEN', 403);
+    }
+    $sql = 'SELECT a.*, s.status AS shop_status
               FROM accounts a JOIN shops s ON s.id = a.shop_id
-              JOIN branches b ON b.id = a.branch_id AND b.shop_id = a.shop_id WHERE a.id = :id';
-    $statement = get_database_connection()->prepare($sql . ($lock ? ' FOR SHARE OF a, s, b' : ''));
+              WHERE a.id = :id';
+    $statement = get_database_connection()->prepare($sql . ($lock ? ' FOR SHARE OF a, s' : ''));
     $statement->execute(['id' => $account['id']]);
     $actor = $statement->fetch();
-    if (!$actor || $actor['role'] !== 'branch' || !account_may_sign_in($actor) || !account_can($actor, $capability)) {
+    if (!$actor || !in_array($actor['role'], ['branch', 'manager'], true)
+        || (int) $actor['shop_id'] !== (int) ($account['shop_id'] ?? 0)) {
         employee_fail('FORBIDDEN', 403);
     }
+    if ($actor['role'] === 'manager') {
+        // Resolve from the server session and this shop's branches, never a submitted branch/account value.
+        // Keep the real manager role/ID: branch context is not impersonation of the shared branch account.
+        require_once __DIR__ . '/navigation.php';
+        $branch = get_active_branch($actor, list_account_branches($actor));
+        $actor['branch_id'] = $branch['id'] ?? null;
+    }
+    $branch = get_database_connection()->prepare('SELECT is_active FROM branches WHERE id = :id AND shop_id = :shop'
+        . ($lock ? ' FOR SHARE' : ''));
+    $branch->execute(['id' => $actor['branch_id'], 'shop' => $actor['shop_id']]);
+    $actor['branch_is_active'] = $branch->fetchColumn() === true;
+    if (!account_may_sign_in($actor) || !account_can($actor, $capability)) employee_fail('FORBIDDEN', 403);
+    if (!$actor['branch_is_active']) employee_fail($actor['role'] === 'manager' ? 'NO_ACTIVE_BRANCH' : 'FORBIDDEN', 403);
     return $actor;
 }
 
@@ -40,6 +60,9 @@ function employee_id($value): int
 
 function employee_text(array $input, string $key, int $max, bool $required = false): string
 {
+    if (array_key_exists($key, $input) && (!is_string($input[$key]) || str_contains($input[$key], "\0") || !mb_check_encoding($input[$key], 'UTF-8'))) {
+        employee_fail('VALIDATION');
+    }
     $text = get_string_field($input, $key);
     if (($required && $text === '') || mb_strlen($text) > $max) {
         employee_fail('VALIDATION');

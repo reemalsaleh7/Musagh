@@ -15,6 +15,7 @@ require_valid_csrf_token();
 
 $data = read_json_body();
 $result = create_item_type($account, get_string_field($data, 'name_ar'), get_string_field($data, 'name_en'));
+if (isset($result['error'])) send_json(['error' => $result['error']], 403);
 send_validation_errors_if_any($result['errors'] ?? []);
 
 send_json(['type' => $result['type']]);

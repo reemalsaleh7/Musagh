@@ -9,6 +9,8 @@
 const MAX_PHOTO_BYTES = 3 * 1024 * 1024;   // 3 MB
 const PHOTO_TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
 
+class ItemPhotoChanged extends RuntimeException {}
+
 function get_photo_folder(): string
 {
     return __DIR__ . '/../storage/uploads/items';
@@ -18,19 +20,32 @@ function get_photo_folder(): string
  * Checks an uploaded photo by its real content (not its file name) and stores it.
  * Returns ['file_name' => ...] or ['error' => code].
  */
-function store_item_photo(array $upload, int $item_id): array
+function validate_item_image_upload(array $upload): array
 {
-    if ($upload['error'] === UPLOAD_ERR_INI_SIZE || $upload['size'] > MAX_PHOTO_BYTES) {
+    if (in_array($upload['error'] ?? null, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
         return ['error' => 'FILE_TOO_LARGE'];
     }
-    if ($upload['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($upload['tmp_name'])) {
+    if (($upload['error'] ?? null) !== UPLOAD_ERR_OK || !is_string($upload['tmp_name'] ?? null)
+        || !is_uploaded_file($upload['tmp_name'])) {
         return ['error' => 'FILE_MISSING'];
     }
-
+    $bytes = filesize($upload['tmp_name']);
+    if ($bytes === false || $bytes < 1 || $bytes > MAX_PHOTO_BYTES) {
+        return ['error' => $bytes > MAX_PHOTO_BYTES ? 'FILE_TOO_LARGE' : 'FILE_MISSING'];
+    }
     $mime_type = (new finfo(FILEINFO_MIME_TYPE))->file($upload['tmp_name']);
     $image_size = @getimagesize($upload['tmp_name']);
-    if (!isset(PHOTO_TYPES[$mime_type]) || $image_size === false) {
+    if (!isset(PHOTO_TYPES[$mime_type]) || $image_size === false || ($image_size['mime'] ?? '') !== $mime_type) {
         return ['error' => 'FILE_TYPE'];
+    }
+    return ['mime' => $mime_type, 'extension' => PHOTO_TYPES[$mime_type]];
+}
+
+function store_item_photo(array $upload, int $item_id): array
+{
+    $checked = validate_item_image_upload($upload);
+    if (isset($checked['error'])) {
+        return $checked;
     }
 
     $folder = get_photo_folder();
@@ -38,7 +53,7 @@ function store_item_photo(array $upload, int $item_id): array
         mkdir($folder, 0700, true);
     }
     // The file name is chosen by the server, never taken from the upload
-    $file_name = $item_id . '-' . bin2hex(random_bytes(6)) . '.' . PHOTO_TYPES[$mime_type];
+    $file_name = $item_id . '-' . bin2hex(random_bytes(6)) . '.' . $checked['extension'];
     if (!move_uploaded_file($upload['tmp_name'], $folder . '/' . $file_name)) {
         return ['error' => 'SERVER_ERROR'];
     }

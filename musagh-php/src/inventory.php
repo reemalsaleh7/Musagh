@@ -16,8 +16,9 @@ require_once __DIR__ . '/item_types.php';
 require_once __DIR__ . '/shop_settings.php';
 require_once __DIR__ . '/gold_rates.php';
 require_once __DIR__ . '/item_history.php';
+require_once __DIR__ . '/inventory_access.php';
 
-const ITEM_STATUSES = ['available', 'sold', 'in_transit', 'pending_inspection'];
+const ITEM_STATUSES = ['available', 'sold', 'in_transit', 'pending_inspection', 'archived'];
 const MAX_ITEMS_PER_BATCH = 200;
 const MAX_ITEM_WEIGHT_MG = 5000000;   // 5 kg: anything heavier is surely a typing mistake
 const ITEMS_PER_PAGE = 50;
@@ -49,7 +50,7 @@ function row_text(array $row, string $field): string
 /** Accepts "21", "21K" or "21k". */
 function read_karat(string $text): ?int
 {
-    $number = rtrim(strtolower($text), 'k');
+    $number = preg_replace('/k$/', '', strtolower($text));
     return ctype_digit($number) && in_array((int) $number, KARATS, true) ? (int) $number : null;
 }
 
@@ -85,6 +86,14 @@ function check_item_row(array $row, array $context): array
 {
     $settings = $context['settings'];
     $errors = [];
+    foreach (ITEM_ROW_FIELDS as $field) {
+        if (array_key_exists($field, $row) && !is_string($row[$field]) && !is_int($row[$field]) && !is_float($row[$field])) {
+            $errors[$field] = 'invalid_choice';
+        }
+        if (is_string($row[$field] ?? null) && (str_contains($row[$field], "\0") || !mb_check_encoding($row[$field], 'UTF-8'))) {
+            $errors[$field] = 'invalid_choice';
+        }
+    }
 
     $type = resolve_item_type(row_text($row, 'type'), $context['type_lookup']);
     if ($type === null) {
@@ -250,6 +259,9 @@ function register_items(array $account, int $branch_id, array $rows, string $ide
     if (!account_can($account, 'register_inventory') || !account_can_act_on_branch($account, $branch_id)) {
         return ['status' => 403, 'body' => ['error' => 'FORBIDDEN']];
     }
+    if (!array_is_list($rows)) {
+        return ['status' => 422, 'body' => ['error' => 'VALIDATION']];
+    }
     if ($rows === [] || count($rows) > MAX_ITEMS_PER_BATCH) {
         return ['status' => 422, 'body' => ['error' => $rows === [] ? 'EMPTY_BATCH' : 'TOO_MANY_ROWS']];
     }
@@ -260,6 +272,11 @@ function register_items(array $account, int $branch_id, array $rows, string $ide
     $database->beginTransaction();
 
     try {
+        $account = inventory_live_actor($database, $account);
+        if ($account === null || !account_can_act_on_branch($account, $branch_id)) {
+            $database->rollBack();
+            return ['status' => 403, 'body' => ['error' => 'FORBIDDEN']];
+        }
         $branch = $database->prepare('SELECT id FROM branches WHERE id = :id AND shop_id = :shop AND is_active FOR SHARE');
         $branch->execute(['id' => $branch_id, 'shop' => $account['shop_id']]);
         if ($branch->fetchColumn() === false) {
@@ -369,11 +386,13 @@ function list_items(array $account, array $filters): array
         }
     }
 
-    $conditions = ['i.branch_id IN (' . implode(',', array_fill(0, count($branch_ids), '?')) . ')'];
-    $params = $branch_ids;
+    $conditions = ['i.shop_id = ?', 'i.branch_id IN (' . implode(',', array_fill(0, count($branch_ids), '?')) . ')'];
+    $params = array_merge([$account['shop_id']], $branch_ids);
     if ($filters['status'] !== null) {
         $conditions[] = 'i.status = ?';
         $params[] = $filters['status'];
+    } else {
+        $conditions[] = "i.status <> 'archived'";
     }
     if ($filters['type'] !== null) {
         $conditions[] = 'i.item_type = ?';
@@ -393,8 +412,9 @@ function list_items(array $account, array $filters): array
 
     $count = $database->prepare("SELECT COUNT(*) FROM items i WHERE {$where}");
     $count->execute($params);
-
-    $offset = (max(1, $filters['page']) - 1) * ITEMS_PER_PAGE;
+    $total = (int) $count->fetchColumn();
+    $page = min(max(1, (int) ceil($total / ITEMS_PER_PAGE)), max(1, (int) $filters['page']));
+    $offset = ($page - 1) * ITEMS_PER_PAGE;
     $statement = $database->prepare(
         "SELECT i.*, b.name_ar AS branch_name_ar, b.name_en AS branch_name_en
            FROM items i JOIN branches b ON b.id = i.branch_id
@@ -404,7 +424,7 @@ function list_items(array $account, array $filters): array
     );
     $statement->execute($params);
 
-    return ['items' => $statement->fetchAll(), 'total' => (int) $count->fetchColumn()];
+    return ['items' => $statement->fetchAll(), 'total' => $total];
 }
 
 /** One item, but only if it is in a branch the account may see (null otherwise). */
@@ -417,9 +437,9 @@ function find_item_for_account(array $account, int $item_id): ?array
     $statement = get_database_connection()->prepare(
         'SELECT i.*, b.name_ar AS branch_name_ar, b.name_en AS branch_name_en
            FROM items i JOIN branches b ON b.id = i.branch_id
-          WHERE i.id = ? AND i.branch_id IN (' . implode(',', array_fill(0, count($branch_ids), '?')) . ')'
+          WHERE i.id = ? AND i.shop_id = ? AND b.shop_id = i.shop_id AND i.branch_id IN (' . implode(',', array_fill(0, count($branch_ids), '?')) . ')'
     );
-    $statement->execute(array_merge([$item_id], $branch_ids));
+    $statement->execute(array_merge([$item_id, $account['shop_id']], $branch_ids));
     $row = $statement->fetch();
     return $row === false ? null : $row;
 }
@@ -438,10 +458,11 @@ function find_items_for_account(array $account, array $item_ids): array
 }
 
 /**
- * Takes ownership of a newly uploaded file. Only the ID from the earlier item lookup is used:
- * its current branch and previous photo must be read again under the row lock.
+ * Takes ownership of a newly uploaded file, or removes the displayed photo when the path is null.
+ * Only the ID from the earlier lookup is used: ownership and the current photo are read again
+ * under the row lock. Removal must match the displayed version so it cannot erase a newer upload.
  */
-function set_item_photo(array $account, array $item, string $photo_file_name): bool
+function set_item_photo(array $account, array $item, ?string $photo_file_name, ?string $expected_photo_version = null): bool
 {
     require_once __DIR__ . '/item_photos.php';
 
@@ -456,22 +477,32 @@ function set_item_photo(array $account, array $item, string $photo_file_name): b
         }
         $database->beginTransaction();
         $owns_transaction = true;
+        $actor = inventory_live_actor($database, $account);
 
         $statement = $database->prepare('SELECT * FROM items WHERE id = :id FOR UPDATE');
         $statement->execute(['id' => $item['id']]);
         $current = $statement->fetch();
-        if ($current === false || !account_can($account, 'register_inventory')
-            || (int) $current['shop_id'] !== (int) $account['shop_id']
-            || !account_can_act_on_branch($account, (int) $current['branch_id'])) {
+        if ($current === false || $actor === null || $current['status'] === 'archived'
+            || !inventory_item_is_authorized($database, $actor, $current)) {
             $database->rollBack();
             delete_item_photo_file($photo_file_name);
             return false;
         }
 
-        $database->prepare('UPDATE items SET photo_path = :path WHERE id = :id')
+        if ($photo_file_name === null) {
+            if ($current['photo_path'] === null) {
+                $database->commit();
+                return true; // A repeated removal is already complete; do not fabricate an audit event.
+            }
+            if ($expected_photo_version === null || !hash_equals(hash('sha256', $current['photo_path']), $expected_photo_version)) {
+                throw new ItemPhotoChanged('PHOTO_CHANGED');
+            }
+        }
+
+        $database->prepare('UPDATE items SET photo_path = :path, updated_at = now() WHERE id = :id')
             ->execute(['path' => $photo_file_name, 'id' => $current['id']]);
         log_activity(['branch_id' => $current['branch_id']] + $account,
-            'item_photo_changed', 'item', (string) $current['id'], $current['code']);
+            $photo_file_name === null ? 'item_photo_removed' : 'item_photo_changed', 'item', (string) $current['id'], $current['code']);
         $commit_attempted = true;
         $database->commit();
     } catch (Throwable $error) {
@@ -564,15 +595,31 @@ function update_item(array $account, int $item_id, array $new, array $types): ar
     $database = get_database_connection();
     $database->beginTransaction();
     try {
+        $actor = inventory_live_actor($database, $account);
         // Lock the row so a sale or transfer cannot happen while it is being edited
         $statement = $database->prepare('SELECT * FROM items WHERE id = :id FOR UPDATE');
         $statement->execute(['id' => $item_id]);
         $old = $statement->fetch();
+        if ($old === false || $actor === null || !inventory_item_is_authorized($database, $actor, $old)) {
+            $database->rollBack();
+            return ['error' => 'NOT_FOUND'];
+        }
         if ($old === false || !item_can_be_edited($old)) {
             $database->rollBack();
             return ['error' => 'ITEM_NOT_EDITABLE'];
         }
 
+        // Only validated item fields can be written. Keep the CURRENT locked cost for branch employees,
+        // not the endpoint's earlier snapshot (a manager may have updated it while this request waited).
+        $allowed = ['item_type', 'karat', 'weight_mg', 'cost_fils', 'making_basis', 'making_value', 'fees_fils',
+            'description_ar', 'description_en', 'supplier'];
+        if (array_diff(array_keys($new), $allowed) !== []) {
+            $database->rollBack();
+            return ['error' => 'VALIDATION'];
+        }
+        if (!account_can($actor, 'view_cost')) {
+            $new['cost_fils'] = $old['cost_fils'];
+        }
         $changed = [];
         foreach ($new as $column => $value) {
             if ((string) $old[$column] !== (string) $value) {

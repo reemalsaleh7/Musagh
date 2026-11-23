@@ -32,8 +32,15 @@ render_page_header('التحويلات بين الفروع', 'Interbranch transf
 <?php foreach ($list['rows'] as $transfer): ?><tr>
   <td><?= escape_html($transfer['code']) ?><br><?= employee_time($transfer['dispatched_at']) ?></td>
   <td><?= bilingual_field($transfer, 'from_name') ?> → <?= bilingual_field($transfer, 'to_name') ?></td><td><?= status_badge('trf', $transfer['status']) ?></td>
-  <td><?php if ((int) $transfer['to_branch_id'] === (int) $account['branch_id'] && in_array($transfer['status'], ['in_transit', 'issue_reported'], true)): ?>
+  <td><?php if ((int) $transfer['to_branch_id'] === (int) $account['branch_id'] && $transfer['status'] === 'in_transit'): ?>
     <form class="employee-operation" data-operation="receive"><input type="hidden" name="transfer_id" value="<?= (int) $transfer['id'] ?>"><?php employee_submit('تأكيد الاستلام', 'Confirm receipt'); ?></form>
+    <form class="employee-operation" data-operation="transfer_issue">
+      <input type="hidden" name="transfer_id" value="<?= (int) $transfer['id'] ?>">
+      <label><?= bilingual('وصف مشكلة الاستلام', 'Receiving issue') ?><textarea class="form-input" name="reason" required maxlength="500"></textarea></label>
+      <?php employee_submit('إبلاغ المدير بمشكلة', 'Report issue to manager'); ?>
+    </form>
+  <?php elseif ($transfer['status'] === 'issue_reported'): ?>
+    <p><?= bilingual('بانتظار قرار المدير', 'Awaiting manager resolution') ?></p><p><?= escape_html($transfer['issue_reason'] ?? '') ?></p>
   <?php elseif ($transfer['received_at']): ?><?= employee_time($transfer['received_at']) ?><?php endif; ?></td>
 </tr><?php endforeach; ?></tbody></table><?php employee_empty($list); employee_pagination($list); ?></section>
 <?php render_app_end(['/assets/js/employee-workflows.js']); ?>
