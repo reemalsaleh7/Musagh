@@ -12,7 +12,7 @@ function element() {
     replaceChildren() { this.children = []; }, append(child) { this.children.push(child); }, focus() {}, select() {},
     querySelectorAll() { return []; }, querySelector() { return this.button ||= element(); } };
 }
-function page({ sales = false, forms = [], storage = new Map() } = {}) {
+function page({ sales = false, forms = [], storage = new Map(), display = true } = {}) {
   const elements = new Map();
   const document = {
     events: {}, addEventListener(n, f) { this.events[n] = f; },
@@ -20,6 +20,7 @@ function page({ sales = false, forms = [], storage = new Map() } = {}) {
     createElement: () => element(),
     getElementById(id) {
       if (id === "sale-scan" && !sales) return null;
+      if (id === "sale-display-open" && !display) return null;
       if (!elements.has(id)) elements.set(id, element());
       return elements.get(id);
     },
@@ -53,6 +54,35 @@ test("operation retry keys survive failure/reload and separate payloads", async 
   const key = p.context.employeePending(data).key;
   assert.equal(page({ storage }).context.employeePending(data).key, key);
   assert.notEqual(p.context.employeePending({ ...data, description: "Changed" }).key, key);
+});
+
+test("sales initializes and checks out when customer display is disabled", async () => {
+  const p = page({ sales: true, display: false });
+  const calls = [];
+  p.context.postJson = async (url, data) => {
+    calls.push(data);
+    return { ok: true, data: data.operation === "scan" ? { item } : data.operation === "quote" ? quote : { sale_id: 13 } };
+  };
+  p.elements.get("sale-scan").elements.code.value = item.code;
+  await p.elements.get("sale-scan").events.submit(event); await settle();
+  p.elements.get("sale-checkout").fields = { payment_method: "cash" };
+  await p.elements.get("sale-checkout").events.submit(event);
+  assert.equal(calls.filter(x => x.operation === "checkout").length, 1);
+  assert.equal(p.context.window.location.href, "/invoice.php?id=13");
+});
+
+test("card checkout requires a payment reference before sending", async () => {
+  const p = page({ sales: true, display: false });
+  const calls = [];
+  p.context.postJson = async (url, data) => {
+    calls.push(data); return { ok: true, data: data.operation === "scan" ? { item } : quote };
+  };
+  p.elements.get("sale-scan").elements.code.value = item.code;
+  await p.elements.get("sale-scan").events.submit(event); await settle();
+  p.elements.get("sale-checkout").fields = { payment_method: "card", payment_reference: "" };
+  await p.elements.get("sale-checkout").events.submit(event);
+  assert.equal(calls.filter(x => x.operation === "checkout").length, 0);
+  assert.equal(p.errors.at(-1), "PAYMENT_INVALID");
 });
 test("network retry reuses operation key; success clears it", async () => {
   const p = page(); const calls = [];

@@ -46,6 +46,7 @@ render_page_header('البيع والتسعير', 'Sales & Pricing');
 </section>
 <?php endif; ?>
 
+<?php if (!$display_enabled): ?><p><button type="button" class="button button-outline" id="sale-cancel"><?= bilingual('إلغاء البيع', 'Cancel sale') ?></button></p><?php endif; ?>
 <section class="panel sale-section" aria-labelledby="sale-cart-title">
   <h2 class="sale-section-title" id="sale-cart-title"><?= bilingual('السلة', 'Cart') ?></h2>
   <form id="sale-scan" class="sale-scan">

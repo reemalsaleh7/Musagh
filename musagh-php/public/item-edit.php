@@ -13,7 +13,7 @@ require_once __DIR__ . '/../src/views/item_type_views.php';
 require_once __DIR__ . '/../src/inventory.php';
 
 $account = require_capability_page('register_inventory');
-$item_id = ctype_digit((string) ($_GET['id'] ?? '')) ? (int) $_GET['id'] : 0;
+$item_id = inventory_read_id($_GET['id'] ?? null) ?? 0;
 $item = $item_id > 0 ? find_item_for_account($account, $item_id) : null;
 
 if ($item === null || !item_can_be_edited($item)) {
@@ -125,4 +125,4 @@ render_page_header('تعديل القطعة ' . $item['code'], 'Edit item ' . $i
 <?php
 render_item_types_data($types);
 render_item_type_dialog();
-render_app_end(['/assets/js/item-types.js', '/assets/js/item-edit.js']);
+render_app_end(['/assets/js/item-types.js', '/assets/js/inventory-validation.js', '/assets/js/item-edit.js']);

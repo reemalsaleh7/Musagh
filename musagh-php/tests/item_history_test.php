@@ -17,6 +17,10 @@ function history_test_database(): PDO
     if (getenv('MUSAGH_HISTORY_TESTS') !== '1') {
         throw new RuntimeException('Refusing writes without MUSAGH_HISTORY_TESTS=1');
     }
+    if (getenv('MUSAGH_MEMBER3_TESTS') === '1') {
+        require_once __DIR__ . '/member3_test_guard.php';
+        return member3_test_database();
+    }
     $db = load_config()['database'] ?? [];
     if (($db['host'] ?? '') !== '127.0.0.1' || (int) ($db['port'] ?? 0) !== 5433
         || ($db['name'] ?? '') !== 'musagh' || ($db['user'] ?? '') !== 'musagh_app') {

@@ -17,6 +17,12 @@ function employee_fail(string $code, int $status = 422): never
 /** Reload live permissions; mutations hold account/shop/branch share locks until commit. */
 function employee_actor(array $account, string $capability, bool $lock = false): array
 {
+    if ($lock) {
+        // Match manager account/branch changes: shop, then account/branch, then domain rows.
+        $shop = get_database_connection()->prepare('SELECT id FROM shops WHERE id = :id FOR SHARE');
+        $shop->execute(['id' => $account['shop_id']]);
+        if ($shop->fetchColumn() === false) employee_fail('FORBIDDEN', 403);
+    }
     $sql = 'SELECT a.*, s.status AS shop_status, b.is_active AS branch_is_active
               FROM accounts a JOIN shops s ON s.id = a.shop_id
               JOIN branches b ON b.id = a.branch_id AND b.shop_id = a.shop_id WHERE a.id = :id';
@@ -40,6 +46,9 @@ function employee_id($value): int
 
 function employee_text(array $input, string $key, int $max, bool $required = false): string
 {
+    if (array_key_exists($key, $input) && (!is_string($input[$key]) || str_contains($input[$key], "\0") || !mb_check_encoding($input[$key], 'UTF-8'))) {
+        employee_fail('VALIDATION');
+    }
     $text = get_string_field($input, $key);
     if (($required && $text === '') || mb_strlen($text) > $max) {
         employee_fail('VALIDATION');

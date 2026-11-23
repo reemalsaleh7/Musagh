@@ -1,7 +1,7 @@
 /* Employee-only forms. Retain operation keys after uncertain network results. */
 function employeePendingSlot(data) {
   return "musagh.employee.pending." + window.location.pathname + "." + data.operation + "."
-    + (data.transfer_id || data.return_id || data.sale_line_id || "new");
+    + (data.transfer_id || data.return_id || data.sale_line_id || data.ticket_id || data.item_id || "new");
 }
 const employeePendingMemory = new Map();
 function employeePending(data) {
@@ -29,10 +29,11 @@ function employeeFormData(form) {
   return data;
 }
 // send: postJson, or (sales page) CustomerDisplay.request, which also updates this tab's customer display
-async function employeeCall(data, mutating = false, pending = null, send = postJson) {
+async function employeeCall(data, mutating = false, pending = null, send = postJson, onError = null) {
   const record = mutating ? (pending || employeePending(data)) : null;
   const result = await send("/api/employee.php", record ? { ...data, idempotency_key: record.key } : data);
   if (!result.ok) {
+    if (onError) onError(result.data.error);
     showToast(errorMessage(result.data.error), "error");
     return null;
   }
@@ -43,14 +44,19 @@ document.querySelectorAll("form.employee-operation").forEach(form => {
   let busy = false;
   form.addEventListener("submit", async event => {
     event.preventDefault();
+    if (form.dataset.confirm === "photo" && !window.confirm(tx("إزالة صورة القطعة؟", "Remove this item's photo?"))) return;
     if (busy) return;
     busy = true;
     const button = form.querySelector("[type=submit]");
     button.disabled = true;
     const data = { operation: form.dataset.operation, ...employeeFormData(form) };
+    const errorBox = form.querySelector("[data-operation-error]");
+    if (errorBox) errorBox.textContent = "";
     let succeeded = false;
     try {
-      const result = await employeeCall(data, true);
+      const result = await employeeCall(data, true, null, postJson, code => {
+        if (errorBox) errorBox.textContent = errorMessage(code);
+      });
       if (result) {
         succeeded = true;
         window.location.href = data.operation === "support_create" ? "/support.php?id=" + result.ticket_id : window.location.href;
@@ -69,7 +75,7 @@ const scanForm = document.getElementById("sale-scan");
 if (scanForm) {
   // Customer display of THIS tab (customer-display-cashier.js). Quotes and checkout go through it so the
   // server shows the same calculation on the display; without an open display they are plain requests.
-  const display = typeof CustomerDisplay !== "undefined" ? CustomerDisplay : null;
+  const display = document.getElementById("sale-display-open") && typeof CustomerDisplay !== "undefined" ? CustomerDisplay : null;
   const sendSales = (url, body) => (display ? display.request(url, body) : postJson(url, body));   // Looked up at call time
   const cart = new Map();
   let quote = null;
@@ -140,7 +146,7 @@ if (scanForm) {
   try { lastCheckout = JSON.parse(sessionStorage.getItem(checkoutSlot)); } catch {}
   retryButton.hidden = !lastCheckout;
   const money = fils => (Number(fils) / 1000).toFixed(3) + " " + tx("د.ب", "BHD");
-  const validAmount = text => /^\d{0,9}(\.\d{0,3})?$/.test(text.trim());
+  const validAmount = text => /^(?:\d{1,9}(\.\d{1,3})?)?$/.test(text.trim());
   const request = () => ({
     item_ids: Array.from(cart.keys()),
     line_discounts: Array.from(cart.values()).map(item => ({
@@ -562,7 +568,13 @@ if (scanForm) {
       return;
     }
     // The server checks every discount and approval again; scanning never reaches this point (only this button does)
-    await submitCheckout({ operation: "checkout", ...request(), quote_key: quote.quote_key, ...employeeFormData(checkout) });
+    const payment = employeeFormData(checkout);
+    if (!["cash", "card", "bank_transfer"].includes(payment.payment_method)
+        || (payment.payment_method !== "cash" && !(payment.payment_reference || "").trim())) {
+      showToast(errorMessage("PAYMENT_INVALID"), "error");
+      return;
+    }
+    await submitCheckout({ operation: "checkout", ...request(), quote_key: quote.quote_key, ...payment });
   });
   retryButton.addEventListener("click", async () => { if (lastCheckout) await submitCheckout(lastCheckout.data, lastCheckout); });
   document.addEventListener("languagechange", renderCart);

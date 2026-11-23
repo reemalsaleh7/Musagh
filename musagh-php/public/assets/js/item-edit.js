@@ -21,6 +21,13 @@ editForm.addEventListener("submit", async function (event) {
   if (button.disabled) return;
   button.disabled = true;
   clearFieldErrors(editForm);
+  const errors = validateInventoryValues(readForm(editForm), !editForm.elements.cost_bhd);
+  if (Object.keys(errors).length) {
+    showFieldErrors(editForm, errors);
+    showToast(errorMessage("VALIDATION"), "error");
+    button.disabled = false;
+    return;
+  }
 
   let result = await sendItemChanges(false);
   if (result.data.error === "COST_NEEDS_CONFIRMATION") {

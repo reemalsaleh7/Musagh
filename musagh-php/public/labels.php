@@ -12,7 +12,10 @@ require_once __DIR__ . '/../src/inventory.php';
 require_once __DIR__ . '/../src/barcode.php';
 
 $account = require_capability_page('view_inventory');
-$requested_ids = array_filter(array_map('intval', explode(',', (string) ($_GET['ids'] ?? ''))), fn ($id) => $id > 0);
+$raw_ids = $_GET['ids'] ?? '';
+$valid_ids = is_string($raw_ids) && ($raw_ids === '' || preg_match('/^[0-9]{1,18}(,[0-9]{1,18}){0,199}$/D', $raw_ids));
+if (!$valid_ids) http_response_code(400);
+$requested_ids = $valid_ids && $raw_ids !== '' ? array_filter(explode(',', $raw_ids), fn ($id) => inventory_read_id($id) !== null) : [];
 $items = find_items_for_account($account, $requested_ids);   // Items of other branches are silently left out
 $shop = get_account_shop($account);
 $just_saved = ($_GET['new'] ?? '') === '1';
@@ -23,6 +26,8 @@ render_page_header('ملصقات الباركود', 'Barcode labels',
     '<a class="button button-outline" href="/inventory.php">' . translated('nav.inventory') . '</a>'
     . ($items === [] ? '' : '<button type="button" class="button button-primary" onclick="window.print()">' . icon('scan-barcode') . translated('common.print') . '</button>'));
 ?>
+
+<?php if (!$valid_ids): ?><p class="panel"><?= bilingual('قائمة رموز القطع غير صحيحة أو تتجاوز 200 قطعة.', 'Invalid item identifier list, or more than 200 items requested.') ?></p><?php endif; ?>
 
 <?php if ($just_saved && $items !== []): ?>
   <div class="note success-note no-print">

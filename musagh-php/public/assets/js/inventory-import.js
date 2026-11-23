@@ -13,6 +13,11 @@ importForm.addEventListener("submit", async function (event) {
     showToast(errorMessage("FILE_MISSING"), "error", "review-check");
     return;
   }
+  const file = fileInput.files[0];
+  if (file.size > 2 * 1024 * 1024 || !/\.(csv|xlsx)$/i.test(file.name)) {
+    showToast(errorMessage(file.size > 2 * 1024 * 1024 ? "FILE_TOO_LARGE" : "FILE_TYPE"), "error", "review-check");
+    return;
+  }
   const button = importForm.querySelector("[type='submit']");
   if (button.disabled) return;   // Already reading (double click)
 

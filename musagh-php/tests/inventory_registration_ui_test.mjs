@@ -40,6 +40,7 @@ function page(storage = new Map(), pathname = "/inventory-new.php") {
     showToast() {},
     errorMessage: code => code,
   });
+  vm.runInContext(readFileSync(new URL('../public/assets/js/inventory-validation.js', import.meta.url), 'utf8'), context);
   vm.runInContext(script, context);
   context.getReviewRows = () => structuredClone(rows);
   context.showRowMessages = () => 0;

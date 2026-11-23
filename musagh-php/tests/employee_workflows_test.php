@@ -11,6 +11,10 @@ require_once __DIR__ . '/../src/employee_stock.php';
 function emp_db(): PDO
 {
     if (getenv('EMPLOYEE_TESTS') !== '1') { throw new RuntimeException('EMPLOYEE_TESTS=1 required'); }
+    if (getenv('MUSAGH_MEMBER3_TESTS') === '1') {
+        require_once __DIR__ . '/member3_test_guard.php';
+        return member3_test_database();
+    }
     $d = load_config()['database'] ?? [];
     $data = getenv('HOME') . '/.local/share/musagh/postgresql18/data';
     $p = is_readable($data . '/postmaster.pid') ? file($data . '/postmaster.pid', FILE_IGNORE_NEW_LINES) : [];
