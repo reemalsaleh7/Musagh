@@ -9,6 +9,8 @@
 const MAX_PHOTO_BYTES = 3 * 1024 * 1024;   // 3 MB
 const PHOTO_TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
 
+class ItemPhotoChanged extends RuntimeException {}
+
 function get_photo_folder(): string
 {
     return __DIR__ . '/../storage/uploads/items';

@@ -1502,5 +1502,9 @@
     "activity.support_reply_added": [
         "إضافة رد على طلب دعم",
         "Support reply added"
+    ],
+    "err.PHOTO_CHANGED": [
+        "تغيّرت صورة القطعة. أعد تحميل الصفحة قبل محاولة الإزالة.",
+        "The item photo changed. Reload the page before trying to remove it."
     ]
 }
