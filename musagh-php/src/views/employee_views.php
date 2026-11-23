@@ -2,15 +2,23 @@
 require_once __DIR__ . '/../employee_stock.php';
 require_once __DIR__ . '/app_shell.php';
 
-/** Replace only employee placeholders; manager/admin workflows are left to teammates. */
+/** Implemented shop workflows: branch accounts use their own branch, managers the selected branch. */
 function employee_page(string $capability, string $path, string $title_key): array
 {
     $account = require_capability_page($capability);
-    if ($account['role'] !== 'branch') {
-        render_coming_soon_page($account, $path, $title_key);
+    try {
+        return employee_actor($account, $capability);
+    } catch (EmployeeWorkflowError $error) {
+        http_response_code($error->http_status);
+        render_app_start($account, $path, t($title_key));
+        echo '<div class="panel" role="alert">';
+        echo $error->getMessage() === 'NO_ACTIVE_BRANCH'
+            ? bilingual('اختر فرعًا نشطًا من قائمة الفروع للمتابعة.', 'Select an active branch from the branch menu to continue.')
+            : bilingual('لا تملك صلاحية الوصول إلى هذه الصفحة.', 'You do not have permission to access this page.');
+        echo '</div>';
+        render_app_end();
         exit;
     }
-    return employee_actor($account, $capability);
 }
 
 function employee_money($fils): string
