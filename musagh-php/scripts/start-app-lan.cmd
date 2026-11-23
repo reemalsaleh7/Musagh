@@ -43,4 +43,7 @@ set "MUSAGH_DEV_TOOLS="
 echo Cashier (this laptop):  http://localhost:8000
 echo Customer display link:  created in Sales ^> "Link another device" (QR code), on %MUSAGH_LAN_ORIGIN%
 echo.
-"C:\xampp\php\php.exe" -S 0.0.0.0:8000 -t "%~dp0..\public" "%~dp0dev_router.php"
+rem Logo resizing needs the GD image extension: load it for this server if php.ini does not.
+set "PHP_GD="
+"C:\xampp\php\php.exe" -m | findstr /x /i "gd" >nul || set "PHP_GD=-d extension=gd"
+"C:\xampp\php\php.exe" %PHP_GD% -S 0.0.0.0:8000 -t "%~dp0..\public" "%~dp0dev_router.php"

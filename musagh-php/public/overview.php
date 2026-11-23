@@ -112,9 +112,7 @@ ob_start(); ?>
 $header_actions = (string) ob_get_clean();
 
 render_app_start($account, '/overview.php', 'Overview');
-render_page_header('لوحة المدير', 'Manager dashboard',
-    'نظرة عامة على المخزون والفروع والمبيعات والنشاط في محلك.', 'An overview of your shop\'s inventory, branches, sales and activity.',
-    $header_actions);
+render_page_header('لوحة المدير', 'Manager dashboard', '', '', $header_actions);
 ?>
 
 <p class="muted-text small-text" id="dashboard-scope">
@@ -130,95 +128,131 @@ render_page_header('لوحة المدير', 'Manager dashboard',
   </div>
 <?php endif; ?>
 
-<!-- ---------- Key numbers ---------- -->
-<section class="dashboard-stats section" aria-label="<?= tx('الأرقام الرئيسية', 'Key numbers') ?>" data-ar-title="الأرقام الرئيسية" data-en-title="Key numbers">
+<?php
+/** A compact figure inside a section (same value / hint markup as the stat cards, so every figure keeps its id). */
+function render_mini_stat(string $id, string $label_ar, string $label_en, string $value_html, string $hint_html = '', string $tone = ''): void
+{
+    echo '<div class="mini-stat" id="' . escape_html($id) . '">' . bilingual($label_ar, $label_en, 'div', 'mini-stat-label')
+        . '<div class="stat-card-value num">' . $value_html . '</div>'
+        . ($hint_html === '' ? '' : '<div class="stat-card-hint' . ($tone === '' ? '' : ' stat-card-hint-' . escape_html($tone)) . '">' . $hint_html . '</div>')
+        . '</div>';
+}
+$waiting = $pending['discounts'] + $pending['returns'] + $pending['transfer_issues'] + $pending['inspection'];
+$period_label = REPORT_PERIOD_LABELS[$period['key']];
+?>
+<!-- ---------- The four key numbers ---------- -->
+<section class="dashboard-stats dashboard-stats-4 dashboard-key section" aria-label="<?= tx('الأرقام الرئيسية', 'Key numbers') ?>" data-ar-title="الأرقام الرئيسية" data-en-title="Key numbers">
   <?php
-  render_stat_card('package', 'قطع متاحة في المخزون', 'Items in stock',
+  render_stat_card('package', 'القطع المتاحة', 'Items available',
       '<span class="ltr">' . $inventory['available_count'] . '</span>',
       count_html($inventory['in_transit_count'], 'في الطريق', 'in transit') . ' · '
       . count_html($inventory['pending_inspection_count'], 'بانتظار الفحص', 'awaiting inspection'),
       '', 'stat-items');
-
-  render_stat_card('scale', 'إجمالي وزن الذهب', 'Total gold weight', weight_html($inventory['available_weight_mg']),
-      bilingual('للقطع المتاحة في المخزون', 'Of the items in stock'), '', 'stat-weight');
-
-  if ($gold_value['value_fils'] === null) {
-      render_stat_card('coins', 'القيمة التقديرية للذهب', 'Estimated gold value', '—',
-          bilingual('لا يتوفر سعر ذهب بعد', 'No gold rate is available yet'), 'danger', 'stat-gold-value');
-  } else {
-      $is_fresh = $gold_value['rate_status'] === 'fresh';
-      render_stat_card('coins', 'القيمة التقديرية للذهب', 'Estimated gold value', money_html($gold_value['value_fils']),
-          $is_fresh
-              ? bilingual('قيمة الذهب الخام بالسعر الحالي (بدون المصنعية والضريبة)', 'Raw gold value at the current rate (no making charges or VAT)')
-              : bilingual('بآخر سعر محفوظ، وهو قديم', 'At the last saved rate, which is out of date'),
-          $is_fresh ? '' : 'warning', 'stat-gold-value');
-  }
-
-  if ($can_view_cost) {
-      render_stat_card('receipt-text', 'تكلفة المخزون', 'Inventory cost', money_html($inventory['available_cost_fils']),
-          bilingual('سعر الشراء للقطع المتاحة', 'Purchase cost of the items in stock'), '', 'stat-cost');
-  }
-
+  // Today only: the period filter never changes this card
   render_stat_card('scan-barcode', 'مبيعات اليوم', 'Sales today',
       $sales['today_count'] === 0 ? '<span class="ltr">0</span>' : money_html($sales['today_total_fils']),
       $sales['all_count'] === 0
           ? bilingual('لا توجد مبيعات مسجلة بعد', 'No sales recorded yet')
-          : count_html($sales['today_count'], 'فاتورة', 'invoices') . ' · ' . weight_html($sales['today_weight_mg']) . ' ' . bilingual('ذهب', 'gold'),
+          : count_html($sales['today_count'], 'فاتورة', 'invoices') . ' · ' . weight_html($sales['today_weight_mg']) . ' ' . bilingual('ذهب', 'gold')
+            . ' · ' . bilingual('اليوم فقط', 'today only'),
       '', 'stat-sales-today');
-
-  $waiting = $pending['discounts'] + $pending['returns'] + $pending['transfer_issues'] + $pending['inspection'];
-  render_stat_card('clock', 'بانتظار الموافقة', 'Awaiting approval', '<span class="ltr">' . $waiting . '</span>',
+  render_stat_card('receipt-text', 'صافي مبيعات الفترة', 'Net sales in the period', money_html($period_sales['net_fils']),
+      bilingual($period_label[0] . ' · حسب الفلتر', $period_label[1] . ' · follows the filter'),
+      $period_sales['net_fils'] < 0 ? 'warning' : '', 'stat-net-sales');
+  render_stat_card('clock', 'الطلبات المنتظرة', 'Waiting requests', '<span class="ltr">' . $waiting . '</span>',
       count_html($pending['discounts'], 'خصم', 'discounts') . ' · ' . count_html($pending['returns'], 'إرجاع', 'returns') . ' · '
       . count_html($pending['transfers'], 'تحويل في الطريق', 'transfers in transit')
       . ($pending['transfer_issues'] > 0 ? ' · ' . count_html($pending['transfer_issues'], 'مشكلة تحويل', 'transfer issues') : '')
       . ($pending['inspection'] > 0 ? ' · ' . count_html($pending['inspection'], 'بانتظار الفحص', 'awaiting inspection') : '')
       . ' · <a class="small-link" href="/approvals.php">' . bilingual('مراجعة الطلبات', 'Review requests') . '</a>',
       $waiting > 0 ? 'warning' : '', 'stat-pending');
-
-  // Shop-wide on purpose: the branch filter does not change this card
-  render_stat_card('building-2', 'الفروع النشطة (كل المحل)', 'Active branches (whole shop)',
-      '<span class="ltr">' . $counts['branches_active'] . ' / ' . $counts['branches_total'] . '</span>',
-      count_html($counts['accounts_active'], 'حساب فرع نشط', 'active branch accounts')
-      . ($counts['accounts_invited'] > 0 ? ' · ' . count_html($counts['accounts_invited'], 'بانتظار التفعيل', 'awaiting activation') : '')
-      . ' · <span id="stat-branches-scope">' . bilingual('لكل المحل، لا يتأثر بفلتر الفرع', 'Shop-wide, not affected by the branch filter') . '</span>',
-      '', 'stat-branches');
   ?>
 </section>
 
-<!-- ---------- Gross sales, completed refunds and net sales in the selected period ---------- -->
-<section class="section" id="dashboard-period-sales" aria-label="<?= tx('المبيعات في الفترة', 'Sales in the period') ?>">
-  <div class="section-title-row">
-    <?= bilingual('المبيعات في الفترة', 'Sales in the period', 'h2', 'section-title') ?>
-    <a class="button button-ghost button-small" href="<?= escape_html(sales_reports_link($period, $branch_id)) ?>"><?= bilingual('تقارير المبيعات', 'Sales reports') ?></a>
-  </div>
-  <?php if ($period['custom_invalid']): ?>
-    <div class="note" role="status"><?= icon('info') ?><?= bilingual('للفترة المخصصة اختر تاريخ البداية وتاريخ النهاية. يُعرض "هذا الشهر" بدلًا منها.',
-        'For a custom range, choose both a start and an end date. "This month" is shown instead.', 'div') ?></div>
+<div class="dashboard-pair section">
+  <!-- ---------- The period's money: how the net sales above are made (gross - refunds), shown once ---------- -->
+  <section class="panel dashboard-panel dashboard-finance" id="dashboard-period-sales" aria-label="<?= tx('المبيعات في الفترة', 'Sales in the period') ?>">
+    <div class="section-title-row">
+      <?= bilingual('المبيعات في الفترة', 'Sales in the period', 'h2', 'section-title') ?>
+      <a class="button button-ghost button-small" href="<?= escape_html(sales_reports_link($period, $branch_id)) ?>"><?= bilingual('تقارير المبيعات', 'Sales reports') ?></a>
+    </div>
+    <?php if ($period['custom_invalid']): ?>
+      <div class="note" role="status"><?= icon('info') ?><?= bilingual('للفترة المخصصة اختر تاريخ البداية وتاريخ النهاية. يُعرض "هذا الشهر" بدلًا منها.',
+          'For a custom range, choose both a start and an end date. "This month" is shown instead.', 'div') ?></div>
+    <?php endif; ?>
+    <p class="report-scope small-text muted-text" id="dashboard-period-line">
+      <strong><?= bilingual($period_label[0], $period_label[1]) ?>:</strong>
+      <span class="ltr num"><?= $period['start']->format('Y-m-d H:i') ?></span> –
+      <span class="ltr num"><?= ($period['ends_now'] ? $period['end'] : $period['end']->modify('-1 second'))->format('Y-m-d H:i') ?></span>
+      <?= bilingual('بتوقيت البحرين', 'Bahrain time') ?> ·
+      <?= $selected_branch === null ? translated('common.allBranches') : bilingual_field($selected_branch, 'name') ?>
+    </p>
+    <div class="mini-stats">
+      <?php
+      render_mini_stat('stat-gross-sales', 'إجمالي المبيعات', 'Gross sales', money_html($period_sales['gross_fils']),
+          count_html($period_sales['invoices'], 'فاتورة', 'invoices'));
+      render_mini_stat('stat-refunds', 'المبالغ المستردة', 'Completed refunds', money_html($period_sales['refund_fils']),
+          count_html($period_sales['refunds'], 'استرداد مكتمل', 'completed refunds'));
+      ?>
+    </div>
+    <details class="dashboard-details">
+      <summary><?= bilingual('التفاصيل', 'Details') ?></summary>
+      <p class="muted-text small-text" id="dashboard-period-note"><?= bilingual(
+          'صافي المبيعات (في الأعلى) = إجمالي المبيعات ناقص المبالغ المستردة. الإجمالي شامل الضريبة وبعد الخصم كما في الفواتير. المبالغ المستردة هي الاستردادات المكتملة خلال الفترة، وقد تخص فواتير من فترات سابقة.',
+          'Net sales (above) = gross sales minus completed refunds. Gross includes VAT, after discounts, as invoiced. Refunds are those completed during the period and may belong to invoices from earlier periods.') ?></p>
+    </details>
+  </section>
+
+  <!-- ---------- Stock summary (secondary) ---------- -->
+  <section class="panel dashboard-panel dashboard-stock-summary" aria-label="<?= tx('ملخص المخزون', 'Stock summary') ?>">
+    <div class="section-title-row">
+      <?= bilingual('ملخص المخزون', 'Stock summary', 'h2', 'section-title') ?>
+      <a class="button button-ghost button-small" href="/reports.php"><?= bilingual('تقارير المخزون', 'Inventory reports') ?></a>
+    </div>
+    <div class="mini-stats">
+      <?php
+      render_mini_stat('stat-weight', 'إجمالي وزن الذهب', 'Total gold weight', weight_html($inventory['available_weight_mg']), bilingual('للقطع المتاحة', 'Of the items available'));
+      if ($can_view_cost) {
+          render_mini_stat('stat-cost', 'تكلفة المخزون', 'Inventory cost', money_html($inventory['available_cost_fils']), bilingual('سعر الشراء', 'Purchase cost'));
+      }
+      if ($gold_value['value_fils'] === null) {
+          render_mini_stat('stat-gold-value', 'القيمة التقديرية', 'Estimated value', '—', bilingual('لا يتوفر سعر ذهب بعد', 'No gold rate is available yet'), 'warning');
+      } else {
+          $is_fresh = $gold_value['rate_status'] === 'fresh';
+          render_mini_stat('stat-gold-value', 'القيمة التقديرية', 'Estimated value', money_html($gold_value['value_fils']),
+              $is_fresh ? bilingual('قيمة الذهب الخام بالسعر الحالي', 'Raw gold value at the current rate') : bilingual('بآخر سعر محفوظ، وهو قديم', 'At the last saved rate, which is out of date'),
+              $is_fresh ? '' : 'warning');
+      }
+      ?>
+    </div>
+    <details class="dashboard-details">
+      <summary><?= bilingual('التفاصيل', 'Details') ?></summary>
+      <p class="muted-text small-text"><?= bilingual('القيمة التقديرية = وزن كل قطعة × سعر عيارها (سعر 24K × العيار ÷ 24)، للذهب الخام فقط بدون المصنعية والرسوم والضريبة.',
+          'Estimated value = each item\'s weight × its karat rate (24K rate × karat ÷ 24), raw gold only, without making charges, fees or VAT.') ?></p>
+    </details>
+  </section>
+</div>
+
+<?php
+// Gold prices as one strip, with the last update and a link to the full page; a stale or missing price stays visible
+$gold_info = describe_gold_rate(get_latest_gold_rate(), get_shop_rate_max_age_hours($shop_id));
+?>
+<section class="panel gold-strip section" id="dashboard-gold-strip" aria-label="<?= tx('أسعار الذهب', 'Gold prices') ?>">
+  <span class="gold-strip-title"><?= icon('trending-up') ?><?= bilingual('سعر الذهب (د.ب / غ)', 'Gold (BHD / g)') ?></span>
+  <?php if ($gold_info['rate'] === null): ?>
+    <span class="msg" data-tone="warning"><?= bilingual('لا يتوفر سعر ذهب حقيقي بعد.', 'No real gold price is available yet.') ?></span>
+  <?php else: ?>
+    <span class="gold-strip-prices">
+      <?php foreach ([24, 22, 21, 18] as $karat): ?>
+        <span class="gold-strip-price"><span class="gold-strip-karat"><?= $karat ?>K</span> <bdi dir="ltr" class="num"><?= format_fils_as_bhd((int) $gold_info['rate']['display_fils_per_gram'][(string) $karat]) ?></bdi></span>
+      <?php endforeach; ?>
+    </span>
+    <span class="gold-strip-time"><?= bilingual('آخر تحديث', 'Updated') ?> <?= format_date_time($gold_info['rate']['fetched_at']) ?></span>
+    <?php if ($gold_info['status'] !== 'fresh'): ?>
+      <span class="msg" data-tone="warning"><?= bilingual('السعر أقدم من الحد المسموح: لا يُستخدم للبيع حتى يتحدّث.', 'The price is older than allowed: it is not used for sales until it is refreshed.') ?></span>
+    <?php endif; ?>
   <?php endif; ?>
-  <p class="report-scope small-text muted-text" id="dashboard-period-line">
-    <strong><?= bilingual(REPORT_PERIOD_LABELS[$period['key']][0], REPORT_PERIOD_LABELS[$period['key']][1]) ?>:</strong>
-    <span class="ltr num"><?= $period['start']->format('Y-m-d H:i') ?></span> –
-    <span class="ltr num"><?= ($period['ends_now'] ? $period['end'] : $period['end']->modify('-1 second'))->format('Y-m-d H:i') ?></span>
-    <?= bilingual('بتوقيت البحرين', 'Bahrain time') ?> ·
-    <?= $selected_branch === null ? translated('common.allBranches') : bilingual_field($selected_branch, 'name') ?>
-  </p>
-  <div class="dashboard-stats">
-    <?php
-    render_stat_card('coins', 'إجمالي المبيعات', 'Gross sales', money_html($period_sales['gross_fils']),
-        count_html($period_sales['invoices'], 'فاتورة', 'invoices') . ' · '
-        . bilingual('شامل الضريبة وبعد الخصم، كما في الفواتير', 'Including VAT, after discounts, as invoiced'),
-        '', 'stat-gross-sales');
-    render_stat_card('undo-2', 'المبالغ المستردة', 'Completed refunds', money_html($period_sales['refund_fils']),
-        count_html($period_sales['refunds'], 'استرداد مكتمل في الفترة', 'refunds completed in the period'),
-        '', 'stat-refunds');
-    render_stat_card('receipt-text', 'صافي المبيعات', 'Net sales', money_html($period_sales['net_fils']),
-        bilingual('إجمالي المبيعات ناقص المبالغ المستردة', 'Gross sales minus completed refunds'),
-        $period_sales['net_fils'] < 0 ? 'warning' : '', 'stat-net-sales');
-    ?>
-  </div>
-  <p class="muted-text small-text" id="dashboard-period-note"><?= bilingual(
-      'المبالغ المستردة هي الاستردادات المكتملة خلال الفترة، وقد تخص فواتير من فترات سابقة.',
-      'Refunds are those completed during the period and may belong to invoices from earlier periods.') ?></p>
+  <a class="button button-outline button-small gold-strip-link" href="/gold-prices.php"><?= bilingual('عرض الأسعار', 'View prices') ?></a>
 </section>
 
 <div class="dashboard-grid section">
@@ -230,6 +264,12 @@ render_page_header('لوحة المدير', 'Manager dashboard',
         <?= bilingual('المخزون حسب الفرع', 'Stock by branch', 'h2', 'section-title') ?>
         <a class="button button-ghost button-small" href="/branches.php"><?= translated('nav.branches') ?></a>
       </div>
+      <?php // The branch count lives with the branch table (shop-wide on purpose: the branch filter does not change it) ?>
+      <?php render_mini_stat('stat-branches', 'الفروع النشطة (كل المحل)', 'Active branches (whole shop)',
+          '<span class="ltr">' . $counts['branches_active'] . ' / ' . $counts['branches_total'] . '</span>',
+          count_html($counts['accounts_active'], 'حساب فرع نشط', 'active branch accounts')
+          . ($counts['accounts_invited'] > 0 ? ' · ' . count_html($counts['accounts_invited'], 'بانتظار التفعيل', 'awaiting activation') : '')
+          . ' · <span id="stat-branches-scope">' . bilingual('لكل المحل، لا يتأثر بفلتر الفرع', 'Shop-wide, not affected by the branch filter') . '</span>'); ?>
       <?php if ($dashboard['branches'] === []): ?>
         <?php render_empty_state('building-2', 'لا توجد فروع', 'No branches'); ?>
       <?php else: ?>
@@ -339,7 +379,6 @@ render_page_header('لوحة المدير', 'Manager dashboard',
   </div>
 
   <div class="dashboard-column">
-    <?php render_gold_rate_panel($account); ?>
 
     <!-- ---------- Stock per karat ---------- -->
     <section class="panel dashboard-panel" id="dashboard-karats">
@@ -368,15 +407,10 @@ render_page_header('لوحة المدير', 'Manager dashboard',
 
     <!-- ---------- Quick actions ---------- -->
     <section class="panel dashboard-panel" id="dashboard-actions">
-      <?= bilingual('اختصارات سريعة', 'Quick actions', 'h2', 'section-title') ?>
+      <?= bilingual('إضافة مخزون', 'Add stock', 'h2', 'section-title') ?>
       <div class="quick-actions section">
         <a class="button button-primary button-small" href="/inventory-new.php"><?= icon('plus') ?><?= bilingual('إدخال سريع', 'Quick entry') ?></a>
         <a class="button button-outline button-small" href="/inventory-import.php"><?= icon('arrow-left-right') ?><?= bilingual('استيراد', 'Import') ?></a>
-        <a class="button button-outline button-small" href="/inventory.php"><?= icon('package') ?><?= translated('nav.inventory') ?></a>
-        <a class="button button-outline button-small" href="/branches.php"><?= icon('building-2') ?><?= translated('nav.branches') ?></a>
-        <a class="button button-outline button-small" href="/settings.php"><?= icon('settings') ?><?= translated('nav.settings') ?></a>
-        <a class="button button-outline button-small" href="/reports.php"><?= icon('chart-column') ?><?= translated('nav.reports') ?></a>
-        <a class="button button-outline button-small" href="/activity.php"><?= icon('history') ?><?= translated('nav.activity') ?></a>
       </div>
     </section>
   </div>

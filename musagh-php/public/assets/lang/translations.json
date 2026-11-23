@@ -48,8 +48,8 @@
         "Branches & Access"
     ],
     "nav.insights": [
-        "التحليلات",
-        "Insights"
+        "المساعد الذكي",
+        "Assistant"
     ],
     "nav.activity": [
         "سجل النشاط",
@@ -1047,6 +1047,30 @@
         "استلام تحويل",
         "Transfer received"
     ],
+    "activity.support_reply_added": [
+        "رد على طلب دعم",
+        "Support reply added"
+    ],
+    "activity.stamp_updated": [
+        "تحديث ختم المحل",
+        "Shop stamp updated"
+    ],
+    "activity.stamp_removed": [
+        "إزالة ختم المحل",
+        "Shop stamp removed"
+    ],
+    "activity.stamp_enabled": [
+        "تفعيل طباعة الختم",
+        "Stamp printing turned on"
+    ],
+    "activity.stamp_disabled": [
+        "إيقاف طباعة الختم",
+        "Stamp printing turned off"
+    ],
+    "err.STAMP_MISSING": [
+        "ارفع الختم أولًا.",
+        "Upload the stamp first."
+    ],
     "activity.ticket_created": [
         "فتح تذكرة دعم",
         "Support ticket opened"
@@ -1222,6 +1246,14 @@
     "approval.used": [
         "استُخدم في البيع",
         "Used in a sale"
+    ],
+    "approval.superseded": [
+        "استُبدل",
+        "Replaced"
+    ],
+    "err.REQUEST_REPLACED": [
+        "هذا الطلب لم يعد قائمًا: أُعيد مسح القطعة أو أُرسل طلب أحدث.",
+        "This request no longer applies: the item was scanned again or a newer request was sent."
     ],
     "approval.refunded": [
         "تم الاسترداد",
@@ -1466,5 +1498,113 @@
     "field.plan_not_configured": [
         "الباقة غير مُعدّة للبيع",
         "Plan not configured for sale"
+    ],
+    "activity.billing_settings_updated": [
+        "تحديث إعدادات الفوترة",
+        "Billing settings updated"
+    ],
+    "activity.discount_request_superseded": [
+        "استُبدل طلب خصم بطلب أحدث",
+        "Discount request replaced by a newer one"
+    ],
+    "activity.logo_removed": [
+        "إزالة الشعار",
+        "Logo removed"
+    ],
+    "activity.logo_updated": [
+        "تحديث الشعار",
+        "Logo updated"
+    ],
+    "activity.plan_archived": [
+        "أرشفة باقة",
+        "Plan archived"
+    ],
+    "activity.plan_created": [
+        "إنشاء باقة",
+        "Plan created"
+    ],
+    "activity.plan_restored": [
+        "استعادة باقة",
+        "Plan restored"
+    ],
+    "activity.plan_version_created": [
+        "إصدار جديد لباقة",
+        "New plan version"
+    ],
+    "activity.profile_email_change_refused": [
+        "رفض تغيير البريد (كلمة مرور خاطئة)",
+        "Email change refused (wrong password)"
+    ],
+    "activity.profile_updated": [
+        "تحديث بيانات الحساب",
+        "Account details updated"
+    ],
+    "activity.shop_reactivated": [
+        "إعادة تفعيل المحل",
+        "Shop reactivated"
+    ],
+    "activity.shop_registration_cancelled": [
+        "إلغاء تسجيل المحل",
+        "Shop registration cancelled"
+    ],
+    "activity.shop_suspended": [
+        "إيقاف المحل",
+        "Shop suspended"
+    ],
+    "activity.shop_updated": [
+        "تحديث بيانات المحل",
+        "Shop details updated"
+    ],
+    "activity.subscription_cancelled": [
+        "إلغاء الاشتراك",
+        "Subscription cancelled"
+    ],
+    "activity.subscription_created": [
+        "إنشاء اشتراك",
+        "Subscription created"
+    ],
+    "activity.subscription_renewed": [
+        "تجديد الاشتراك",
+        "Subscription renewed"
+    ],
+    "activity.plan_change_scheduled": [
+        "تغيير باقة عند التجديد",
+        "Plan change at renewal"
+    ],
+    "activity.complimentary_period_granted": [
+        "فترة مجانية بقرار إداري",
+        "Complimentary period granted"
+    ],
+    "activity.subscription_invoice_voided": [
+        "إلغاء فاتورة اشتراك",
+        "Subscription invoice voided"
+    ],
+    "activity.subscription_payment_recorded": [
+        "تسجيل دفعة اشتراك",
+        "Subscription payment recorded"
+    ],
+    "activity.subscription_payment_reversal": [
+        "تصحيح دفعة اشتراك",
+        "Subscription payment reversed"
+    ],
+    "activity.subscription_payment_refund": [
+        "استرداد دفعة اشتراك",
+        "Subscription payment refunded"
+    ],
+    "activity.theme_reset": [
+        "إعادة ألوان مُصاغ",
+        "Musagh colours restored"
+    ],
+    "activity.theme_saved": [
+        "تطبيق ألوان المحل",
+        "Shop colours applied"
+    ],
+    "err.WRONG_PASSWORD": [
+        "كلمة المرور الحالية غير صحيحة.",
+        "The current password is not correct."
+    ],
+    "field.wrong_password": [
+        "كلمة المرور غير صحيحة",
+        "Incorrect password"
     ]
 }

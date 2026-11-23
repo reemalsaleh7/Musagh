@@ -45,7 +45,11 @@ function render_gold_rate_panel(array $account, int $auto_check_seconds = 0): vo
           'Raw gold value only: excludes making charges, fees, VAT and the shop\'s profit margin.',
           'p', 'muted-text small-text') ?>
 
-      <p class="gold-rate-source small-text muted-text" id="gold-rate-source"></p>
+      <?php // Technical details (provider, spot price, conversion, fetch time): collapsed, never needed to read the price ?>
+      <details class="gold-rate-details">
+        <summary><?= bilingual('المصدر وتفاصيل التحويل', 'Source and conversion details') ?></summary>
+        <p class="gold-rate-source small-text muted-text" id="gold-rate-source"></p>
+      </details>
     </section>
     <?php
 }

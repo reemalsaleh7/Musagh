@@ -20,6 +20,7 @@ try {
         'return_request' => employee_request_return($account, $input),
         'refund' => employee_refund($account, $input),
         'support_create' => employee_create_support($account, $input),
+        'support_reply' => employee_support_reply($account, $input),
         'support_detail' => employee_support_detail($account, employee_id($input['ticket_id'] ?? 0)),
         default => throw new EmployeeWorkflowError('VALIDATION'),
     };

@@ -45,11 +45,10 @@ function option_tag(string $value, bool $selected, string $label_ar, string $lab
 }
 
 render_app_start($account, '/activity.php', 'Activity');
-render_page_header('سجل النشاط', 'Activity log',
-    'كل ما يحدث في محلك: من قام به، ومتى، وفي أي فرع.', 'Everything that happens in your shop: who did it, when, and in which branch.');
+render_page_header('سجل النشاط', 'Activity log');
 ?>
 
-<form class="panel filter-bar activity-filters" id="activity-filters" method="get" action="/activity.php" role="search">
+<form class="panel filter-bar activity-filters" id="activity-filters" method="get" action="/activity.php" role="search" data-auto-filter>
   <div class="form-field filter-search">
     <label class="visually-hidden" for="activity-q"><?= translated('common.search') ?></label>
     <input class="form-input form-input-small" id="activity-q" name="q" type="search" maxlength="<?= ACTIVITY_SEARCH_MAX_LENGTH ?>"
@@ -141,7 +140,10 @@ render_page_header('سجل النشاط', 'Activity log',
             <td class="activity-details">
               <?php $record = record_label($entry['record_type'], $entry['record_id']); ?>
               <?php if ($record !== ''): ?><div class="muted-text small-text"><?= $record ?></div><?php endif; ?>
-              <?= $entry['details'] === '' ? '' : '<div>' . activity_details_html($entry['action'], $entry['details']) . '</div>' ?>
+              <?php // Long details open on demand; a short one is shown as it is ?>
+              <?php if ($entry['details'] !== '' && mb_strlen($entry['details']) > 70): ?>
+                <details class="row-details activity-more"><summary><?= activity_details_html($entry['action'], $entry['details'], 70) ?></summary><div><?= activity_details_html($entry['action'], $entry['details']) ?></div></details>
+              <?php elseif ($entry['details'] !== ''): ?><div><?= activity_details_html($entry['action'], $entry['details']) ?></div><?php endif; ?>
             </td>
             <td><?= $entry['branch_id'] === null ? bilingual('المحل', 'Shop') : bilingual_field($entry, 'branch_name') ?></td>
           </tr>
@@ -164,4 +166,4 @@ render_page_header('سجل النشاط', 'Activity log',
   <?php endif; ?>
 </div>
 <?php
-render_app_end();
+render_app_end(['/assets/js/list-filters.js']);

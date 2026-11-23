@@ -193,14 +193,15 @@ function normalize_plan_row(array $row): array
     foreach (['max_branches', 'max_users', 'monthly_price_fils', 'annual_price_fils'] as $field) {
         $row[$field] = $row[$field] === null ? null : (int) $row[$field];
     }
-    // modules: NULL = not configured (nothing switched off); otherwise every known module as true / false
-    $modules = isset($row['modules']) && $row['modules'] !== null
-        ? (is_array($row['modules']) ? $row['modules'] : json_decode((string) $row['modules'], true)) : null;
-    if (is_array($modules)) {
-        $modules = array_combine(PLAN_MODULES, array_map(fn ($m) => ($modules[$m] ?? true) !== false, PLAN_MODULES));
-    }
-    $row['modules'] = is_array($modules) ? $modules : null;
+    $row['modules'] = normalize_plan_modules($row['modules'] ?? null);
     return $row;
+}
+
+/** modules: NULL = not configured (nothing switched off); otherwise every known module as true / false */
+function normalize_plan_modules(mixed $value): ?array
+{
+    $modules = $value === null ? null : (is_array($value) ? $value : json_decode((string) $value, true));
+    return is_array($modules) ? array_combine(PLAN_MODULES, array_map(fn ($m) => ($modules[$m] ?? true) !== false, PLAN_MODULES)) : null;
 }
 
 function list_plan_versions(int $plan_id): array
@@ -1195,13 +1196,14 @@ function shop_subscription_details(PDO $database, int $shop_id, string $today): 
     $periods = list_shop_subscriptions($database, $shop_id);
     $summary = summarise_subscription($periods, $today);
     $statement = $database->prepare(
-        'SELECT s.*, v.version, v.name_ar, v.name_en, v.features, v.max_branches, v.max_users
+        'SELECT s.*, v.version, v.name_ar, v.name_en, v.features, v.max_branches, v.max_users, v.modules
            FROM subscriptions s LEFT JOIN subscription_plan_versions v ON v.id = s.plan_version_id
           WHERE s.shop_id = :id ORDER BY s.start_date, s.id'
     );
     $statement->execute(['id' => $shop_id]);
     $all_periods = array_map(function ($row) {
         $row['features'] = json_decode((string) $row['features'], true) ?: [];
+        $row['modules'] = normalize_plan_modules($row['modules']);
         return $row;
     }, $statement->fetchAll());
     $by_id = array_column($all_periods, null, 'id');

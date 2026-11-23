@@ -1,0 +1,1167 @@
+/*
+ * Musagh shared look for EVERY signed-in account (platform admin, shop manager, branch). Loaded by app_shell.php after
+ * main.css; every rule is scoped to body.app-body (the signed-in shell), so sign-in pages, printed documents and the
+ * customer display keep their own styles. Reference: the approved compact admin design.
+ *  - Brand burgundy #591A23: the approved brand value (the original logo file itself is #4b191b; the approved palette
+ *    sets #591A23 for the shell). Ivory on it: #f2e6d2 (musagh-logo_ivory.png).
+ *  - Page #F7F8FA, white cards, neutral borders, dark readable text, locally hosted Tajawal (OFL).
+ *  - Status colours always come with an icon and text: green done, amber waiting / needs approval, red error or
+ *    refused, blue information.
+ * Role-specific page layouts stay in their own files (admin.css: body.role-admin only).
+ */
+
+@font-face { font-family: "Tajawal"; font-style: normal; font-weight: 400; font-display: swap; src: url("/assets/fonts/tajawal/tajawal-arabic-400.woff2") format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF; }
+@font-face { font-family: "Tajawal"; font-style: normal; font-weight: 500; font-display: swap; src: url("/assets/fonts/tajawal/tajawal-arabic-500.woff2") format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF; }
+@font-face { font-family: "Tajawal"; font-style: normal; font-weight: 700; font-display: swap; src: url("/assets/fonts/tajawal/tajawal-arabic-700.woff2") format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF; }
+@font-face { font-family: "Tajawal"; font-style: normal; font-weight: 800; font-display: swap; src: url("/assets/fonts/tajawal/tajawal-arabic-800.woff2") format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF; }
+@font-face { font-family: "Tajawal"; font-style: normal; font-weight: 400; font-display: swap; src: url("/assets/fonts/tajawal/tajawal-latin-400.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Tajawal"; font-style: normal; font-weight: 500; font-display: swap; src: url("/assets/fonts/tajawal/tajawal-latin-500.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Tajawal"; font-style: normal; font-weight: 700; font-display: swap; src: url("/assets/fonts/tajawal/tajawal-latin-700.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Tajawal"; font-style: normal; font-weight: 800; font-display: swap; src: url("/assets/fonts/tajawal/tajawal-latin-800.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+body.app-body {
+  --admin-font: "Tajawal", "IBM Plex Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
+  --admin-bg: #f7f8fa;            /* main page: soft neutral off-white (no cream tint) */
+  --admin-card: #ffffff;          /* cards and panels */
+  --admin-surface: #f7f8fa;       /* secondary surfaces: table header, hover, notices */
+  --admin-line: #e5e7eb;          /* borders */
+  --admin-line-soft: #eef0f3;     /* row separators */
+  --admin-text: #1f2328;          /* main text (contrast > 14:1 on white) */
+  --admin-text-2: #4b5563;        /* secondary text (contrast about 7.5:1) */
+  --admin-icon: #6b7280;          /* muted icons */
+  --admin-brand: #591a23;         /* Musagh burgundy: the approved brand value (sidebar, frame, primary buttons, table headers) */
+  --admin-brand-hover: #47141c;   /* #591a23, darker */
+  --admin-brand-soft: #f6eeee;    /* pale burgundy */
+  --admin-radius: 10px;
+  background-color: var(--admin-bg);
+  color: var(--admin-text);
+  font-family: var(--admin-font);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.6;
+}
+body.app-body :is(button, input, select, textarea) { font-family: inherit; }
+body.app-body .app-main { background-color: var(--admin-bg); }
+
+/* ---------- Messages: colour + icon + readable text (never colour alone) ---------- */
+.app-body .admin-msg { display: flex; align-items: center; gap: 0.625rem; margin: 0; padding: 0.625rem 1rem; border: 1px solid; border-radius: var(--admin-radius); }
+.app-body .admin-msg-icon { width: 18px; height: 18px; flex-shrink: 0; }
+.app-body .admin-msg[data-tone="success"] { background-color: #ecfdf3; border-color: #bbe5cc; color: #14532d; }
+.app-body .admin-msg[data-tone="success"] .admin-msg-icon { color: #15803d; }
+.app-body .admin-msg[data-tone="warning"] { background-color: #fff8eb; border-color: #f3d39b; color: #713f12; }
+.app-body .admin-msg[data-tone="warning"] .admin-msg-icon { color: #b45309; }
+.app-body .admin-msg[data-tone="error"]   { background-color: #fef2f2; border-color: #f5c2c0; color: #8f1d1d; }
+.app-body .admin-msg[data-tone="error"] .admin-msg-icon { color: #c0262d; }
+.app-body .admin-msg[data-tone="info"]    { background-color: #eff5ff; border-color: #c3d6f5; color: #1e3a6e; }
+.app-body .admin-msg[data-tone="info"] .admin-msg-icon { color: #2563eb; }
+.app-body .admin-msg[hidden] { display: none; }
+
+/* Focus: always visible (2px burgundy outline with a white gap) */
+body.app-body :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--admin-brand);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* ---------- Sidebar: solid matte Musagh burgundy, original light logo, light text, clear active page ---------- */
+body.app-body .sidebar {
+  background: var(--admin-brand);
+  color: #f5ede4;
+  border-inline-end: 0;
+}
+body.app-body .sidebar-logo { height: 72px; border-bottom: 1px solid rgb(255 255 255 / 0.12); }
+body.app-body .sidebar-logo .logo-full { height: 2.5rem; }
+body.app-body .sidebar-nav { padding: 0.75rem; }
+body.app-body .sidebar-nav ul { gap: 0.125rem; }
+body.app-body .sidebar-link {
+  height: 2.75rem;                /* 44px click target */
+  padding-inline: 0.75rem;
+  border-radius: 8px;
+  font-size: 1rem;
+  font-weight: 400;
+  color: #f5ede4;                 /* contrast about 11:1 on the burgundy */
+}
+body.app-body .sidebar-link .sidebar-icon { color: #e2cfc2; }
+body.app-body .sidebar-link:hover { background-color: rgb(255 255 255 / 0.08); color: #ffffff; }
+body.app-body .sidebar-link:hover .sidebar-icon { color: #ffffff; }
+body.app-body .sidebar-link.is-current { background-color: #ffffff; color: var(--admin-brand); font-weight: 500; }
+body.app-body .sidebar-link.is-current .sidebar-icon { color: var(--admin-brand); }
+body.app-body .sidebar-icon { width: 20px; height: 20px; }
+body.app-body .sidebar-footer { border-top: 1px solid rgb(255 255 255 / 0.12); }
+body.app-body .sidebar-collapse-button { height: 2.75rem; font-size: 0.9375rem; color: #e2cfc2; }
+body.app-body .sidebar-collapse-button:hover { background-color: rgb(255 255 255 / 0.08); color: #ffffff; }
+body.app-body .sidebar :is(a, button):focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+
+/* ---------- Top bar ---------- */
+body.app-body .topbar { height: 4rem; padding-inline: 1.5rem; background-color: #ffffff; border-bottom: 1px solid var(--admin-line); backdrop-filter: none; }
+body.app-body .topbar-page { font-size: 1rem; font-weight: 500; color: var(--admin-text); }
+body.app-body .topbar-subtitle { font-size: 0.875rem; color: var(--admin-text-2); }
+body.app-body .topbar .button { min-height: 2.75rem; font-size: 0.9375rem; font-weight: 400; color: var(--admin-text); }
+body.app-body .avatar { background-color: var(--admin-brand); }
+
+/* ---------- Buttons ---------- */
+body.app-body .button { min-height: 2.75rem; padding-inline: 1rem; border-radius: 8px; font-size: 1rem; font-weight: 500; box-shadow: none; }
+body.app-body .button-small { min-height: 2.375rem; padding-inline: 0.875rem; font-size: 0.9375rem; }
+body.app-body .button-primary { background-color: var(--admin-brand); border: 1px solid var(--admin-brand); color: #ffffff; }
+body.app-body .button-primary:hover { background-color: var(--admin-brand-hover); }
+body.app-body .button-outline { background-color: #ffffff; border: 1px solid #d1d5db; color: var(--admin-text); }
+body.app-body .button-outline:hover { background-color: var(--admin-surface); border-color: #9ca3af; }
+
+/* ---------- Badges: restrained, readable text ---------- */
+body.app-body .badge { font-size: 0.875rem; font-weight: 500; padding: 0.125rem 0.5rem; border-radius: 6px; line-height: 1.5; }
+body.app-body .badge-success { background-color: #ecf6f0; color: #1d5c3f; }
+body.app-body .badge-warning { background-color: #fdf3e2; color: #7a4a06; }
+body.app-body .badge-danger  { background-color: #fbeceb; color: #9a2a20; }
+body.app-body .badge-info    { background-color: #eef3fa; color: #284a78; }
+body.app-body .badge-neutral { background-color: #f1f2f4; color: #444b55; }
+
+/* ---------- The main.css tokens, mapped to the neutral palette (removes the warm ivory / beige backgrounds) ---------- */
+body.app-body {
+  --background: #f7f8fa;
+  --foreground: #1f2328;
+  --panel: #ffffff;
+  --card: #ffffff;
+  --primary: #591a23;
+  --primary-hover: #47141c;
+  --primary-foreground: #ffffff;
+  --secondary: #f3f4f6;
+  --secondary-foreground: #591a23;
+  --muted: #f3f4f6;
+  --muted-foreground: #4b5563;
+  --accent: #f3f4f6;
+  --gold-soft: #f5f6f8;            /* was a pale yellow tint used as a background */
+  --border: #e5e7eb;
+  --input: #d1d5db;
+  --ring: #591a23;
+  --sidebar: #591a23;
+  --sidebar-accent: #47141c;
+  --shadow-panel: none;
+  --font-latin: var(--admin-font);
+  --font-arabic: var(--admin-font);
+}
+body.app-body .app-main, body.app-body .page-content { background-color: var(--admin-bg); }
+
+/* ---------- Page header ---------- */
+body.app-body .page-header { margin-bottom: 1rem; }
+body.app-body .page-title { font-size: 1.625rem; font-weight: 500; line-height: 1.3; color: var(--admin-text); }
+body.app-body .page-description { margin-top: 0.25rem; font-size: 0.9375rem; color: var(--admin-text-2); max-width: 60rem; }
+body.app-body .section-title { font-size: 1.125rem; font-weight: 500; color: var(--admin-text); }
+
+/* ---------- Panels (cards): white, subtle border, no heavy shadow ---------- */
+body.app-body .panel { background-color: #ffffff; border: 1px solid var(--admin-line); border-radius: var(--admin-radius); box-shadow: none; }
+
+/* ---------- Inputs ---------- */
+body.app-body .form-input { min-height: 2.5rem; border: 1px solid #d1d5db; border-radius: 8px; background-color: #ffffff; color: var(--admin-text); font-size: 1rem; box-shadow: none; }
+body.app-body .form-input:hover { border-color: #9ca3af; }
+body.app-body .form-input:focus { border-color: var(--admin-brand); box-shadow: 0 0 0 1px var(--admin-brand); outline: none; }
+body.app-body .form-input[aria-invalid="true"] { border-color: #c0262d; box-shadow: 0 0 0 1px #c0262d; }
+body.app-body .form-input:disabled { background-color: #f3f4f6; color: #6b7280; }
+body.app-body .form-label { font-size: 0.9375rem; font-weight: 500; color: var(--admin-text); }
+body.app-body .field-error { font-size: 0.875rem; font-weight: 500; color: #b42318; }
+body.app-body .muted-text { color: var(--admin-text-2); }
+body.app-body .button-ghost { background: none; border: 1px solid transparent; color: var(--admin-text); }
+body.app-body .button-ghost:hover { background-color: #f3f4f6; }
+body.app-body .button-danger { background-color: #b42318; border: 1px solid #b42318; color: #ffffff; }
+body.app-body .button-danger:hover { background-color: #912018; }
+body.app-body .button:disabled, body.app-body .button[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
+
+/* ---------- Tables: compact, neutral header, white rows, light separators ---------- */
+body.app-body .table-wrapper { background-color: #ffffff; border-radius: var(--admin-radius); }
+body.app-body .data-table { font-size: 0.9375rem; }
+body.app-body .data-table th { padding: 0.625rem 0.875rem; background-color: var(--admin-surface); color: var(--admin-text-2); font-size: 0.875rem; font-weight: 500;
+  border-bottom: 1px solid var(--admin-line); text-align: start; }
+body.app-body .data-table td { padding: 0.75rem 0.875rem; border-bottom: 1px solid var(--admin-line-soft); color: var(--admin-text); }
+body.app-body .data-table tbody tr:last-child td { border-bottom: 0; }
+body.app-body .data-table tbody tr:hover td { background-color: #f9fafb; }
+
+/* ---------- Dialogs ---------- */
+body.app-body .dialog { border: 1px solid var(--admin-line); border-radius: 14px; background-color: #ffffff; color: var(--admin-text); box-shadow: 0 30px 60px -30px rgb(17 24 39 / 0.45); }
+body.app-body .dialog::backdrop { background-color: rgb(17 24 39 / 0.45); }
+
+/* ---------- Profile menu (top bar) ---------- */
+body.app-body .account-menu-panel { border: 1px solid var(--admin-line); border-radius: 10px; background-color: #ffffff; box-shadow: 0 12px 32px -12px rgb(17 24 39 / 0.35); }
+body.app-body .account-menu-item:hover { background-color: #f3f4f6; }
+
+/* ---------- Empty, loading and error states ---------- */
+body.app-body .empty-state { color: var(--admin-text-2); }
+body.app-body .empty-state .icon { color: #9ca3af; }
+body.app-body [aria-busy="true"] { cursor: progress; }
+
+/* ---------- Status messages (alerts): icon + readable text + subtle tint; one component for every role ----------
+   Markup: an element with class "msg" (or a sales status line) and data-tone="success|warning|error|info".
+   The icon is drawn by CSS, so a script only sets data-tone and the text. Empty messages take no space. */
+body.app-body {
+  --icon-success: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m9 12 2 2 4-4'/%3E%3C/svg%3E");
+  --icon-warning: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 6v6l4 2'/%3E%3C/svg%3E");
+  --icon-error: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m15 9-6 6'/%3E%3Cpath d='m9 9 6 6'/%3E%3C/svg%3E");
+  --icon-info: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 16v-4'/%3E%3Cpath d='M12 8h.01'/%3E%3C/svg%3E");
+}
+body.app-body :is(.msg, .sale-status, .billing-flag)[data-tone]:not([data-tone=""]):not(:empty),
+body.app-body .toast {
+  display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid; border-radius: 8px;
+  font-size: 0.9375rem; font-weight: 500; line-height: 1.5;
+}
+body.app-body :is(.msg, .sale-status, .billing-flag)[data-tone]:not([data-tone=""]):not(:empty)::before,
+body.app-body .toast::before {
+  content: ""; flex: none; inline-size: 18px; block-size: 18px; margin-top: 0.125rem; background-color: currentColor;
+  -webkit-mask: var(--msg-icon) center / contain no-repeat; mask: var(--msg-icon) center / contain no-repeat;
+}
+body.app-body .msg:empty, body.app-body .msg[hidden] { display: none; }
+body.app-body :is(.msg, .sale-status, .billing-flag)[data-tone="success"], body.app-body .toast-success { --msg-icon: var(--icon-success); background-color: #ecfdf3; border-color: #bbe5cc; color: #14532d; }
+body.app-body :is(.msg, .sale-status, .billing-flag):is([data-tone="warning"], [data-tone="pending"]), body.app-body .toast-warning { --msg-icon: var(--icon-warning); background-color: #fff8eb; border-color: #f3d39b; color: #713f12; }
+body.app-body :is(.msg, .sale-status, .billing-flag):is([data-tone="error"], [data-tone="danger"]), body.app-body .toast-error { --msg-icon: var(--icon-error); background-color: #fef2f2; border-color: #f5c2c0; color: #8f1d1d; }
+body.app-body :is(.msg, .sale-status, .billing-flag)[data-tone="info"], body.app-body .toast-info { --msg-icon: var(--icon-info); background-color: #eff5ff; border-color: #c3d6f5; color: #1e3a6e; }
+/* "Updating the price…" is a quiet neutral line (a short wait, not a warning) */
+body.app-body .sale-status[data-tone="updating"]:not(:empty) { --msg-icon: var(--icon-warning); background-color: #f7f8fa; border-color: var(--admin-line); color: var(--admin-text-2); font-weight: 400; }
+body.app-body .toast { box-shadow: 0 12px 28px -14px rgb(17 24 39 / 0.4); border-radius: 10px; }
+
+
+@media (prefers-reduced-motion: reduce) {
+  body.app-body *, body.app-body *::before, body.app-body *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
+
+/* ---------- Logo control (Settings: shop logo; Branches: optional branch logo) ---------- */
+body.app-body .logo-panel { padding: 1rem 1.125rem; margin-bottom: 1rem; }
+body.app-body .logo-control { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem 1rem; align-items: center; }
+body.app-body .branch-card .logo-control { margin-top: 0.875rem; padding-top: 0.875rem; border-top: 1px solid var(--admin-line-soft); }
+body.app-body .logo-control-title { margin: 0; font-size: 1rem; font-weight: 500; }
+body.app-body .logo-control-state { margin: 0.125rem 0 0; font-size: 0.9375rem; color: var(--admin-text); }
+body.app-body .logo-control-hint { margin: 0.125rem 0 0; font-size: 0.8125rem; color: var(--admin-text-2); }
+body.app-body .logo-control-preview { grid-row: span 2; }
+body.app-body .logo-preview-strip { display: flex; align-items: center; justify-content: center; inline-size: 13.5rem; min-block-size: 6.5rem; padding: 0.75rem;
+  border-radius: 12px; background-color: var(--brand, var(--admin-brand)); transition: background-color 180ms ease; }
+body.app-body .logo-preview-box[hidden], body.app-body .logo-preview-musagh[hidden] { display: none; }
+body.app-body .logo-preview-musagh { block-size: 3rem; }
+body.app-body .logo-control-actions { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+body.app-body .logo-upload { cursor: pointer; }
+body.app-body .logo-upload:focus-within { outline: 2px solid var(--admin-brand); outline-offset: 2px; }
+body.app-body .logo-upload-icon { transform: rotate(180deg); }
+body.app-body .logo-control-message { grid-column: 1 / -1; margin: 0; }
+@media (max-width: 639px) {
+  body.app-body .logo-control { grid-template-columns: minmax(0, 1fr); }
+  body.app-body .logo-control-preview { grid-row: auto; }
+  body.app-body .logo-preview-strip { inline-size: 100%; }
+}
+
+/* ============================================================ Support inbox (admin-support.php and the shop support.php; shared look, separate access) ============================================================ */
+/* Two panes on desktop (list at the start side: right in Arabic, left in English), one at a time on narrow screens */
+body.app-body:is(.page-admin-support, .page-admin-ticket, .page-support) .page-content { max-width: none; padding: 1rem 1.25rem 1.25rem; }
+.app-body .support-inbox { display: grid; gap: 0.75rem; }
+.app-body .support-inbox .inbox-title { margin: 0; font-size: 1.5rem; }
+.app-body .inbox-panes { display: grid; grid-template-columns: minmax(22rem, 28rem) minmax(0, 1fr); gap: 1rem; block-size: calc(100dvh - 9.5rem); min-block-size: 30rem; }
+.app-body .inbox-list-pane, .app-body .inbox-conversation-pane { display: flex; flex-direction: column; min-block-size: 0; background-color: #ffffff;
+  border: 1px solid var(--admin-line); border-radius: var(--admin-radius); overflow: hidden; }
+
+/* Status tabs with counts */
+.app-body .status-tabs { display: flex; gap: 0.125rem; padding: 0.5rem 0.5rem 0; border-bottom: 1px solid var(--admin-line); overflow-x: auto; scrollbar-width: thin; }
+.app-body .status-tab { display: inline-flex; align-items: center; gap: 0.375rem; padding: 0.5rem 0.625rem 0.625rem; border-bottom: 2px solid transparent; color: var(--admin-text-2);
+  font-size: 0.9375rem; font-weight: 500; white-space: nowrap; text-decoration: none; transition: color 0.15s, border-color 0.15s; }
+.app-body .status-tab:hover { color: var(--admin-text); }
+.app-body .status-tab:focus-visible { outline: 2px solid var(--admin-brand); outline-offset: -2px; border-radius: 6px; }
+.app-body .status-tab[aria-current="page"] { color: var(--admin-brand); border-bottom-color: var(--admin-brand); }
+.app-body .status-tab-count { min-inline-size: 1.5rem; padding: 0 0.375rem; border-radius: 999px; background-color: #f3f4f6; color: var(--admin-text-2); font-size: 0.8125rem; text-align: center; }
+.app-body .status-tab[aria-current="page"] .status-tab-count { background-color: var(--admin-brand); color: #ffffff; }
+
+/* Search + sort */
+.app-body .inbox-tools { display: flex; gap: 0.5rem; padding: 0.625rem 0.75rem; border-bottom: 1px solid var(--admin-line-soft); }
+.app-body .inbox-search { position: relative; flex: 1; min-inline-size: 0; }
+.app-body .inbox-search .form-input { inline-size: 100%; padding-inline-start: 2.125rem; }
+.app-body .inbox-search-icon { position: absolute; inset-inline-start: 0.625rem; top: 50%; translate: 0 -50%; width: 16px; height: 16px; color: var(--admin-text-2); pointer-events: none; }
+.app-body .inbox-tools .form-input { min-height: 2.375rem; font-size: 0.9375rem; border-radius: 8px; }
+.app-body .inbox-tools select.form-input { inline-size: auto; max-inline-size: 10rem; }
+.app-body .inbox-tools.is-live .filter-submit { display: none; }
+.app-body .inbox-error { margin: 0.5rem 0.75rem 0; }
+
+/* Ticket list */
+.app-body .inbox-list { flex: 1; min-block-size: 0; overflow-y: auto; transition: opacity 0.15s; }
+.app-body .inbox-list.is-loading { opacity: 0.55; }
+.app-body .ticket-list { margin: 0; padding: 0; list-style: none; }
+.app-body .ticket-item { border-bottom: 1px solid var(--admin-line-soft); }
+.app-body .ticket-link { display: grid; gap: 0.25rem; padding: 0.75rem 0.875rem; border-inline-start: 3px solid transparent; color: var(--admin-text); text-decoration: none;
+  transition: background-color 0.12s; }
+.app-body .ticket-link:hover { background-color: #f9fafb; }
+.app-body .ticket-link:focus-visible { outline: 2px solid var(--admin-brand); outline-offset: -2px; }
+.app-body .ticket-item.is-selected .ticket-link { background-color: #fbf6f7; border-inline-start-color: var(--admin-brand); }
+.app-body .ticket-item-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; }
+.app-body .ticket-subject { font-size: 0.9375rem; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.app-body .ticket-item-top .badge { flex-shrink: 0; }
+.app-body .ticket-item-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.125rem 0.625rem; font-size: 0.8125rem; color: var(--admin-text-2); }
+.app-body .ticket-shop { color: var(--admin-text); font-weight: 500; }
+.app-body .ticket-time { margin-inline-start: auto; }
+.app-body .inbox-pagination { display: flex; align-items: center; justify-content: center; gap: 0.75rem; padding: 0.625rem; font-size: 0.875rem; color: var(--admin-text-2); }
+.app-body .inbox-empty { padding: 1.5rem 1rem; }
+
+/* Conversation pane */
+.app-body .inbox-conversation-pane.is-loading { opacity: 0.6; transition: opacity 0.15s; }
+.app-body .conversation-pane-inner { display: flex; flex-direction: column; block-size: 100%; min-block-size: 0; }
+.app-body .conversation-empty { display: grid; place-content: center; justify-items: center; gap: 0.75rem; block-size: 100%; padding: 2rem; color: var(--admin-text-2); text-align: center; }
+.app-body .conversation-empty-icon { width: 44px; height: 44px; color: #c5a3aa; }
+.app-body .conversation-empty p { margin: 0; font-size: 1rem; }
+.app-body .conversation-header { flex: none; padding: 0.75rem 1.125rem 0.625rem; border-bottom: 1px solid var(--admin-line); }
+.app-body .conversation-back { display: none; margin-bottom: 0.375rem; }
+.app-body .conversation-title-row { display: flex; align-items: center; gap: 0.625rem; }
+.app-body .conversation-title { margin: 0; font-size: 1.125rem; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+.app-body .conversation-title:focus { outline: none; }
+.app-body .conversation-title:focus-visible { outline: 2px solid var(--admin-brand); outline-offset: 2px; border-radius: 4px; }
+.app-body .conversation-meta { display: flex; flex-wrap: wrap; gap: 0.375rem; margin: 0.125rem 0 0; font-size: 0.875rem; color: var(--admin-text-2); }
+.app-body .ticket-details { margin-top: 0.375rem; font-size: 0.875rem; }
+.app-body .ticket-details summary { inline-size: fit-content; color: var(--admin-brand); font-weight: 500; cursor: pointer; border-radius: 4px; }
+.app-body .ticket-details summary:focus-visible { outline: 2px solid var(--admin-brand); outline-offset: 2px; }
+.app-body .ticket-details-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.5rem 1rem; margin: 0.5rem 0 0.125rem; }
+.app-body .ticket-details-list dt { color: var(--admin-text-2); font-size: 0.8125rem; }
+.app-body .ticket-details-list dd { margin: 0; color: var(--admin-text); overflow-wrap: anywhere; }
+.app-body .conversation-note { margin: 0.625rem 1.125rem 0; }
+
+/* Messages: shop staff at the start side, platform support at the end side */
+.app-body .support-inbox .conversation { flex: 1; min-block-size: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 0.75rem; margin: 0; padding: 1rem 1.125rem;
+  list-style: none; background-color: #fbfbfc; }
+.app-body .support-inbox .message { max-inline-size: min(42rem, 85%); padding: 0.625rem 0.875rem; border: 1px solid var(--admin-line); border-radius: 12px; background-color: #ffffff; }
+.app-body .support-inbox .message-shop { align-self: flex-start; border-start-start-radius: 4px; }
+.app-body .support-inbox .message-admin { align-self: flex-end; border-start-end-radius: 4px; background-color: #f8eef0; border-color: #ead3d8; }
+.app-body .support-inbox .message-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.125rem 0.5rem; font-size: 0.8125rem; color: var(--admin-text-2); }
+.app-body .support-inbox .message-meta strong { font-size: 0.875rem; color: var(--admin-text); font-weight: 700; }
+.app-body .support-inbox .message-admin .message-role { color: var(--admin-brand); font-weight: 500; }
+.app-body .support-inbox .message-time { margin-inline-start: auto; }
+.app-body .support-inbox .message-tag { display: inline-block; margin-top: 0.25rem; padding: 0 0.375rem; border-radius: 4px; background-color: #f3f4f6; font-size: 0.75rem; color: var(--admin-text-2); }
+.app-body .support-inbox .message-text { margin: 0.375rem 0 0; font-size: 0.9375rem; line-height: 1.65; white-space: normal; overflow-wrap: anywhere; }
+.app-body .timeline-event { align-self: center; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.125rem 0.5rem; max-inline-size: 90%; padding: 0.25rem 0.75rem;
+  border-radius: 999px; background-color: #f3f4f6; font-size: 0.8125rem; color: var(--admin-text-2); text-align: center; }
+.app-body .timeline-event strong { color: var(--admin-text); font-weight: 500; }
+
+/* Composer and status */
+.app-body .composer { flex: none; display: grid; gap: 0.5rem; padding: 0.75rem 1.125rem; border-top: 1px solid var(--admin-line); background-color: #ffffff; }
+.app-body .composer-message[hidden] { display: none; }
+.app-body .reply-form { display: grid; gap: 0.375rem; }
+.app-body .reply-form .form-field { margin: 0; }
+.app-body .reply-form .form-textarea { min-block-size: 4.5rem; max-block-size: 12rem; resize: vertical; border-radius: 10px; font-size: 0.9375rem; border: 1px solid #d1d5db; }
+.app-body .reply-form .form-textarea[aria-invalid="true"] { border-color: #c0262d; box-shadow: 0 0 0 1px #c0262d; }
+.app-body .composer .field-error { margin: 0; font-size: 0.875rem; font-weight: 500; color: #b42318; }
+.app-body .composer .field-error:empty { display: none; }
+.app-body .composer-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.app-body .composer-hint { margin: 0; font-size: 0.8125rem; color: var(--admin-text-2); }
+.app-body .composer-count { margin-inline-start: 0.5rem; }
+.app-body #reply-send .icon { width: 16px; height: 16px; }
+[dir="rtl"] .app-body #reply-send .icon { transform: scaleX(-1); }
+.app-body .status-form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding-top: 0.5rem; border-top: 1px dashed var(--admin-line); }
+.app-body .status-label { font-size: 0.875rem; font-weight: 500; color: var(--admin-text-2); }
+.app-body .status-form .form-input { inline-size: auto; min-height: 2.25rem; font-size: 0.9375rem; border-radius: 8px; }
+.app-body .status-form .field-error { flex-basis: 100%; }
+.app-body .status-final-note, .app-body .closed-note { display: flex; gap: 0.5rem; align-items: flex-start; flex-basis: 100%; margin: 0; padding: 0.5rem 0.75rem; border-radius: 8px; font-size: 0.875rem; }
+.app-body .status-final-note { background-color: #fef2f2; color: #8f1d1d; border: 1px solid #f5c2c0; }
+.app-body .status-final-note[hidden] { display: none; }
+.app-body .closed-note { background-color: #f3f4f6; color: var(--admin-text); }
+.app-body .status-final-note .icon, .app-body .closed-note .icon { width: 16px; height: 16px; flex-shrink: 0; margin-top: 0.125rem; }
+
+@media (max-width: 1279px) {
+  .app-body .inbox-panes { grid-template-columns: 26.5rem minmax(0, 1fr); }
+  .app-body .status-tab { padding-inline: 0.25rem; font-size: 0.8125rem; }
+}
+/* Narrow: one pane at a time (the list, or the open ticket with a "Tickets" back button) */
+@media (max-width: 1023px) {
+  body.app-body:is(.page-admin-support, .page-admin-ticket, .page-support) .page-content { padding: 0.75rem; }
+  .app-body .inbox-panes { grid-template-columns: minmax(0, 1fr); block-size: auto; min-block-size: 0; }
+  .app-body .support-inbox.has-selection .inbox-list-pane { display: none; }
+  .app-body .support-inbox:not(.has-selection) .inbox-conversation-pane { display: none; }
+  .app-body .support-inbox.has-selection .inbox-title { display: none; }
+  .app-body .inbox-list { overflow: visible; }
+  .app-body .inbox-conversation-pane { block-size: calc(100dvh - 5.5rem); }
+  .app-body .conversation-back { display: inline-flex; }
+  [dir="rtl"] .app-body .conversation-back .back-icon { transform: scaleX(-1); }
+  .app-body .support-inbox .message { max-inline-size: 92%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-body .status-tab, .app-body .ticket-link, .app-body .inbox-list, .app-body .inbox-conversation-pane.is-loading { transition: none; }
+}
+/* The five status tabs share the list width (no tab hidden at 1366px) */
+.app-body .status-tabs { gap: 0; padding-inline: 0.25rem; }
+.app-body .status-tab { flex: 1 1 auto; justify-content: center; gap: 0.25rem; padding: 0.5rem 0.375rem 0.625rem; font-size: 0.875rem; }
+.app-body .status-tab-count { min-inline-size: 1.25rem; padding: 0 0.3125rem; font-size: 0.75rem; }
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .app-body .status-tab { padding-inline: 0.25rem; font-size: 0.8125rem; }
+}
+/* Ticket details stay compact when opened, so the conversation always keeps its room */
+.app-body .ticket-details-list { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.375rem 1rem; max-block-size: 9rem; overflow-y: auto; }
+.app-body .ticket-details-list dt { font-size: 0.75rem; }
+.app-body .ticket-details-list dd { font-size: 0.875rem; }
+.app-body .support-inbox .conversation { min-block-size: 9rem; }
+
+
+/* Shop support: the "new request" composer in the conversation pane (branch accounts) */
+body.app-body .new-request { display: grid; gap: 0.875rem; align-content: start; padding: 1.125rem; }
+body.app-body .new-request .section-title { margin: 0; }
+body.app-body .new-request .form-field { display: grid; gap: 0.3125rem; margin: 0; }
+body.app-body .new-request .form-textarea { min-block-size: 8rem; resize: vertical; }
+body.app-body .shop-new-request { margin-inline-start: auto; }
+[dir="rtl"] body.app-body :is(.new-request, .composer) .button .icon { transform: scaleX(-1); }
+body.app-body .conversation-empty .msg { margin: 0; }
+
+/* Wide tables scroll inside their own box on small screens instead of widening the page */
+body.app-body .app-main, body.app-body .page-content, body.app-body .page-content > * { min-inline-size: 0; }
+body.app-body .table-wrapper { position: relative; max-inline-size: 100%; overflow-x: auto; }   /* relative: hidden labels inside stay in the box */
+
+/* ============================================================ Application shell (all roles) ============================================================
+   A slim burgundy frame around a rounded inset content surface. The sidebar sits on the frame (Arabic: right,
+   English: left: the logical properties follow the page direction). The current navigation item takes the colour of
+   the surface and reaches its edge, with concave curves above and below, so it merges into the content. */
+body.app-body {
+  --frame: #591a23;
+  --frame-gap: 10px;                  /* outer frame thickness */
+  --surface-radius: 26px;
+  --surface: var(--admin-bg);         /* #F7F8FA */
+  --nav-curve: 18px;
+  background-color: var(--frame);
+}
+body.app-body .app-layout { min-height: 100vh; padding: var(--frame-gap); padding-inline-start: 0; background-color: var(--frame); }
+
+/* Sidebar on the frame (no own background), the menu scrolls between the logo and the bottom controls */
+body.app-body .sidebar { top: var(--frame-gap); height: calc(100vh - 2 * var(--frame-gap)); background: transparent; color: #f5ede4; border: 0; }
+body.app-body .sidebar-logo { height: 76px; padding-inline: 1.25rem 0.75rem; border-bottom: 0; flex: none; }
+body.app-body .sidebar-nav { flex: 1 1 auto; min-block-size: 0; overflow-y: auto; overflow-x: hidden; padding: var(--nav-curve) 0; padding-inline-start: 0.75rem; scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.25) transparent; }
+body.app-body .sidebar-nav ul { gap: 0.25rem; }
+body.app-body .sidebar-footer { flex: none; border-top: 0; padding: 0.5rem 0.75rem 0.25rem; }
+
+/* Links: light text on the frame; hover is a light veil */
+body.app-body .sidebar-link { position: relative; height: 2.75rem; padding-inline: 0.875rem; border-radius: 12px; color: #f2e6d2; font-size: 0.9375rem;
+  transition: background-color 0.18s ease, color 0.18s ease; }
+body.app-body .sidebar-link .sidebar-icon { color: #e7d8c3; transition: color 0.18s ease; }
+body.app-body .sidebar-link:hover { background-color: rgb(255 255 255 / 0.08); color: #ffffff; }
+body.app-body .sidebar-link:hover .sidebar-icon { color: #ffffff; }
+
+/* Current item: merges into the content surface */
+body.app-body .sidebar-link.is-current { background-color: var(--surface); color: var(--frame); font-weight: 500;
+  border-start-end-radius: 0; border-end-end-radius: 0; border-start-start-radius: 14px; border-end-start-radius: 14px; }
+body.app-body .sidebar-link.is-current .sidebar-icon { color: var(--frame); }
+body.app-body .sidebar-link.is-current::before,
+body.app-body .sidebar-link.is-current::after {
+  content: ""; position: absolute; inset-inline-end: 0; inline-size: var(--nav-curve); block-size: var(--nav-curve); pointer-events: none;
+}
+/* English (sidebar on the left, surface on the right): the curves are cut from their top-left / bottom-left corners */
+body.app-body .sidebar-link.is-current::before { top: calc(-1 * var(--nav-curve)); background: radial-gradient(circle at 0 0, transparent calc(var(--nav-curve) - 0.5px), var(--surface) var(--nav-curve)); }
+body.app-body .sidebar-link.is-current::after { bottom: calc(-1 * var(--nav-curve)); background: radial-gradient(circle at 0 100%, transparent calc(var(--nav-curve) - 0.5px), var(--surface) var(--nav-curve)); }
+/* Arabic (sidebar on the right, surface on the left): mirrored */
+[dir="rtl"] body.app-body .sidebar-link.is-current::before { background: radial-gradient(circle at 100% 0, transparent calc(var(--nav-curve) - 0.5px), var(--surface) var(--nav-curve)); }
+[dir="rtl"] body.app-body .sidebar-link.is-current::after { background: radial-gradient(circle at 100% 100%, transparent calc(var(--nav-curve) - 0.5px), var(--surface) var(--nav-curve)); }
+body.app-body .sidebar :is(a, button):focus-visible { outline: 2px solid #ffffff; outline-offset: -3px; }
+body.app-body .sidebar-link.is-current:focus-visible { outline-color: var(--frame); }
+body.app-body .sidebar-badge { background-color: #c09652; color: #2b0c11; }
+
+/* "by Musagh" for shop and branch accounts */
+body.app-body .sidebar-by-musagh { display: flex; align-items: center; gap: 0.375rem; margin: 0 0 0.25rem; padding-inline: 0.875rem; font-size: 0.75rem; color: rgb(242 230 210 / 0.75); }
+body.app-body .sidebar-by-musagh img { inline-size: 1rem; block-size: 1rem; opacity: 0.85; }
+body.app-body .sidebar-collapse-button { border-radius: 12px; color: #e7d8c3; }
+
+/* The content surface */
+body.app-body .app-main { min-block-size: calc(100vh - 2 * var(--frame-gap)); background-color: var(--surface); border-radius: var(--surface-radius); }
+/* Top bar: inside the surface, rounded with it; while the page scrolls it stays below a band of the frame */
+body.app-body .topbar { top: var(--frame-gap); border-radius: var(--surface-radius) var(--surface-radius) 0 0; background-color: #ffffff; }
+/* Frame band above the bar and the two outer corners only (the middle stays clear, so nothing covers the bar) */
+body.app-body .topbar::before { content: ""; position: absolute; z-index: -1; inset-inline: 0; top: calc(-1 * var(--frame-gap)); block-size: calc(var(--frame-gap) + var(--surface-radius));
+  pointer-events: none;
+  background:
+    linear-gradient(var(--frame), var(--frame)) top / 100% var(--frame-gap) no-repeat,
+    radial-gradient(circle at 100% 100%, transparent calc(var(--surface-radius) - 0.5px), var(--frame) var(--surface-radius)) left bottom / var(--surface-radius) var(--surface-radius) no-repeat,
+    radial-gradient(circle at 0 100%, transparent calc(var(--surface-radius) - 0.5px), var(--frame) var(--surface-radius)) right bottom / var(--surface-radius) var(--surface-radius) no-repeat; }
+body.app-body .page-content { border-radius: 0 0 var(--surface-radius) var(--surface-radius); }
+
+/* Collapsed navigation (desktop): icons only; the current item still merges into the surface */
+body.app-body.sidebar-collapsed .sidebar { width: 76px; }
+body.app-body.sidebar-collapsed .sidebar-link { justify-content: center; padding: 0; }
+body.app-body.sidebar-collapsed .sidebar-by-musagh { justify-content: center; padding: 0; }
+
+/* Tables: burgundy column headers everywhere */
+body.app-body .data-table th, body.app-body .data-table thead th { background-color: var(--frame); color: #ffffff; border-bottom: 0; }
+body.app-body .data-table th a, body.app-body .data-table th .sort-link { color: #ffffff; }
+body.app-body .data-table th:first-child { border-start-start-radius: 8px; }
+body.app-body .data-table th:last-child { border-start-end-radius: 8px; }
+
+/* Phones and tablets: smaller frame; the sidebar is an accessible drawer (no merging curves there) */
+@media (max-width: 1023px) {
+  body.app-body { --frame-gap: 6px; --surface-radius: 18px; }
+  body.app-body .app-layout { padding: var(--frame-gap); }
+  body.app-body .sidebar, body.app-body.sidebar-collapsed .sidebar { top: 0; height: 100vh; background-color: var(--frame); border-start-end-radius: 18px; border-end-end-radius: 18px;
+    padding-inline-end: 0.75rem; }
+  body.app-body .sidebar-nav { padding-inline-start: 0.75rem; }
+  body.app-body .sidebar-link.is-current { border-radius: 12px; }
+  body.app-body .sidebar-link.is-current::before, body.app-body .sidebar-link.is-current::after { display: none; }
+  body.app-body .sidebar-footer { display: block; }
+  body.app-body .sidebar-collapse-button { display: none; }
+}
+
+/* Print: no frame */
+@media print {
+  body.app-body, body.app-body .app-layout, body.app-body .app-main { background: #ffffff; padding: 0; border-radius: 0; }
+  body.app-body .topbar::before { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.app-body .sidebar-link, body.app-body .sidebar-link .sidebar-icon { transition: none; }
+}
+
+/* ---------- Side drawer (secondary details): <dialog class="drawer"> at the end side, one scrolling body ---------- */
+body.app-body dialog.drawer { position: fixed; inset-block: 0; inset-inline-start: auto; inset-inline-end: 0; margin: 0; inline-size: min(28rem, 100vw); max-inline-size: 100vw;
+  block-size: 100dvh; max-block-size: 100dvh; padding: 0; border: 0; border-radius: 0; border-start-start-radius: 18px; border-end-start-radius: 18px;
+  background-color: #ffffff; color: var(--admin-text); box-shadow: 0 0 48px -12px rgb(17 24 39 / 0.45); }
+body.app-body dialog.drawer[open] { display: flex; flex-direction: column; animation: drawer-in 0.2s ease-out; }
+[dir="rtl"] body.app-body dialog.drawer[open] { animation-name: drawer-in-rtl; }
+body.app-body dialog.drawer::backdrop { background-color: rgb(17 24 39 / 0.35); }
+body.app-body .drawer-header { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--admin-line); }
+body.app-body .drawer-title { margin: 0; font-size: 1.125rem; font-weight: 500; }
+body.app-body .drawer-body { flex: 1; min-block-size: 0; overflow-y: auto; padding: 1rem 1.25rem; display: grid; gap: 0.875rem; align-content: start; }
+body.app-body .drawer-list { display: grid; gap: 0.5rem; margin: 0; }
+body.app-body .drawer-list > div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 0.75rem; }
+body.app-body .drawer-list dt { color: var(--admin-text-2); font-size: 0.875rem; }
+body.app-body .drawer-list dd { margin: 0; overflow-wrap: anywhere; }
+@keyframes drawer-in { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes drawer-in-rtl { from { transform: translateX(-100%); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { body.app-body dialog.drawer[open] { animation: none; } }
+
+/* ---------- Manager decision cards (discount requests) ---------- */
+body.app-body .decision-card { display: grid; gap: 0.625rem; padding: 0.875rem 1rem; }
+body.app-body .decision-card.is-closed { background-color: #fbfbfc; }
+body.app-body .decision-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; }
+body.app-body .decision-title { display: grid; gap: 0.125rem; }
+body.app-body .decision-title strong { font-size: 1rem; }
+body.app-body .decision-branch { font-size: 0.875rem; color: var(--admin-text-2); }
+body.app-body .decision-prices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; margin: 0; padding: 0.625rem 0.75rem; border-radius: 10px; background-color: var(--admin-surface); }
+body.app-body .decision-prices dt { font-size: 0.8125rem; color: var(--admin-text-2); }
+body.app-body .decision-prices dd { margin: 0; font-size: 0.9375rem; }
+body.app-body .decision-reason { margin: 0; font-size: 0.9375rem; }
+body.app-body .decision-foot { display: flex; justify-content: flex-end; }
+body.app-body .decision-card .msg { margin: 0; }
+@media (max-width: 639px) { body.app-body .decision-prices { grid-template-columns: minmax(0, 1fr); } }
+
+/* ============================================================ Viewport shell (refinement) ============================================================
+   The whole burgundy frame (top, sides and the bottom edge with its rounded corners) stays on screen: the shell is
+   exactly the viewport (100dvh) and the CONTENT scrolls inside the rounded surface. The header stays at the top of the
+   surface; the sidebar menu scrolls on its own between the logo and the bottom controls. Every nested scroll container
+   has min-height: 0, so nothing is cut off. */
+html:has(body.app-body), body.app-body { block-size: 100%; }
+body.app-body { overflow: hidden; }
+body.app-body .app-layout { box-sizing: border-box; display: flex; block-size: 100vh; block-size: 100dvh; min-block-size: 0; padding: var(--frame-gap); padding-inline-start: 0; }
+body.app-body .sidebar { position: relative; top: auto; block-size: 100%; min-block-size: 0; }
+body.app-body .app-main { block-size: 100%; min-block-size: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 4.5rem;
+  scrollbar-width: thin; scrollbar-color: #c9cdd3 transparent; }
+body.app-body .topbar { top: 0; }
+body.app-body .topbar::before { display: none; }
+body.app-body .page-content { flex: 1 0 auto; }
+
+/* Navigation rows: 44px, 8px apart, icons and text aligned. Only the current row reaches the content edge. */
+body.app-body .sidebar-nav ul { gap: 0.5rem; }
+body.app-body .sidebar-link { block-size: 2.75rem; height: 2.75rem; gap: 0.75rem; margin-inline-end: 0.75rem; }
+body.app-body .sidebar-link .sidebar-icon { inline-size: 20px; block-size: 20px; flex: none; }
+body.app-body .sidebar-link.is-current { margin-inline-end: 0; }
+body.app-body.sidebar-collapsed .sidebar-link { margin-inline-end: 0.625rem; }
+body.app-body.sidebar-collapsed .sidebar-link.is-current { margin-inline-end: 0; }
+
+/* Logo: centred in the sidebar header and larger, proportions kept (the original files, never redrawn) */
+body.app-body .sidebar-logo { display: flex; align-items: center; justify-content: center; block-size: 92px; height: 92px; padding: 0.75rem; padding-inline-end: 0.75rem; }
+body.app-body .sidebar-logo > a { display: flex; align-items: center; justify-content: center; inline-size: 100%; block-size: 100%; }
+body.app-body .sidebar-logo .logo-full { block-size: 3.25rem; height: 3.25rem; inline-size: auto; max-inline-size: 100%; object-fit: contain; }
+body.app-body .sidebar-logo .logo-symbol { block-size: 2.5rem; inline-size: auto; object-fit: contain; }
+body.app-body.sidebar-collapsed .sidebar-logo { padding: 0.5rem; }
+
+/* Shop / branch logo: directly on the frame (no white box, no frame), centred, as large as its proportions allow inside
+   about 176 x 110 px. --logo-ratio (width / height) comes from the server, so the space is reserved before it loads.
+   A soft backing hugs the image only when a transparent logo would not be visible on the frame (app-shell.js). */
+body.app-body .shop-logo-box { --logo-w: 176px; --logo-h: 110px; display: flex; align-items: center; justify-content: center; inline-size: 100%; min-inline-size: 0; }
+body.app-body .shop-logo-box img { display: block; inline-size: min(100%, var(--logo-w), calc(var(--logo-h) * var(--logo-ratio, 1))); block-size: auto;
+  aspect-ratio: var(--logo-ratio, auto); max-block-size: var(--logo-h); object-fit: contain; border-radius: 0; background: none; }
+body.app-body .shop-logo-box.needs-backing img { padding: 6px 8px; border-radius: 10px; background-color: var(--logo-backing, #ffffff); box-shadow: 0 1px 3px rgb(17 24 39 / 0.18); }
+body.app-body .sidebar-logo.has-shop-logo { block-size: auto; height: auto; min-block-size: 92px; padding: 0.875rem 0.75rem; }
+body.app-body.sidebar-collapsed .sidebar-logo.has-shop-logo { min-block-size: 76px; padding: 0.5rem; }
+body.app-body.sidebar-collapsed .sidebar-logo .shop-logo-box { --logo-w: 52px; --logo-h: 52px; }
+body.app-body .logo-preview-strip .shop-logo-box { --logo-w: 176px; --logo-h: 96px; }
+@media (max-height: 820px) { body.app-body .sidebar-logo .shop-logo-box { --logo-h: 88px; } }
+
+/* Empty-margins offer (logo control): before / after on the frame colour */
+body.app-body .logo-trim { grid-column: 1 / -1; display: grid; gap: 0.625rem; padding: 0.75rem; border: 1px solid var(--admin-line); border-radius: 12px; background-color: #f9fafb; }
+body.app-body .logo-trim[hidden] { display: none; }
+body.app-body .logo-trim-text { margin: 0; font-size: 0.875rem; color: var(--admin-text); }
+body.app-body .logo-trim-compare { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+body.app-body .logo-trim-compare figure { display: grid; gap: 0.25rem; margin: 0; justify-items: center; }
+body.app-body .logo-trim-compare figcaption { font-size: 0.8125rem; color: var(--admin-text-2); }
+body.app-body .logo-trim-compare .logo-preview-strip { inline-size: 12rem; }
+body.app-body .logo-trim-actions { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+
+/* Phones and tablets: smaller frame; the drawer keeps its own height */
+@media (max-width: 1023px) {
+  body.app-body .app-layout { padding: var(--frame-gap); }
+  body.app-body .sidebar, body.app-body.sidebar-collapsed .sidebar { position: fixed; block-size: 100dvh; height: 100dvh; }
+  body.app-body .sidebar-logo { block-size: 76px; height: 76px; }
+  body.app-body .sidebar-logo .logo-full { block-size: 2.75rem; height: 2.75rem; }
+  body.app-body .sidebar-link { margin-inline-end: 0; }
+}
+
+/* Print: the page flows normally (no fixed viewport, no inner scrolling) */
+@media print {
+  html:has(body.app-body), body.app-body { block-size: auto; overflow: visible; }
+  body.app-body .app-layout { block-size: auto; display: block; padding: 0; }
+  body.app-body .app-main { block-size: auto; overflow: visible; }
+}
+
+/* ============================================================ Theme tokens (last layer) ============================================================
+   Every brand-coloured part reads these tokens. Defaults = Musagh. A shop's saved theme (src/theme.php) sets them as
+   inline variables on <body>; the Settings preview sets them only in the current page. Neutral content, white cards
+   and the status colours (green / red / amber / blue) are never themed. */
+body.app-body {
+  --brand: #591a23;
+  --on-brand: #ffffff;
+  --brand-hover: #47141c;
+  --brand-ink: #591a23;          /* brand-coloured text and outlines on light surfaces (>= 4.5:1) */
+  --brand-soft: #f6eeee;
+  --on-frame: #f2e6d2;           /* Musagh ivory */
+  --on-frame-muted: #e7d8c3;
+  --on-frame-strong: #ffffff;
+  --frame-veil: rgb(255 255 255 / 0.08);
+  --accent-color: #c09652;       /* Musagh gold */
+  --on-accent: #2b0c11;
+  --frame: var(--brand);
+  --admin-brand: var(--brand);
+  --admin-brand-hover: var(--brand-hover);
+  --admin-brand-soft: var(--brand-soft);
+  --primary: var(--brand-ink);
+  --primary-hover: var(--brand-hover);
+  --primary-foreground: #ffffff;
+  --secondary-foreground: var(--brand-ink);
+  --ring: var(--brand-ink);
+  --sidebar: var(--brand);
+}
+body.app-body .sidebar { color: var(--on-frame); }
+body.app-body .sidebar-link { color: var(--on-frame); }
+body.app-body .sidebar-link .sidebar-icon, body.app-body .sidebar-collapse-button { color: var(--on-frame-muted); }
+body.app-body .sidebar-link:hover, body.app-body .sidebar-collapse-button:hover { background-color: var(--frame-veil); color: var(--on-frame-strong); }
+body.app-body .sidebar-link:hover .sidebar-icon { color: var(--on-frame-strong); }
+body.app-body .sidebar-link.is-current, body.app-body .sidebar-link.is-current .sidebar-icon { color: var(--brand-ink); }
+body.app-body .sidebar :is(a, button):focus-visible { outline-color: var(--on-frame-strong); }
+body.app-body .sidebar-link.is-current:focus-visible { outline-color: var(--brand-ink); }
+body.app-body .sidebar-by-musagh { color: var(--on-frame-muted); }
+body.app-body .sidebar-badge { background-color: var(--accent-color); color: var(--on-accent); }
+body.app-body :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline-color: var(--brand-ink); }
+body.app-body .button-primary { background-color: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+body.app-body .button-primary:hover { background-color: var(--brand-hover); border-color: var(--brand-hover); }
+body.app-body .avatar { background-color: var(--brand); color: var(--on-brand); }
+body.app-body .data-table th, body.app-body .data-table thead th, body.app-body .data-table th a, body.app-body .data-table th .sort-link { color: var(--on-brand); }
+body.app-body .status-tab[aria-current="page"] { color: var(--brand-ink); border-bottom-color: var(--brand-ink); }
+body.app-body .status-tab[aria-current="page"] .status-tab-count { background-color: var(--brand); color: var(--on-brand); }
+body.app-body .form-input:focus { border-color: var(--brand-ink); box-shadow: 0 0 0 1px var(--brand-ink); }
+
+/* ---------- Shop identity: colour theme ---------- */
+body.app-body .shop-identity { display: grid; gap: 1rem; }
+body.app-body .shop-identity > .section-title { margin: 0; }
+body.app-body .theme-control { display: grid; gap: 0.625rem; padding-top: 1rem; border-top: 1px solid var(--admin-line-soft); }
+body.app-body .theme-head p { margin: 0.125rem 0 0; }
+body.app-body .theme-actions, body.app-body .theme-footer { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+body.app-body .theme-footer { justify-content: flex-end; }
+body.app-body .theme-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 16rem)); gap: 0.75rem 1.25rem; }
+body.app-body .theme-fields[hidden] { display: none; }
+body.app-body .theme-color-row { display: flex; gap: 0.5rem; align-items: center; }
+body.app-body .theme-color-row input[type="color"] { inline-size: 2.75rem; block-size: 2.5rem; padding: 0.125rem; border: 1px solid #d1d5db; border-radius: 8px; background: #ffffff; cursor: pointer; }
+body.app-body .theme-color-row .form-input { inline-size: 8rem; font-family: ui-monospace, monospace; }
+body.app-body .theme-auto { display: inline-flex; align-items: center; gap: 0.375rem; font-size: 0.875rem; color: var(--admin-text-2); }
+body.app-body .theme-checks { display: grid; gap: 0.25rem; margin: 0.375rem 0 0; padding: 0; list-style: none; font-size: 0.875rem; }
+body.app-body .theme-options { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+body.app-body .theme-options[hidden] { display: none; }
+body.app-body .theme-option { display: inline-flex; align-items: center; gap: 0.5rem; min-block-size: 2.5rem; padding: 0.375rem 0.75rem; border: 1px solid #d1d5db; border-radius: 999px;
+  background: #ffffff; color: var(--admin-text); font: inherit; font-size: 0.875rem; cursor: pointer; transition: border-color 150ms ease, box-shadow 150ms ease; }
+body.app-body .theme-option:hover { border-color: var(--admin-text-2); }
+body.app-body .theme-option[aria-checked="true"] { border-color: var(--brand-ink, var(--admin-brand)); box-shadow: 0 0 0 1px var(--brand-ink, var(--admin-brand)); font-weight: 500; }
+body.app-body .theme-option:focus-visible { outline: 2px solid var(--brand-ink, var(--admin-brand)); outline-offset: 2px; }
+body.app-body .theme-swatch { display: inline-flex; }
+body.app-body .theme-swatch i { inline-size: 1rem; block-size: 1rem; border-radius: 50%; border: 1px solid rgb(17 24 39 / 0.15); }
+body.app-body .theme-swatch i + i { margin-inline-start: -0.3rem; }
+body.app-body .theme-readability { margin: 0; font-size: 0.9375rem; font-weight: 500; }
+body.app-body .theme-readability[data-tone="ok"] { color: #15803d; }
+body.app-body .theme-readability[data-tone="fail"] { color: #b42318; }
+body.app-body .theme-contrast summary { cursor: pointer; font-size: 0.875rem; color: var(--admin-text-2); inline-size: fit-content; }
+body.app-body .theme-contrast summary:focus-visible { outline: 2px solid var(--brand-ink, var(--admin-brand)); outline-offset: 2px; }
+body.app-body .theme-checks .is-ok { color: #15803d; }
+body.app-body .theme-checks .is-fail { color: #b42318; font-weight: 500; }
+body.app-body .theme-control .msg { margin: 0; }
+@media (max-width: 639px) { body.app-body .theme-fields { grid-template-columns: minmax(0, 1fr); } }
+
+/* ============================================================ Long menus ============================================================
+   The menu still scrolls (wheel, touch, keyboard focus), but without a visible scrollbar: a scrollbar would sit between
+   the current item and the content and break their connection. Soft fades at the top / bottom show there is more. */
+body.app-body .sidebar-nav { scrollbar-width: none; }
+body.app-body .sidebar-nav::-webkit-scrollbar { display: none; }
+body.app-body .sidebar-nav[data-more="below"] { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2rem), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 2rem), transparent); }
+body.app-body .sidebar-nav[data-more="above"] { -webkit-mask-image: linear-gradient(to top, #000 calc(100% - 2rem), transparent); mask-image: linear-gradient(to top, #000 calc(100% - 2rem), transparent); }
+body.app-body .sidebar-nav[data-more="both"] { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 2rem, #000 calc(100% - 2rem), transparent); mask-image: linear-gradient(to bottom, transparent, #000 2rem, #000 calc(100% - 2rem), transparent); }
+/* Shorter screens: slightly tighter rows so a long menu (shop manager) usually fits without scrolling */
+@media (min-width: 1024px) and (max-height: 940px) {
+  body.app-body .sidebar-nav ul { gap: 0.25rem; }
+  body.app-body .sidebar-link { block-size: 2.625rem; height: 2.625rem; }
+}
+
+/* ============================================================ Account page (every role) ============================================================ */
+body.app-body.page-account .page-content { max-width: 760px; width: 100%; margin-inline: auto; padding: 1.25rem 1.75rem 2rem; }
+body.app-body .account-page { display: grid; gap: 0.875rem; }
+body.app-body .account-page .page-title { margin: 0; }
+body.app-body .account-card { padding: 0; margin: 0; overflow: hidden; }
+body.app-body .account-profile { display: flex; align-items: center; gap: 1rem; padding: 1.125rem 1.25rem; border-bottom: 1px solid var(--admin-line); }
+body.app-body .account-avatar { display: grid; place-items: center; inline-size: 3.5rem; block-size: 3.5rem; flex-shrink: 0; border-radius: 999px;
+  background-color: var(--brand); color: var(--on-brand); font-size: 1.25rem; font-weight: 700; letter-spacing: 0.02em; }
+body.app-body .account-profile-name { margin: 0; font-size: 1.25rem; font-weight: 700; }
+body.app-body .account-role { display: flex; align-items: center; gap: 0.5rem; margin: 0.125rem 0 0; font-size: 0.9375rem; color: var(--admin-text-2); }
+body.app-body .account-section { padding: 0.875rem 1.25rem 1rem; }
+body.app-body .account-section + .account-section { border-top: 1px solid var(--admin-line-soft); }
+body.app-body .account-section-title { margin: 0 0 0.5rem; font-size: 0.9375rem; font-weight: 500; color: var(--admin-text-2); }
+body.app-body .account-list { display: grid; gap: 0.5rem; margin: 0; }
+body.app-body .account-list > div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 1rem; align-items: baseline; }
+body.app-body .account-list dt { font-size: 0.875rem; color: var(--admin-text-2); }
+body.app-body .account-list dd { margin: 0; font-size: 0.9375rem; color: var(--admin-text); overflow-wrap: anywhere; text-align: start; }
+body.app-body .account-email { unicode-bidi: isolate; }
+body.app-body .account-hint { font-size: 0.8125rem; color: var(--admin-text-2); }
+body.app-body .account-identity { flex: 1; min-width: 0; }
+body.app-body .account-reset-text { margin: 0 0 0.5rem; }
+body.app-body .account-mail-note { margin: 0.5rem 0 0; color: #92400e; }
+@media (max-width: 639px) {
+  body.app-body.page-account .page-content { padding: 1rem; }
+  body.app-body .account-list > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
+body.app-body .account-section-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.5rem; }
+body.app-body .account-section-head .account-section-title { margin: 0; }
+body.app-body .account-section > .msg { margin: 0 0 0.625rem; }
+body.app-body .account-form { display: grid; gap: 0.75rem; }
+body.app-body .account-form[hidden], body.app-body .account-email-confirm[hidden], body.app-body [data-profile-view][hidden] { display: none; }
+body.app-body .account-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem 1rem; }
+body.app-body .account-form .form-field { margin: 0; }
+body.app-body .account-email-confirm { display: grid; gap: 0.5rem; }
+body.app-body .account-email-confirm .msg { margin: 0; }
+body.app-body .account-email-confirm .form-field { max-inline-size: 22rem; }
+body.app-body .account-form-actions { display: flex; justify-content: flex-end; gap: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--admin-line-soft); }
+body.app-body .account-readonly-note { margin: 0.5rem 0 0; }
+body.app-body a.account-menu-item { text-decoration: none; color: inherit; }
+@media (max-width: 639px) { body.app-body .account-form-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ============================================================ Shop manager pages (shared refinements) ============================================================ */
+/* Overview: key numbers in balanced rows (6 = 3 x 2; sales 4 in one row), never a lone card on its own line */
+body.app-body .dashboard-stats-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+body.app-body .dashboard-stats-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1199px) { body.app-body .dashboard-stats-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 899px) { body.app-body .dashboard-stats-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 639px) { body.app-body .dashboard-stats-3, body.app-body .dashboard-stats-4 { grid-template-columns: minmax(0, 1fr); } }
+body.app-body #dashboard-period-sales .section-title-row { margin-bottom: 0.25rem; }
+/* Gold price: technical source details collapsed */
+body.app-body .gold-rate-details { font-size: 0.875rem; }
+body.app-body .gold-rate-details summary { inline-size: fit-content; cursor: pointer; color: var(--admin-text-2); }
+body.app-body .gold-rate-details summary:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+body.app-body .gold-rate-details .gold-rate-source { margin: 0.375rem 0 0; }
+/* Side drawer (drawer.js): secondary details next to a list, the list stays in place */
+body.app-body dialog.drawer { position: fixed; inset-block: 0; inset-inline-end: 0; inset-inline-start: auto; margin: 0; inline-size: min(34rem, 100vw); max-inline-size: 100vw;
+  block-size: 100dvh; max-block-size: 100dvh; padding: 0; border: 0; border-start-start-radius: 16px; border-end-start-radius: 16px; background: var(--surface, #f7f8fa);
+  box-shadow: -8px 0 30px rgb(17 24 39 / 0.18); display: none; }
+body.app-body dialog.drawer[open] { display: flex; flex-direction: column; }
+[dir="rtl"] body.app-body dialog.drawer { box-shadow: 8px 0 30px rgb(17 24 39 / 0.18); }
+body.app-body dialog.drawer::backdrop { background: rgb(17 24 39 / 0.35); }
+body.app-body .drawer-head { display: flex; align-items: center; gap: 0.5rem; padding: 0.75rem 1rem; border-bottom: 1px solid var(--admin-line); background: #ffffff; }
+body.app-body .drawer-title { flex: 1; margin: 0; font-size: 1.0625rem; font-weight: 700; overflow-wrap: anywhere; }
+body.app-body .drawer-body { flex: 1; min-block-size: 0; overflow-y: auto; padding: 1rem; }
+body.app-body .drawer-body:focus { outline: none; }
+body.app-body .drawer-body .item-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+body.app-body .drawer-body .panel { margin: 0; }
+@media (prefers-reduced-motion: no-preference) { body.app-body dialog.drawer[open] { animation: drawer-in 0.18s ease-out; } }
+@keyframes drawer-in { from { transform: translateX(var(--drawer-from, 100%)); } to { transform: none; } }
+[dir="rtl"] body.app-body dialog.drawer { --drawer-from: -100%; }
+/* Inventory: compact rows */
+body.app-body.page-inventory .data-table td { padding-block: 0.5rem; }
+/* Lists: compact rows, filters in one row, details that open inside the row */
+body.app-body .compact-table td { padding-block: 0.5rem; vertical-align: top; }
+body.app-body .list-filters { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; padding: 0.625rem 0.75rem; }
+body.app-body .list-filters input[type="search"] { flex: 1 1 16rem; min-inline-size: 0; }
+body.app-body .list-filters select { flex: 0 1 12rem; }
+body.app-body .row-details { display: inline-block; margin-inline-end: 0.375rem; }
+body.app-body .row-details summary { cursor: pointer; font-size: 0.875rem; color: var(--brand-ink); inline-size: fit-content; }
+body.app-body .row-details summary:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+body.app-body .row-details[open] { display: block; }
+body.app-body .row-details-list { display: grid; gap: 0.25rem; margin: 0.375rem 0 0.25rem; font-size: 0.875rem; }
+body.app-body .row-details-list > div { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: 0.5rem; }
+body.app-body .row-details-list dt { color: var(--admin-text-2); }
+body.app-body .row-details-list dd { margin: 0; overflow-wrap: anywhere; }
+[dir="rtl"] body.app-body .dir-arrow { display: inline-block; transform: scaleX(-1); }
+body.app-body .page-content > .msg { margin: 0 0 0.75rem; }
+body.app-body .page-content > .status-tabs { margin-bottom: 0.75rem; }
+body.app-body .page-content > .list-filters { margin-bottom: 0.75rem; }
+body.app-body [data-custom-dates][hidden], body.app-body [data-filter-submit][hidden] { display: none; }
+/* Row headers inside a table body read as data (the burgundy band is for column headers only) */
+body.app-body .data-table tbody th { background-color: transparent; color: var(--admin-text); font-weight: 500; }
+body.app-body .report-filters { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+/* An empty list section: one quiet line instead of a large empty box */
+body.app-body .list-empty { margin: 0; padding: 0.75rem 1rem; color: var(--admin-text-2); font-size: 0.9375rem; }
+/* Branches: the optional logo is collapsed under the account and its permissions */
+body.app-body .branch-logo-details { border-top: 1px solid var(--admin-line-soft); padding-top: 0.625rem; }
+body.app-body .branch-logo-details > summary { cursor: pointer; inline-size: fit-content; font-size: 0.9375rem; font-weight: 500; color: var(--admin-text-2); }
+body.app-body .branch-logo-details > summary:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+body.app-body .branch-logo-details .logo-control-title { display: none; }
+body.app-body .branch-logo-details[open] > summary { margin-bottom: 0.5rem; }
+body.app-body .activity-more > summary { color: inherit; font-size: inherit; list-style: none; }
+body.app-body .activity-more > summary::after { content: " ▾"; color: var(--brand-ink); font-size: 0.75rem; }
+body.app-body .activity-more[open] > summary::after { content: " ▴"; }
+body.app-body .activity-more > div { margin-top: 0.25rem; }
+/* Manager subscription: one summary row, then sections that open on their own (native details) */
+body.app-body .billing-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+body.app-body .mgr-sub-summary { margin: 0; padding: 0.75rem 1rem; }
+body.app-body .mgr-sub-summary .sub-summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem 1.25rem; margin: 0; }
+body.app-body .mgr-sub-summary .sub-summary-grid > div { min-width: 0; display: grid; gap: 0.125rem; align-content: start; }
+body.app-body .mgr-sub-summary .sub-summary-grid > div + div { padding-inline-start: 1.25rem; border-inline-start: 1px solid var(--admin-line-soft); }
+body.app-body .mgr-sub-summary dt { font-size: 0.8125rem; color: var(--admin-text-2); }
+body.app-body .mgr-sub-summary dd { margin: 0; font-size: 0.9375rem; line-height: 1.6; }
+body.app-body .sub-unknown { font-weight: 500; color: #92400e; }
+body.app-body .sub-nowrap { white-space: nowrap; }
+body.app-body .mgr-sub-section { display: block; margin: 0; padding: 0; }
+body.app-body .mgr-sub-section > summary { display: flex; align-items: center; gap: 0.75rem; min-block-size: 3rem; padding: 0.625rem 1rem; cursor: pointer; list-style: none; }
+body.app-body .mgr-sub-section > summary::-webkit-details-marker { display: none; }
+body.app-body .mgr-sub-section > summary::after { content: ""; margin-inline-start: auto; inline-size: 0.5rem; block-size: 0.5rem; border-right: 2px solid var(--admin-text-2);
+  border-bottom: 2px solid var(--admin-text-2); transform: rotate(45deg); transition: transform 0.15s; }   /* physical sides: points down in both directions */
+body.app-body .mgr-sub-section[open] > summary::after { transform: rotate(-135deg); }
+body.app-body .mgr-sub-section > summary:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: -2px; border-radius: var(--admin-radius); }
+body.app-body .mgr-sub-title { font-weight: 700; font-size: 1rem; }
+body.app-body .mgr-sub-hint { font-size: 0.875rem; color: var(--admin-text-2); }
+body.app-body .mgr-sub-section[open] .mgr-sub-hint { visibility: hidden; }
+body.app-body .mgr-sub-section > :not(summary) { margin-inline: 1rem; }
+body.app-body .mgr-sub-section > :last-child { margin-block-end: 0.875rem; }
+body.app-body .mgr-sub-subtitle { margin: 0.75rem 1rem 0.375rem; font-size: 0.875rem; font-weight: 500; color: var(--admin-text-2); }
+body.app-body .compact-details { gap: 0.375rem; }
+body.app-body .compact-details > div { grid-template-columns: 9rem minmax(0, 1fr); gap: 0.75rem; }
+@media (max-width: 899px) { body.app-body .mgr-sub-summary .sub-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body.app-body .mgr-sub-summary .sub-summary-grid > div:nth-child(3) { padding-inline-start: 0; border-inline-start: 0; } }
+@media (prefers-reduced-motion: reduce) { body.app-body .mgr-sub-section > summary::after { transition: none; } }
+/* Grid children may shrink below their content width (tables scroll inside their wrapper, never the page) */
+body.app-body :is(.report-grid, .dashboard-grid, .billing-page, .detail-grid, .dashboard-stats) > * { min-inline-size: 0; }
+body.app-body .report-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); }
+@media (max-width: 639px) {
+  body.app-body .mgr-sub-summary .sub-summary-grid { grid-template-columns: minmax(0, 1fr); }
+  body.app-body .mgr-sub-summary .sub-summary-grid > div + div { padding-inline-start: 0; border-inline-start: 0; padding-top: 0.375rem; border-top: 1px solid var(--admin-line-soft); }
+  body.app-body .compact-details > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
+/* Inventory table: numeric columns sized to their content, heading and value aligned the same way, tabular digits */
+body.app-body .inventory-table .num-col { inline-size: 1%; white-space: nowrap; text-align: start; padding-inline: 0.75rem; }
+body.app-body .inventory-table .num-col .num, body.app-body .num-col bdi { font-variant-numeric: tabular-nums; }
+body.app-body .inventory-table td, body.app-body .inventory-table th { padding-inline: 0.625rem; }
+/* Assistant: the shop's logo (no forced box: contained, centred) and a small "by Musagh" line */
+body.app-body .ai-page .ai-shop-logo { background: transparent; box-shadow: none; overflow: hidden; }
+body.app-body .ai-page .ai-shop-logo img { inline-size: 100%; block-size: 100%; object-fit: contain; }
+body.app-body .ai-page .ai-by-musagh { font-size: 0.8125rem; color: var(--admin-text-2); }
+/* Approvals: cards share the width (no empty column), prices in three columns, notes never overflow */
+body.app-body .approval-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); }
+body.app-body .decision-card { min-inline-size: 0; overflow-wrap: anywhere; }
+body.app-body .decision-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.5rem; min-inline-size: 0; }
+body.app-body .decision-head .badge { flex-shrink: 0; }
+body.app-body .decision-prices > div { min-inline-size: 0; }
+body.app-body .decision-prices dd { font-variant-numeric: tabular-nums; }
+body.app-body .decision-limit { font-size: 0.875rem; }
+body.app-body .decision-items { margin: 0; }
+body.app-body .approval-reason-wrap[hidden] { display: none; }
+body.app-body .approval-reason-wrap { display: grid; gap: 0.25rem; }
+body.app-body .approval-reason { min-block-size: 2.5rem; block-size: 2.5rem; resize: vertical; }
+/* Switches: clear on / off in words and colour (shop theme for "on", neutral grey with a border for "off") */
+body.app-body .switch-control { display: inline-flex; align-items: center; gap: 0.375rem; flex-shrink: 0; }
+body.app-body .switch { background-color: #c4c8cf; outline-offset: 2px; }
+body.app-body .switch:checked { background-color: var(--brand); }
+body.app-body .switch:focus-visible { outline: 2px solid var(--brand-ink); }
+body.app-body .switch-on, body.app-body .switch-off { font-size: 0.75rem; min-inline-size: 2.5rem; }
+body.app-body .switch-on { display: none; color: var(--brand-ink); font-weight: 500; }
+body.app-body .switch-off { color: var(--admin-text-2); }
+body.app-body .switch:checked ~ .switch-on { display: inline; }
+body.app-body .switch:checked ~ .switch-off { display: none; }
+/* Branches: equal cards, account first, permissions and logo collapsed, status action apart from Save */
+body.app-body .card-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); align-items: start; }
+body.app-body .branch-perms > summary { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; padding-block: 0.25rem; font-weight: 500; inline-size: fit-content; }
+body.app-body .branch-perms > summary:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+body.app-body .branch-perms-count { font-weight: 400; font-size: 0.8125rem; color: var(--admin-text-2); }
+body.app-body .branch-perms[open] > summary { margin-bottom: 0.5rem; }
+body.app-body .branch-account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+body.app-body .branch-status-action { margin-inline-start: auto; }
+body.app-body .unsaved-note { font-size: 0.8125rem; color: #92400e; }
+body.app-body .unsaved-note[hidden] { display: none; }
+/* ============================================================ Gold prices dashboard ============================================================ */
+body.app-body.page-gold-prices .page-content { display: grid; gap: 0.875rem; align-content: start; }
+body.app-body .gold-dash-head { display: grid; gap: 0.125rem; }
+body.app-body .gold-dash-head .page-title { margin: 0; }
+body.app-body .gold-dash-unit { margin: 0; font-size: 0.9375rem; color: var(--admin-text-2); }
+body.app-body.page-gold-prices .gold-rate-panel { margin: 0; padding: 0.875rem 1rem; }
+body.app-body.page-gold-prices .gold-rate-header p { display: none; }   /* the unit is stated once, above */
+body.app-body.page-gold-prices .gold-rate-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.625rem; }
+body.app-body.page-gold-prices .gold-rate-tile { padding: 0.75rem 0.5rem; background: #ffffff; border: 1px solid var(--admin-line); border-top: 3px solid var(--accent-color); }
+body.app-body.page-gold-prices .gold-rate-karat { font-size: 0.875rem; color: var(--admin-text-2); }
+body.app-body.page-gold-prices .gold-rate-value { font-size: 1.5rem; font-weight: 700; color: var(--admin-text); font-variant-numeric: tabular-nums; }
+body.app-body.page-gold-prices .gold-rate-unit { display: none; }
+body.app-body .gold-dash-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(17rem, 1fr); gap: 0.875rem; align-items: start; }
+body.app-body .gold-dash-grid > .panel { margin: 0; }
+body.app-body .gold-chart-panel { display: grid; gap: 0.5rem; padding: 0.875rem 1rem; }
+body.app-body .gold-chart-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+body.app-body .gold-chart-head .section-title { margin: 0; }
+body.app-body .gold-chart-controls { display: flex; flex-wrap: wrap; gap: 0.375rem; align-items: center; }
+body.app-body .gold-chart-controls [hidden] { display: none; }
+body.app-body .gold-chart-periods { display: inline-flex; gap: 0.25rem; }
+body.app-body .gold-chart-periods [aria-pressed="true"] { background-color: var(--brand-soft); border-color: var(--brand-ink); color: var(--brand-ink); }
+body.app-body .gold-chart-note { margin: 0; }
+body.app-body .gold-chart-svg { display: block; inline-size: 100%; block-size: auto; }
+body.app-body .gold-grid { stroke: #e5e7eb; stroke-width: 1; }
+body.app-body .gold-axis { font-size: 12px; fill: #4b5563; font-family: inherit; }
+body.app-body .gold-value { font-size: 13px; font-weight: 700; fill: #1f2328; font-family: inherit; }
+body.app-body .gold-line { fill: none; stroke: var(--brand); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+body.app-body .gold-dot { fill: var(--accent-color); stroke: #ffffff; stroke-width: 2; }
+body.app-body .gold-bar { fill: var(--brand); opacity: 0.85; }
+body.app-body .gold-bar.is-top { fill: var(--accent-color); opacity: 1; }
+@keyframes gold-bar-in { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+body.app-body .gold-chart-table-wrap summary { cursor: pointer; font-size: 0.875rem; color: var(--admin-text-2); inline-size: fit-content; }
+body.app-body .gold-chart-table-wrap .table-wrapper { max-block-size: 16rem; overflow-y: auto; margin-top: 0.375rem; }
+body.app-body.page-gold-prices .gold-calculator { display: grid; gap: 0.5rem; padding: 0.875rem 1rem; }
+body.app-body.page-gold-prices .gold-calculator .section-title { margin: 0; }
+body.app-body.page-gold-prices .gold-calculator-form { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) 6.5rem; gap: 0.5rem; align-items: end; }
+body.app-body.page-gold-prices .gold-calculator-form .form-field { margin: 0; min-inline-size: 0; }
+body.app-body .gold-calc-result { display: grid; gap: 0.125rem; padding: 0.75rem 0.875rem; border-radius: 10px; background: var(--brand-soft); }
+body.app-body .gold-calc-label { font-size: 0.875rem; color: var(--admin-text-2); }
+body.app-body .gold-calc-value { font-size: 1.75rem; font-weight: 700; color: var(--brand-ink); font-variant-numeric: tabular-nums; }
+body.app-body .gold-calc-unit { font-size: 0.9375rem; font-weight: 500; }
+body.app-body .gold-calculator #gold-calc-error:empty { display: none; }
+body.app-body .gold-calc-more summary { cursor: pointer; font-size: 0.875rem; color: var(--admin-text-2); }
+body.app-body .gold-calc-more[hidden] { display: none; }
+@media (max-width: 1099px) { body.app-body .gold-dash-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 639px) { body.app-body.page-gold-prices .gold-rate-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  body.app-body.page-gold-prices .gold-rate-value { font-size: 1.125rem; } }
+@media (max-width: 379px) { body.app-body.page-gold-prices .gold-rate-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+body.app-body .gold-chart-controls select { inline-size: auto; min-inline-size: 5.5rem; }
+body.app-body .branch-perms > summary { list-style: none; }
+body.app-body .branch-perms > summary::-webkit-details-marker { display: none; }
+body.app-body .branch-perms > summary::before { content: ""; inline-size: 0.45rem; block-size: 0.45rem; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: rotate(45deg); margin-block-end: 0.2rem; transition: transform 0.15s; }
+body.app-body .branch-perms[open] > summary::before { transform: rotate(-135deg); margin-block: 0.2rem 0; }
+body.app-body .branch-status-action.danger-text { color: #b42318; }
+@media (prefers-reduced-motion: reduce) { body.app-body .branch-perms > summary::before { transition: none; } }
+
+/* Original logo colours (saved with the logo): small reusable chips */
+body.app-body .theme-swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
+body.app-body .theme-swatches[hidden] { display: none; }
+body.app-body .theme-swatches-label { font-size: 0.875rem; color: var(--admin-text-2); margin-inline-end: 0.25rem; }
+body.app-body .theme-chip { inline-size: 1.75rem; block-size: 1.75rem; border-radius: 50%; border: 2px solid #ffffff; box-shadow: 0 0 0 1px rgb(17 24 39 / 0.25); cursor: pointer; padding: 0; }
+body.app-body .theme-chip:hover { box-shadow: 0 0 0 2px var(--admin-text-2); }
+body.app-body .theme-chip:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+/* Background removal block */
+body.app-body .logo-bg { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid var(--admin-line); border-radius: 10px; background: #fbfbfc; }
+body.app-body .logo-bg[hidden], body.app-body .logo-bg-controls[hidden], body.app-body .logo-bg-entry [hidden] { display: none; }
+body.app-body .logo-bg-title { margin: 0; font-size: 0.9375rem; font-weight: 700; }
+body.app-body .logo-bg-checker { background-color: #ffffff; background-image: linear-gradient(45deg, #e5e7eb 25%, transparent 25%), linear-gradient(-45deg, #e5e7eb 25%, transparent 25%),
+  linear-gradient(45deg, transparent 75%, #e5e7eb 75%), linear-gradient(-45deg, transparent 75%, #e5e7eb 75%); background-size: 16px 16px; background-position: 0 0, 0 8px, 8px -8px, -8px 0; }
+body.app-body .logo-bg-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
+body.app-body .logo-bg-field { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; }
+body.app-body .logo-bg-field input[type="color"] { inline-size: 2.5rem; block-size: 2rem; padding: 0.125rem; border: 1px solid #d1d5db; border-radius: 6px; background: #ffffff; }
+body.app-body .logo-bg-entry { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+
+/* Settings: numbered steps of the pricing form; explanations on demand */
+body.app-body .settings-step { display: flex; align-items: center; gap: 0.5rem; padding-top: 0.75rem; border-top: 1px solid var(--admin-line-soft); }
+body.app-body .settings-step:first-of-type { border-top: 0; padding-top: 0; }
+body.app-body .settings-step-number { display: inline-grid; place-items: center; inline-size: 1.5rem; block-size: 1.5rem; border-radius: 50%; background: var(--brand-soft); color: var(--brand-ink); font-size: 0.8125rem; font-weight: 700; }
+body.app-body .settings-explain summary { cursor: pointer; font-size: 0.875rem; color: var(--admin-text-2); inline-size: fit-content; }
+body.app-body .settings-explain p { margin: 0.25rem 0 0; }
+/* Notifications: one meaning per colour on every page, never taken from the shop theme.
+   Information notes are blue (like .msg[data-tone=info]); warning amber, error red, success green. */
+body.app-body .note:not(.note-warning):not(.note-error):not(.note-success) { border: 1px solid #c3d6f5; background-color: #eff5ff; color: #1e3a6e; font-size: 0.875rem; }
+body.app-body .note:not(.note-warning):not(.note-error):not(.note-success) svg { color: #2f5fa7; }
+body.app-body .note-warning { border-color: #f3d39b; background-color: #fff8eb; color: #713f12; }
+body.app-body .note-warning svg { color: #b45309; }
+body.app-body .note-error { border-color: #f5c2c0; background-color: #fef2f2; color: #8f1d1d; }
+body.app-body .note-success { border-color: #bbe5cc; background-color: #ecfdf3; color: #14532d; }
+body.app-body .stat-card-hint-warning { color: #92400e; }
+body.app-body .stat-card-hint-success { color: #15803d; }
+/* Filters: a long option (a long name) never widens the page */
+body.app-body :is(.filter-bar, .list-filters, .report-filters) :is(select, input) { max-inline-size: 100%; min-inline-size: 0; }
+@media (max-width: 639px) { body.app-body :is(.filter-bar, .list-filters, .report-filters) > :is(select, input, label:has(select)) { flex: 1 1 100%; inline-size: 100%; } }
+
+/* ============================================================ Shop pages: calm content (design tokens) ============================================================
+   The shop colour (--brand) is kept for the frame, the menu, primary buttons, the current item and focus rings only.
+   Content is neutral: dark numbers and titles, white cards, light grey table headers, grey icon tiles. Status colours
+   (green / red / amber / blue) keep their meaning and are never the shop colour. Admin pages are not changed here. */
+body.app-body:not(.role-admin) {
+  --content-ink: #1f2328;
+  --content-ink-2: #4b5563;
+  --content-line: #e5e7eb;
+  --table-head-bg: #f3f4f6;
+  --table-head-ink: #374151;
+  --icon-tile-bg: #f3f4f6;
+  --icon-tile-ink: #4b5563;
+  --chart-ink: #6b7280;
+}
+body.app-body:not(.role-admin) .stat-card { background-color: #ffffff; }
+body.app-body:not(.role-admin) .stat-card-icon { background-color: var(--icon-tile-bg); color: var(--icon-tile-ink); }
+body.app-body:not(.role-admin) .stat-card-value { color: var(--content-ink); }
+body.app-body:not(.role-admin) .stat-label, body.app-body:not(.role-admin) .stat-card-unit { color: var(--content-ink-2); }
+body.app-body:not(.role-admin) .data-table th, body.app-body:not(.role-admin) .data-table thead th { background-color: var(--table-head-bg); color: var(--table-head-ink);
+  border-bottom: 1px solid var(--content-line); font-weight: 500; }
+body.app-body:not(.role-admin) .data-table th a, body.app-body:not(.role-admin) .data-table th .sort-link { color: var(--table-head-ink); }
+body.app-body:not(.role-admin) .data-table tbody th { background-color: transparent; color: var(--content-ink); }
+body.app-body:not(.role-admin) .data-table tfoot th, body.app-body:not(.role-admin) .data-table tfoot td { background-color: #fafafa; color: var(--content-ink); }
+body.app-body:not(.role-admin) .bar-chart-bar, body.app-body:not(.role-admin) .karat-bar-fill { background-color: var(--chart-ink); }
+body.app-body:not(.role-admin) .gold-rate-karat { color: var(--content-ink-2); }
+body.app-body:not(.role-admin) .gold-rate-tile { background-color: #ffffff; border: 1px solid var(--content-line); }
+body.app-body:not(.role-admin) .gold-rate-value { color: var(--content-ink); }
+body.app-body:not(.role-admin) .gold-calc-result { background-color: #f9fafb; border: 1px solid var(--content-line); }
+body.app-body:not(.role-admin) .gold-calc-value { color: var(--content-ink); }
+body.app-body:not(.role-admin) .ai-page .ai-mark:not(.ai-shop-logo) { background-color: var(--icon-tile-bg); color: var(--icon-tile-ink); }
+/* Dashboard: key row, money + stock side by side, compact figures, gold strip */
+body.app-body .dashboard-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+body.app-body .dashboard-pair > .panel { margin: 0; }
+body.app-body .mini-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.5rem 1rem; }
+body.app-body .mini-stat { display: grid; gap: 0.125rem; padding: 0.5rem 0.75rem; border-radius: 8px; background: #f9fafb; border: 1px solid #eef0f3; min-inline-size: 0; }
+body.app-body .mini-stat-label { font-size: 0.8125rem; color: #4b5563; }
+body.app-body .mini-stat .stat-card-value { margin: 0; font-size: 1.125rem; font-weight: 700; color: #1f2328; }
+body.app-body #dashboard-branches .mini-stat { margin-block-end: 0.75rem; }
+body.app-body .dashboard-details summary { cursor: pointer; font-size: 0.8125rem; color: #4b5563; inline-size: fit-content; }
+body.app-body .dashboard-details p { margin: 0.25rem 0 0; }
+body.app-body .dashboard-finance .report-scope { margin: 0 0 0.5rem; }
+body.app-body .gold-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.25rem; padding: 0.625rem 1rem; }
+body.app-body .gold-strip-title { display: inline-flex; align-items: center; gap: 0.375rem; font-weight: 500; }
+body.app-body .gold-strip-title .icon { inline-size: 18px; block-size: 18px; color: #6b7280; }
+body.app-body .gold-strip-prices { display: inline-flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+body.app-body .gold-strip-karat { font-size: 0.8125rem; color: #4b5563; }
+body.app-body .gold-strip-price bdi { font-weight: 700; color: #1f2328; font-variant-numeric: tabular-nums; }
+body.app-body .gold-strip-time { font-size: 0.8125rem; color: #4b5563; }
+body.app-body .gold-strip .msg { margin: 0; padding: 0.25rem 0.625rem; }
+body.app-body .gold-strip-link { margin-inline-start: auto; }
+@media (max-width: 899px) { body.app-body .dashboard-pair { grid-template-columns: minmax(0, 1fr); } }
+/* ============================================================ Bell (notifications) ============================================================ */
+body.app-body .notice-bell { position: relative; }
+body.app-body .notice-bell-button { position: relative; }
+body.app-body .notice-bell-count { position: absolute; inset-block-start: 0.125rem; inset-inline-end: 0.125rem; min-inline-size: 1.125rem; block-size: 1.125rem; padding: 0 0.25rem;
+  border-radius: 999px; background: #b42318; color: #ffffff; font-size: 0.6875rem; font-weight: 700; line-height: 1.125rem; text-align: center; }
+body.app-body .notice-bell-count[hidden] { display: none; }
+body.app-body .notice-panel { position: absolute; inset-block-start: calc(100% + 0.375rem); inset-inline-end: 0; z-index: 60; inline-size: min(24rem, calc(100vw - 1.5rem));
+  max-block-size: min(28rem, 70vh); display: flex; flex-direction: column; padding: 0; margin: 0; box-shadow: 0 10px 30px rgb(17 24 39 / 0.18); overflow: hidden; }
+body.app-body .notice-panel[hidden] { display: none; }
+body.app-body .notice-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.5rem 0.75rem; border-bottom: 1px solid #e5e7eb; }
+body.app-body .notice-list { margin: 0; padding: 0; list-style: none; overflow-y: auto; }
+body.app-body .notice-item { display: grid; gap: 0.125rem; inline-size: 100%; padding: 0.625rem 0.875rem; border: 0; border-bottom: 1px solid #f1f2f4; background: #ffffff;
+  text-align: start; font: inherit; color: #1f2328; cursor: pointer; }
+body.app-body .notice-item:hover { background: #f9fafb; }
+body.app-body .notice-item:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: -2px; }
+body.app-body .notice-item.is-unread { background: #eff5ff; border-inline-start: 3px solid #2f5fa7; }
+body.app-body .notice-item.is-unread .notice-title { font-weight: 700; }
+body.app-body .notice-title { font-size: 0.9375rem; }
+body.app-body .notice-body { font-size: 0.8125rem; color: #4b5563; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.app-body .notice-time { font-size: 0.75rem; color: #6b7280; justify-self: start; }
+body.app-body .notice-empty { padding: 1rem; color: #6b7280; text-align: center; }
+body.app-body .sidebar-badge[hidden] { display: none; }
+/* The reply a notification points to */
+body.app-body .message:target { outline: 2px solid #2f5fa7; outline-offset: 2px; border-radius: 10px; }
+@media (max-width: 639px) { body.app-body .notice-panel { position: fixed; inset-block-start: 4rem; inset-inline: 0.75rem; inline-size: auto; } }
+
+/* ============================================================ Invoice (invoice.php): white, readable, a small touch of the shop colour ============================================================ */
+body.app-body .invoice-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+body.app-body .invoice-toolbar .page-title { margin: 0; }
+body.app-body .invoice-sheet { max-inline-size: 60rem; margin-inline: auto; padding: 1.75rem 2rem; background: #ffffff; color: #1f2328; border-top: 4px solid var(--brand); display: grid; gap: 1.25rem; }
+body.app-body .inv-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem 2rem; flex-wrap: wrap; padding-bottom: 1rem; border-bottom: 1px solid #e5e7eb; }
+body.app-body .inv-brand { display: flex; align-items: center; gap: 1rem; min-inline-size: 0; }
+body.app-body .inv-logo { display: grid; place-items: center; inline-size: 7rem; block-size: 4.5rem; flex-shrink: 0; }
+body.app-body .inv-logo img { max-inline-size: 100%; max-block-size: 100%; object-fit: contain; }
+body.app-body .inv-shop { margin: 0; font-size: 1.375rem; font-weight: 700; }
+body.app-body .inv-branch { margin: 0.125rem 0 0; color: #4b5563; }
+body.app-body .inv-title-box { text-align: end; }
+body.app-body .inv-title { margin: 0 0 0.375rem; font-size: 1.25rem; font-weight: 700; color: var(--brand-ink); }
+body.app-body .inv-meta { display: grid; gap: 0.125rem; margin: 0; }
+body.app-body .inv-meta > div { display: flex; justify-content: flex-end; gap: 0.5rem; }
+body.app-body .inv-meta dt { color: #4b5563; }
+body.app-body .inv-meta dd { margin: 0; font-weight: 500; }
+body.app-body .inv-parties { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 2rem; }
+body.app-body .inv-parties p { margin: 0.125rem 0 0; font-size: 0.9375rem; overflow-wrap: anywhere; }
+body.app-body .inv-label { margin: 0 0 0.25rem; font-size: 0.8125rem; font-weight: 500; color: #4b5563; text-transform: none; }
+body.app-body .inv-table-wrap { overflow-x: auto; }
+body.app-body .inv-lines { inline-size: 100%; border-collapse: collapse; font-size: 0.875rem; }
+body.app-body .inv-lines th { padding: 0.5rem 0.5rem; background: #f3f4f6; color: #374151; font-weight: 500; text-align: start; border-bottom: 1px solid #d1d5db; white-space: nowrap; }
+body.app-body .inv-lines td { padding: 0.5rem 0.5rem; border-bottom: 1px solid #eceef1; vertical-align: top; }
+body.app-body .inv-lines .inv-num { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+body.app-body .inv-item { display: block; font-weight: 500; }
+body.app-body .inv-sub { display: block; font-size: 0.75rem; color: #6b7280; }
+body.app-body .inv-strong { font-weight: 700; }
+body.app-body .inv-bottom { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem); gap: 1rem 2rem; align-items: start; }
+body.app-body .inv-note { margin: 0; font-size: 0.8125rem; color: #4b5563; }
+body.app-body .inv-summary { display: grid; gap: 0.25rem; margin: 0; }
+body.app-body .inv-summary > div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.25rem 0; }
+body.app-body .inv-summary dt { color: #4b5563; }
+body.app-body .inv-summary dd { margin: 0; font-variant-numeric: tabular-nums; }
+body.app-body .inv-summary .inv-total { margin-top: 0.25rem; padding-top: 0.5rem; border-top: 2px solid #1f2328; font-size: 1.125rem; font-weight: 700; }
+body.app-body .inv-summary .inv-total dt { color: #1f2328; }
+body.app-body .inv-unit { font-size: 0.8125rem; font-weight: 500; color: #4b5563; }
+body.app-body .inv-sign { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem; padding-top: 1rem; border-top: 1px solid #e5e7eb; }
+body.app-body .inv-sign-box { display: grid; gap: 0.5rem; }
+body.app-body .inv-stamp-area { block-size: 9rem; inline-size: 9rem; border: 1px dashed #c4c8cf; border-radius: 50%; display: grid; place-items: center; }
+body.app-body .inv-sample-stamp { inline-size: 8.5rem; block-size: 8.5rem; color: #2f5fa7; opacity: 0.85; transform: rotate(-8deg); }
+body.app-body .inv-sign-line { block-size: 4.5rem; border-bottom: 1.5px solid #1f2328; max-inline-size: 18rem; }
+@media (max-width: 639px) {
+  body.app-body .invoice-sheet { padding: 1rem; }
+  body.app-body .inv-parties, body.app-body .inv-bottom, body.app-body .inv-sign { grid-template-columns: minmax(0, 1fr); }
+  body.app-body .inv-title-box { text-align: start; }
+  body.app-body .inv-meta > div { justify-content: flex-start; }
+}
+@media print {
+  body.app-body .invoice-sheet { max-inline-size: none; padding: 0; border: 0; border-top: 3px solid var(--brand); box-shadow: none; }
+  body.app-body .inv-table-wrap { overflow: visible; }
+  body.app-body .inv-lines { font-size: 9.5pt; }
+  body.app-body .inv-lines thead { display: table-header-group; }   /* the column titles repeat on every page */
+  body.app-body .inv-lines tr, body.app-body .inv-summary, body.app-body .inv-sign { break-inside: avoid; }
+  body.app-body .inv-sign { break-before: avoid; }
+  body.app-body .page-content { background: #ffffff; }
+}
+/* Shop stamp (Settings) and the invoice's real stamp */
+body.app-body .stamp-control { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem 1.25rem; padding-top: 1rem; border-top: 1px solid var(--admin-line-soft); }
+body.app-body .stamp-control .logo-control-actions, body.app-body .stamp-control .msg { grid-column: 1 / -1; }
+body.app-body .stamp-control .logo-control-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+body.app-body .stamp-preview { grid-row: 1; grid-column: 2; display: grid; place-items: center; inline-size: 8rem; block-size: 8rem; border: 1px dashed #c4c8cf; border-radius: 50%; background: #ffffff; }
+body.app-body .stamp-preview img { max-inline-size: 7.5rem; max-block-size: 7.5rem; object-fit: contain; }
+body.app-body .stamp-empty { font-size: 0.8125rem; color: #6b7280; }
+body.app-body .stamp-switch { padding: 0.375rem 0.625rem; }
+body.app-body .inv-real-stamp { max-inline-size: 8.5rem; max-block-size: 8.5rem; object-fit: contain; }
+body.app-body .invoice-preview-flag { margin: 0 auto 0.75rem; max-inline-size: 60rem; }
+body.app-body .inv-end { display: grid; gap: 1.25rem; break-inside: avoid; }
+@media print { body.app-body .invoice-preview-flag { display: block !important; border: 1px solid #c3d6f5; } }
+/* Invoice on paper: the 11 columns always fit the A4 width (fixed widths, headings may wrap), the item text keeps a
+   readable column, rows stay short so many items share a page */
+@media print {
+  body.app-body .app-main, body.app-body .page-content { inline-size: auto !important; max-inline-size: none !important; margin: 0 !important; padding: 0 !important; }
+  body.app-body .invoice-sheet { inline-size: 100%; min-inline-size: 0; gap: 0.75rem; }
+  body.app-body .inv-lines { table-layout: fixed; inline-size: 100%; font-size: 8pt; }
+  body.app-body .inv-lines th { white-space: normal; font-size: 7.5pt; line-height: 1.25; padding: 4px 3px; vertical-align: bottom; }
+  body.app-body .inv-lines td { padding: 4px 3px; }
+  body.app-body .inv-lines th:nth-child(1) { inline-size: 3.5%; }
+  body.app-body .inv-lines th:nth-child(2) { inline-size: 29%; }
+  body.app-body .inv-lines th:nth-child(3) { inline-size: 5.5%; }
+  body.app-body .inv-lines th:nth-child(4) { inline-size: 7%; }
+  body.app-body .inv-lines th:nth-child(n+5) { inline-size: 7.85%; }
+  body.app-body .inv-lines .inv-num { white-space: normal; overflow-wrap: anywhere; }
+  body.app-body .inv-item { font-size: 8pt; line-height: 1.35; }
+  body.app-body .inv-sub { font-size: 6.5pt; line-height: 1.3; }
+  body.app-body .inv-head { padding-bottom: 0.5rem; }
+  body.app-body .inv-logo { inline-size: 5.5rem; block-size: 3.5rem; }
+  body.app-body .inv-shop { font-size: 15pt; }
+  body.app-body .inv-title { font-size: 13pt; }
+  body.app-body .inv-parties p, body.app-body .inv-meta { font-size: 9pt; }
+  body.app-body .inv-stamp-area { inline-size: 7.5rem; block-size: 7.5rem; }
+  body.app-body .inv-sample-stamp, body.app-body .inv-real-stamp { inline-size: 7rem; block-size: 7rem; max-inline-size: 7rem; max-block-size: 7rem; }
+}
+/* Invoice on screen: the same fixed columns (the item text gets a readable width); on a phone the table scrolls inside */
+body.app-body .inv-lines { table-layout: fixed; min-inline-size: 52rem; }
+body.app-body .inv-lines th { white-space: normal; vertical-align: bottom; line-height: 1.3; }
+body.app-body .inv-lines th:nth-child(1) { inline-size: 3.5%; }
+body.app-body .inv-lines th:nth-child(2) { inline-size: 28%; }
+body.app-body .inv-lines th:nth-child(3) { inline-size: 5.5%; }
+body.app-body .inv-lines th:nth-child(4) { inline-size: 7%; }
+body.app-body .inv-lines th:nth-child(n+5) { inline-size: 8%; }
+@media print { body.app-body .inv-lines { min-inline-size: 0; } }
+body.app-body .inv-lines th.inv-num { white-space: normal; overflow-wrap: normal; }
+/* Stamp designer */
+body.app-body .stamp-designer { grid-column: 1 / -1; display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 1rem 1.5rem; align-items: start;
+  padding: 0.875rem; border: 1px solid var(--admin-line); border-radius: 10px; background: #fbfbfc; }
+body.app-body .stamp-designer[hidden] { display: none; }
+body.app-body .stamp-designer-preview { inline-size: 15rem; block-size: 15rem; border-radius: 12px; display: grid; place-items: center; }
+body.app-body .stamp-designer-preview svg { inline-size: 14rem; block-size: 14rem; }
+body.app-body .stamp-designer-controls { display: grid; gap: 0.5rem; min-inline-size: 0; }
+body.app-body .stamp-designer-data { display: grid; gap: 0.25rem; margin: 0; font-size: 0.9375rem; }
+body.app-body .stamp-designer-data > div { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: 0.5rem; }
+body.app-body .stamp-designer-data dt { color: #4b5563; font-size: 0.875rem; }
+body.app-body .stamp-designer-data dd { margin: 0; overflow-wrap: anywhere; }
+body.app-body .stamp-colors { display: flex; flex-wrap: wrap; gap: 0.375rem 0.875rem; margin: 0; padding: 0; border: 0; }
+body.app-body .stamp-colors legend { margin-bottom: 0.25rem; }
+body.app-body .stamp-color { display: inline-flex; align-items: center; gap: 0.375rem; font-size: 0.875rem; cursor: pointer; }
+body.app-body .stamp-color-dot { inline-size: 1.125rem; block-size: 1.125rem; border-radius: 50%; border: 2px solid #ffffff; box-shadow: 0 0 0 1px rgb(17 24 39 / 0.25); }
+body.app-body .stamp-color input[type="color"] { inline-size: 2.25rem; block-size: 1.75rem; padding: 0.125rem; border: 1px solid #d1d5db; border-radius: 6px; background: #ffffff; }
+@media (max-width: 639px) { body.app-body .stamp-designer { grid-template-columns: minmax(0, 1fr); } body.app-body .stamp-designer-preview { margin-inline: auto; } }

@@ -19,6 +19,7 @@
  * is kept unchanged in the database and can still be searched.
  */
 
+require_once __DIR__ . '/notifications.php';
 require_once __DIR__ . '/database.php';
 require_once __DIR__ . '/activity.php';
 
@@ -108,7 +109,7 @@ function list_ticket_messages(array $ticket): array
         'sender_role' => $ticket['opened_by_role'], 'created_at' => $ticket['created_at'], 'message' => $ticket['description'],
     ]];
     $statement = get_database_connection()->prepare(
-        'SELECT r.message, r.created_at, a.display_name_ar AS sender_name_ar, a.display_name_en AS sender_name_en, a.role AS sender_role
+        'SELECT r.id, r.message, r.created_at, a.display_name_ar AS sender_name_ar, a.display_name_en AS sender_name_en, a.role AS sender_role
            FROM support_replies r JOIN accounts a ON a.id = r.account_id
           WHERE r.ticket_id = :id
           ORDER BY r.created_at, r.id'
@@ -191,8 +192,9 @@ function add_admin_reply(array $admin, int $ticket_id, string $message): array
         if ($ticket['status'] === 'closed') {
             return ['error' => 'TICKET_CLOSED'];
         }
-        $database->prepare('INSERT INTO support_replies (ticket_id, account_id, message) VALUES (:ticket_id, :account_id, :message)')
-            ->execute(['ticket_id' => $ticket['id'], 'account_id' => $admin['id'], 'message' => $message]);
+        $insert = $database->prepare('INSERT INTO support_replies (ticket_id, account_id, message) VALUES (:ticket_id, :account_id, :message) RETURNING id');
+        $insert->execute(['ticket_id' => $ticket['id'], 'account_id' => $admin['id'], 'message' => $message]);
+        notify_support_reply($ticket, $admin, (int) $insert->fetchColumn(), $message);
         $database->prepare('UPDATE support_tickets SET updated_at = now() WHERE id = :id')->execute(['id' => $ticket['id']]);
         log_ticket_action($admin, $ticket, 'support_reply_added', ticket_reference((int) $ticket['id']) . ' · ' . $ticket['ticket_number']);
         return ['status' => $ticket['status']];

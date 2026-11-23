@@ -200,8 +200,8 @@ try {
     $manager = signed_in($main, 'manager');
     $get = fn (string $query) => http_request($manager, 'GET', '/sales-reports.php?' . $query, null, false)['body'];
     $page = http_request($manager, 'GET', '/sales-reports.php?' . $march, null, false);
-    check('the manager opens the sales reports (200), under "Reports" in the menu', $page['status'] === 200
-        && str_contains($page['body'], 'href="/reports.php" class="sidebar-link is-current"'));
+    check('the manager opens the sales reports (200), as "Sales & invoices" in the menu', $page['status'] === 200
+        && str_contains($page['body'], 'href="/sales-reports.php" class="sidebar-link is-current"'));
     check('the dashboard links to the sales reports', str_contains(http_request($manager, 'GET', '/overview.php', null, false)['body'], 'href="/sales-reports.php"'));
 
     echo "\nMarch, exactly as recorded on the invoices\n";

@@ -19,6 +19,14 @@ async function submitApproval(event) {
   const reasonField = form.querySelector(".approval-reason");
   const reason = reasonField.value.trim();
   const rule = form.dataset.reasonRule;
+  // "Reject" first opens the reason field (needed to reject); the next "Reject" sends it
+  const reasonWrap = form.querySelector(".approval-reason-wrap");
+  if (decision === "reject" && reasonWrap && reasonWrap.hidden) {
+    reasonWrap.hidden = false;
+    reasonField.focus();
+    approvalMessage(form, "");
+    return;
+  }
 
   if (reason === "" && (rule === "always" || decision === "reject")) {
     approvalMessage(form, errorMessage("REASON_REQUIRED"));

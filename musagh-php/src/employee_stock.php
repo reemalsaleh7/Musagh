@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/notifications.php';
 require_once __DIR__ . '/employee_sales.php';
 
 function employee_dispatch(array $account, array $input): array
@@ -86,6 +87,7 @@ function employee_request_return(array $account, array $input): array
             'reason' => employee_text($data, 'reason', 2000, true), 'paid_fils' => $line['total_fils'], 'requested_by' => $actor['id']]);
         employee_item_event($actor, $item, 'item_return_requested');
         log_activity($actor, 'return_requested', 'return', (string) $id);
+        notify_approval_request((int) $actor['shop_id'], (int) $actor['id'], 'return', (int) $id);
         return ['return_id' => $id, 'status' => 'pending', 'paid_fils' => (int) $line['total_fils']];
     });
 }
@@ -142,7 +144,32 @@ function employee_create_support(array $account, array $input): array
             'branch_id' => $actor['branch_id'], 'account_id' => $actor['id'],
             'subject' => employee_text($data, 'subject', 200, true), 'description' => employee_text($data, 'description', 5000, true)]);
         log_activity($actor, 'ticket_created', 'support_ticket', (string) $id, $number);
+        notify_support_ticket(['id' => $id, 'shop_id' => $actor['shop_id'], 'subject' => employee_text($data, 'subject', 200, true), 'ticket_number' => $number], $actor);
         return ['ticket_id' => $id, 'ticket_number' => $number, 'status' => 'open'];
+    });
+}
+
+/** The branch account answers on ITS OWN ticket (not closed). Platform support and the shop's managers are notified. */
+function employee_support_reply(array $account, array $input): array
+{
+    return employee_mutation($account, 'use_support', 'support_reply', $input, function ($db, $actor, $data) {
+        $statement = $db->prepare('SELECT * FROM support_tickets WHERE id = :id AND shop_id = :shop AND branch_id = :branch AND account_id = :actor FOR UPDATE');
+        $statement->execute(['id' => employee_id($data['ticket_id'] ?? 0), 'shop' => $actor['shop_id'], 'branch' => $actor['branch_id'], 'actor' => $actor['id']]);
+        $ticket = $statement->fetch();
+        if (!$ticket) {
+            employee_fail('NOT_FOUND', 404);
+        }
+        if ($ticket['status'] === 'closed') {
+            employee_fail('TICKET_CLOSED', 409);
+        }
+        $message = employee_text($data, 'message', 5000, true);
+        $statement = $db->prepare('INSERT INTO support_replies (ticket_id, account_id, message) VALUES (:ticket, :actor, :message) RETURNING id');
+        $statement->execute(['ticket' => $ticket['id'], 'actor' => $actor['id'], 'message' => $message]);
+        $reply_id = (int) $statement->fetchColumn();
+        $db->prepare('UPDATE support_tickets SET updated_at = now() WHERE id = :id')->execute(['id' => $ticket['id']]);
+        log_activity($actor, 'support_reply_added', 'support_ticket', (string) $ticket['id'], $ticket['ticket_number']);
+        notify_support_reply($ticket, $actor, $reply_id, $message);
+        return ['ticket_id' => (int) $ticket['id'], 'reply_id' => $reply_id];
     });
 }
 
@@ -156,7 +183,7 @@ function employee_support_detail(array $account, int $id): array
     if (!$ticket) {
         employee_fail('NOT_FOUND', 404);
     }
-    $statement = $db->prepare("SELECT r.message, r.created_at, a.role FROM support_replies r JOIN accounts a ON a.id = r.account_id
+    $statement = $db->prepare("SELECT r.id, r.message, r.created_at, a.role FROM support_replies r JOIN accounts a ON a.id = r.account_id
         WHERE r.ticket_id = :id AND (a.role = 'admin' OR a.shop_id = :shop) ORDER BY r.created_at, r.id");
     $statement->execute(['id' => $id, 'shop' => $actor['shop_id']]);
     return ['ticket' => $ticket, 'replies' => $statement->fetchAll()];

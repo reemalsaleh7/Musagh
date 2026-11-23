@@ -68,6 +68,18 @@ async function saveBranchAccount(form, status) {
 }
 
 document.querySelectorAll(".branch-account-form").forEach(function (form) {
+  // Unsaved changes: a note next to Save; the permission summary follows the switches
+  const note = form.querySelector("[data-unsaved]");
+  const count = form.querySelector("[data-perm-count]");
+  form.addEventListener("input", function () {
+    if (note) note.hidden = false;
+    if (count) {
+      const on = form.querySelectorAll(".switch:checked").length, total = count.dataset.total;
+      count.dataset.ar = on + " من " + total + " مفعّلة";
+      count.dataset.en = on + " of " + total + " on";
+      count.textContent = tx(count.dataset.ar, count.dataset.en);
+    }
+  });
   form.addEventListener("submit", function (event) {
     event.preventDefault();
     saveBranchAccount(form, null);

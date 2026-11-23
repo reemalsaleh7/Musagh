@@ -1,5 +1,8 @@
 <?php
+require_once __DIR__ . '/notifications.php';
+require_once __DIR__ . '/invoice_identity.php';
 require_once __DIR__ . '/employee_common.php';
+require_once __DIR__ . '/approvals.php';
 
 function employee_search(array $account, array $input): array
 {
@@ -26,6 +29,11 @@ function employee_scan(array $account, array $input): array
     $item = employee_item(get_database_connection(), $actor, (int) $id);
     if ($item['status'] !== 'available') {
         employee_fail('ITEM_NOT_AVAILABLE', 409);
+    }
+    // A scan (first or repeat) starts this item afresh: its discount is reset, so a request still waiting for it no
+    // longer matches anything and is marked replaced for the manager.
+    if (supersede_discount_requests(get_database_connection(), (int) $actor['shop_id'], (int) $actor['branch_id'], (int) $id) > 0) {
+        log_activity($actor, 'discount_request_superseded', 'item', (string) $id, 'rescanned');
     }
     return ['item' => array_intersect_key($item, array_flip(['id', 'code', 'item_type', 'description_ar', 'description_en', 'karat', 'weight_mg', 'status']))];
 }
@@ -202,11 +210,14 @@ function employee_request_discount(array $account, array $input): array
         $existing = $statement->fetch();
         $id = $existing['id'] ?? null;
         if ($id === null) {
+            // A newer request for this item replaces the ones still waiting
+            supersede_discount_requests($db, (int) $actor['shop_id'], (int) $actor['branch_id'], $item_id);
             $id = employee_insert($db, 'discount_approvals', ['shop_id' => $actor['shop_id'], 'branch_id' => $actor['branch_id'],
                 'requested_by' => $actor['id'], 'item_ids' => '{' . $item_id . '}',
                 'subtotal_fils' => $line['subtotal_fils'], 'discount_fils' => $line['discount_fils'],
                 'quote_key' => $line['line_key'], 'note' => employee_text($data, 'note', 1000)]);
             log_activity($actor, 'discount_requested', 'discount', (string) $id);
+            notify_approval_request((int) $actor['shop_id'], (int) $actor['id'], 'discount', (int) $id);
         }
         return ['approval_id' => (int) $id, 'status' => $existing['status'] ?? 'pending'];
     });
@@ -294,6 +305,8 @@ function employee_checkout(array $account, array $input): array
         foreach ($approval_ids as $used_id) {
             $db->prepare("UPDATE discount_approvals SET status = 'used' WHERE id = :id")->execute(['id' => $used_id]);
         }
+        // The invoice keeps its own copy of the logo (and the stamp, if printed) from this moment
+        snapshot_invoice_identity($db, (int) $sale_id, (int) $actor['shop_id'], (int) $actor['branch_id']);
         log_activity($actor, 'sale_completed', 'sale', (string) $sale_id, $number);
         return ['sale_id' => $sale_id, 'invoice_no' => $number, 'total_fils' => $quote['totals']['total_fils']];
     });

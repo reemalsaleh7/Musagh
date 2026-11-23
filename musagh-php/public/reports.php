@@ -99,10 +99,7 @@ $header_actions = '<button type="button" class="button button-outline no-print" 
     . bilingual('طباعة', 'Print') . '</button>';
 
 render_app_start($account, '/reports.php', 'Reports');
-render_page_header('تقارير المخزون', 'Inventory reports',
-    $branch_comparison ? 'المخزون حسب الفرع والعيار والنوع، وعمر المخزون، وأقدم القطع غير المباعة.' : 'المخزون حسب العيار والنوع، وعمر المخزون، وأقدم القطع غير المباعة.',
-    $branch_comparison ? 'Stock by branch, karat and item type, stock age, and the oldest unsold items.' : 'Stock by karat and item type, stock age, and the oldest unsold items.',
-    $header_actions);
+render_page_header('تقارير المخزون', 'Inventory reports', '', '', $header_actions);
 $shop = get_account_shop($account);
 ?>
 
@@ -113,7 +110,7 @@ $shop = get_account_shop($account);
 <?php render_report_tabs('current'); ?>
 
 <!-- ---------- Filters ---------- -->
-<form class="panel filter-bar report-filters no-print" id="report-filters" method="get" action="/reports.php">
+<form class="panel filter-bar report-filters no-print" id="report-filters" method="get" action="/reports.php" data-auto-filter>
   <label class="visually-hidden" for="report-branch"><?= translated('common.branch') ?></label>
   <select class="form-input form-input-small" id="report-branch" name="branch">
     <?= option_html('', $filters['branch_id'] === null, 'كل الفروع', 'All branches') ?>
@@ -145,7 +142,7 @@ $shop = get_account_shop($account);
     <?php endforeach; ?>
   </select>
 
-  <button type="submit" class="button button-primary button-small"><?= translated('common.filter') ?></button>
+  <button type="submit" class="button button-primary button-small" data-filter-submit><?= translated('common.filter') ?></button>
   <?php if ($filters_active): ?>
     <a class="button button-ghost button-small" href="/reports.php" id="report-clear"><?= icon('x') ?><?= bilingual('مسح الفلاتر', 'Clear filters') ?></a>
   <?php endif; ?>
@@ -240,6 +237,7 @@ $shop = get_account_shop($account);
   }
   render_bar_chart('chart-branch', 'الوزن حسب الفرع (غ)', 'Weight by branch (g)', $rows);
   ?>
+  <details class="report-details report-table"><summary><?= bilingual('عرض الجدول', 'Show the table') ?></summary>
   <div class="table-wrapper">
     <table class="data-table" id="table-branch">
       <thead>
@@ -268,6 +266,7 @@ $shop = get_account_shop($account);
       </tfoot>
     </table>
   </div>
+  </details>
 </section>
 <?php endif; ?>
 
@@ -286,6 +285,7 @@ $shop = get_account_shop($account);
     }
     render_bar_chart('chart-karat', 'الوزن حسب العيار (غ)', 'Weight by karat (g)', $rows);
     ?>
+    <details class="report-details report-table"><summary><?= bilingual('عرض الجدول', 'Show the table') ?></summary>
     <div class="table-wrapper">
       <table class="data-table" id="table-karat">
         <thead>
@@ -304,6 +304,7 @@ $shop = get_account_shop($account);
         </tbody>
       </table>
     </div>
+    </details>
   </section>
 
   <!-- ---------- Stock age ---------- -->
@@ -326,6 +327,7 @@ $shop = get_account_shop($account);
       }
       render_bar_chart('chart-age', 'عدد القطع حسب العمر', 'Items by age', $rows);
       ?>
+      <details class="report-details report-table"><summary><?= bilingual('عرض الجدول', 'Show the table') ?></summary>
       <div class="table-wrapper">
         <table class="data-table" id="table-age">
           <thead>
@@ -344,6 +346,7 @@ $shop = get_account_shop($account);
           </tbody>
         </table>
       </div>
+      </details>
     <?php endif; ?>
   </section>
 </div>
@@ -364,6 +367,7 @@ $shop = get_account_shop($account);
   }
   render_bar_chart('chart-type', 'عدد القطع حسب النوع', 'Items by type', $rows);
   ?>
+  <details class="report-details report-table"><summary><?= bilingual('عرض الجدول', 'Show the table') ?></summary>
   <div class="table-wrapper">
     <table class="data-table" id="table-type">
       <thead>
@@ -382,6 +386,7 @@ $shop = get_account_shop($account);
       </tbody>
     </table>
   </div>
+  </details>
 </section>
 
 <!-- ---------- The oldest unsold items ---------- -->
@@ -425,4 +430,4 @@ $shop = get_account_shop($account);
 </section>
 <?php endif; ?>
 <?php
-render_app_end(['/assets/js/reports.js']);
+render_app_end(['/assets/js/reports.js', '/assets/js/list-filters.js']);

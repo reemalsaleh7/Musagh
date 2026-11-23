@@ -152,7 +152,7 @@ function render_support_conversation(?array $ticket, string $saved, string $back
             </li>
           <?php else: ?>
             <?php $m = $item['data']; $from_admin = $m['sender_role'] === 'admin'; ?>
-            <li class="message <?= $from_admin ? 'message-admin' : 'message-shop' ?>">
+            <li class="message <?= $from_admin ? 'message-admin' : 'message-shop' ?>"<?= isset($m['id']) ? ' id="reply-' . (int) $m['id'] . '" tabindex="-1"' : '' ?>>
               <div class="message-meta">
                 <strong><?= bilingual_field($m, 'sender_name') ?></strong>
                 <span class="message-role"><?= $from_admin ? bilingual('دعم المنصة', 'Platform support') : bilingual('فريق المحل', 'Shop staff') ?> · <?= translated('role.' . $m['sender_role']) ?></span>

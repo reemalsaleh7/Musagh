@@ -87,7 +87,11 @@ function render_switch(string $name, string $label_ar, string $label_en, bool $c
     ?>
     <label class="switch-row">
       <?= bilingual($label_ar, $label_en) ?>
-      <input type="checkbox" class="switch" name="<?= escape_html($name) ?>" <?= $checked ? 'checked' : '' ?>>
+      <span class="switch-control">
+        <?php // The state in words next to the switch (not colour alone); the checkbox itself carries the state for assistive tech ?>
+        <input type="checkbox" class="switch" name="<?= escape_html($name) ?>" <?= $checked ? 'checked' : '' ?>>
+        <?= bilingual('مفعّلة', 'On', 'span', 'switch-on') ?><?= bilingual('مطفأة', 'Off', 'span', 'switch-off') ?>
+      </span>
     </label>
     <?php
 }

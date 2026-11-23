@@ -73,7 +73,7 @@ function render_inventory_results(array $account, array $result, array $filters,
       </div>
     <?php else: ?>
       <div class="panel table-wrapper">
-        <table class="data-table">
+        <table class="data-table inventory-table">
           <thead>
             <tr>
               <th><input type="checkbox" id="select-all-items" aria-label="<?= tx('تحديد الكل', 'Select all') ?>"></th>
@@ -81,9 +81,9 @@ function render_inventory_results(array $account, array $result, array $filters,
               <th><?= translated('item.code') ?></th>
               <th><?= translated('item.type') ?></th>
               <th><?= translated('item.description') ?></th>
-              <th><?= translated('item.karat') ?></th>
-              <th><?= translated('item.weight') ?></th>
-              <?php if ($can_view_cost): ?><th><?= translated('item.cost') ?></th><?php endif; ?>
+              <th class="num-col"><?= translated('item.karat') ?></th>
+              <th class="num-col"><?= translated('item.weight') ?></th>
+              <?php if ($can_view_cost): ?><th class="num-col"><?= bilingual('تكلفة الشراء (د.ب)', 'Purchase cost (BHD)') ?></th><?php endif; ?>
               <th><?= translated('common.status') ?></th>
               <?php if ($is_manager): ?><th><?= translated('common.branch') ?></th><?php endif; ?>
               <?php if ($can_register): ?><th><span class="visually-hidden"><?= translated('common.actions') ?></span></th><?php endif; ?>
@@ -94,12 +94,13 @@ function render_inventory_results(array $account, array $result, array $filters,
               <tr>
                 <td><input type="checkbox" class="item-checkbox" value="<?= (int) $item['id'] ?>" aria-label="<?= escape_html($item['code']) ?>"></td>
                 <td><?php render_item_thumbnail($item, 40); ?></td>
-                <td><a class="code-text" href="/item.php?id=<?= (int) $item['id'] ?>"><?= escape_html($item['code']) ?></a></td>
+                <td><a class="code-text" href="/item.php?id=<?= (int) $item['id'] ?>" data-drawer=".item-layout" data-drawer-title="<?= escape_html($item['code']) ?>"><?= escape_html($item['code']) ?></a></td>
                 <td><?= item_type_label($types, $item['item_type']) ?></td>
                 <td><?= bilingual_field($item, 'description') ?></td>
-                <td class="num"><?= (int) $item['karat'] ?>K</td>
-                <td class="num ltr"><?= format_mg_as_grams((int) $item['weight_mg']) ?> <?= tx('غ', 'g') ?></td>
-                <?php if ($can_view_cost): ?><td class="num ltr"><?= format_fils_as_bhd((int) $item['cost_fils']) ?></td><?php endif; ?>
+                <?php // Numbers are isolated left-to-right inside the cell; the cell itself keeps the table's direction and aligns with its heading ?>
+                <td class="num-col"><bdi dir="ltr" class="num"><?= (int) $item['karat'] ?>K</bdi></td>
+                <td class="num-col"><bdi dir="ltr" class="num"><?= format_mg_as_grams((int) $item['weight_mg']) ?></bdi> <?= tx('غ', 'g') ?></td>
+                <?php if ($can_view_cost): ?><td class="num-col"><bdi dir="ltr" class="num"><?= format_fils_as_bhd((int) $item['cost_fils']) ?></bdi></td><?php endif; ?>
                 <td><?= status_badge('status', $item['status']) ?></td>
                 <?php if ($is_manager): ?><td><?= bilingual_field($item, 'branch_name') ?></td><?php endif; ?>
                 <?php if ($can_register): ?>
@@ -201,4 +202,4 @@ render_page_header('المخزون', 'Inventory',
   <?php render_inventory_results($account, $result, $filters, $types); ?>
 </div>
 <?php
-render_app_end(['/assets/js/inventory.js']);
+render_app_end(['/assets/js/inventory.js', '/assets/js/drawer.js']);

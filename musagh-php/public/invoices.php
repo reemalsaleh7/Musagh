@@ -1,6 +1,12 @@
 <?php
 require_once __DIR__ . '/../src/page_bootstrap.php';
 require_once __DIR__ . '/../src/views/employee_views.php';
+// Shop manager: Sales & invoices is the sales and invoice report (filters, totals, every invoice of the shop)
+$viewer = require_capability_page('view_invoices');
+if ($viewer['role'] === 'manager') {
+    header('Location: /sales-reports.php', true, 302);
+    exit;
+}
 $account = employee_page('view_invoices', '/invoices.php', 'nav.invoices');
 $list = employee_records($account, 'sales', (int) ($_GET['page'] ?? 1));
 render_app_start($account, '/invoices.php', 'Invoices');

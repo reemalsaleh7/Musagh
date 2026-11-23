@@ -11,6 +11,8 @@ require_once __DIR__ . '/../src/branches.php';
 
 $account = require_capability_page('manage_branches');
 $branches = list_branches_with_accounts((int) $account['shop_id']);
+require_once __DIR__ . '/../src/views/branding_views.php';
+$shop_logo = resolve_logo((int) $account['shop_id'], null);   // what a branch without its own logo shows
 
 /** Values for the edit dialog, as JSON in a data attribute. */
 function branch_form_values(array $branch): string
@@ -51,8 +53,7 @@ const PERMISSION_LABELS = [
 
 render_app_start($account, '/branches.php', 'Branches & Access');
 render_page_header('الفروع والصلاحيات', 'Branches & Access',
-    'أضف الفروع، وحدد حد الخصم، وأنشئ حسابًا مشتركًا واحدًا لكل فرع بصلاحياته.',
-    'Add branches, set discount limits, and create one shared account per branch with its permissions.',
+    'لكل فرع حساب مشترك واحد بصلاحياته.', 'Each branch has one shared account with its permissions.',
     '<button type="button" class="button button-primary" data-action="new-branch">' . icon('plus') . bilingual('فرع جديد', 'New branch') . '</button>');
 ?>
 
@@ -102,33 +103,49 @@ render_page_header('الفروع والصلاحيات', 'Branches & Access',
           <p class="field-error" role="alert"></p>
         </div>
 
-        <div class="permission-grid">
-          <?php foreach (branch_permission_states($branch) as $name => $is_allowed): ?>
-            <?php $label = get_translations()[PERMISSION_LABELS[$name]]; ?>
-            <?php render_switch('perm_' . $name, $label[0], $label[1], $is_allowed); ?>
-          <?php endforeach; ?>
-        </div>
+        <?php $states = branch_permission_states($branch); $on = count(array_filter($states)); ?>
+        <?php // Permissions collapsed under their summary (open when the account is still to be created) ?>
+        <details class="branch-perms"<?= $has_account ? '' : ' open' ?>>
+          <summary><?= bilingual('الصلاحيات', 'Permissions') ?>
+            <span class="branch-perms-count" data-perm-count data-total="<?= count($states) ?>"><?= bilingual($on . ' من ' . count($states) . ' مفعّلة', $on . ' of ' . count($states) . ' on') ?></span></summary>
+          <div class="permission-grid">
+            <?php foreach ($states as $name => $is_allowed): ?>
+              <?php $label = get_translations()[PERMISSION_LABELS[$name]]; ?>
+              <?php render_switch('perm_' . $name, $label[0], $label[1], $is_allowed); ?>
+            <?php endforeach; ?>
+          </div>
+        </details>
 
         <div class="branch-account-actions">
           <button type="submit" class="button button-primary button-small">
             <?= $has_account ? translated('common.save') : bilingual('إنشاء الحساب وإرسال الدعوة', 'Create account and send invite') ?>
           </button>
+          <span class="unsaved-note" data-unsaved hidden><?= bilingual('تغييرات غير محفوظة', 'Unsaved changes') ?></span>
           <?php if ($has_account && $branch['account_status'] === 'invited'): ?>
             <button type="button" class="button button-outline button-small" data-action="resend-activation" data-account-id="<?= (int) $branch['account_id'] ?>">
               <?= icon('mail') ?><?= bilingual('إعادة إرسال التفعيل', 'Resend activation') ?>
             </button>
           <?php endif; ?>
+          <?php // Account on / off: kept apart from Save ?>
           <?php if ($has_account && $branch['account_status'] !== 'disabled'): ?>
-            <button type="button" class="button button-ghost button-small danger-text" data-action="set-account-status" data-status="disabled">
+            <button type="button" class="button button-ghost button-small danger-text branch-status-action" data-action="set-account-status" data-status="disabled">
               <?= bilingual('تعطيل الحساب', 'Disable account') ?>
             </button>
           <?php elseif ($has_account): ?>
-            <button type="button" class="button button-ghost button-small" data-action="set-account-status" data-status="enabled">
+            <button type="button" class="button button-ghost button-small branch-status-action" data-action="set-account-status" data-status="enabled">
               <?= bilingual('تفعيل الحساب من جديد', 'Enable account') ?>
             </button>
           <?php endif; ?>
         </div>
       </form>
+      <?php if (branding_schema_ready()): ?>
+        <?php // Optional branch logo; removing it brings back the shop logo ?>
+        <?php // Collapsed: the branch's accounts and permissions come first; the optional logo opens when needed ?>
+        <details class="branch-logo-details">
+          <summary><?= bilingual('شعار الفرع (اختياري)', 'Branch logo (optional)') ?></summary>
+          <?php render_logo_control('branch', (int) $branch['id'], branch_own_logo((int) $account['shop_id'], (int) $branch['id']), $shop_logo, 'شعار الفرع (اختياري)', 'Branch logo (optional)'); ?>
+        </details>
+      <?php endif; ?>
     </article>
   <?php endforeach; ?>
 </div>
@@ -167,4 +184,4 @@ render_page_header('الفروع والصلاحيات', 'Branches & Access',
 <?php require __DIR__ . '/../src/views/activation_link_dialog.php'; ?>
 
 <?php
-render_app_end(['/assets/js/branches.js']);
+render_app_end(['/assets/js/branches.js', '/assets/js/branding.js']);
