@@ -458,10 +458,11 @@ function find_items_for_account(array $account, array $item_ids): array
 }
 
 /**
- * Takes ownership of a newly uploaded file. Only the ID from the earlier item lookup is used:
- * its current branch and previous photo must be read again under the row lock.
+ * Takes ownership of a newly uploaded file, or removes the displayed photo when the path is null.
+ * Only the ID from the earlier lookup is used: ownership and the current photo are read again
+ * under the row lock. Removal must match the displayed version so it cannot erase a newer upload.
  */
-function set_item_photo(array $account, array $item, string $photo_file_name): bool
+function set_item_photo(array $account, array $item, ?string $photo_file_name, ?string $expected_photo_version = null): bool
 {
     require_once __DIR__ . '/item_photos.php';
 
@@ -488,10 +489,20 @@ function set_item_photo(array $account, array $item, string $photo_file_name): b
             return false;
         }
 
-        $database->prepare('UPDATE items SET photo_path = :path WHERE id = :id')
+        if ($photo_file_name === null) {
+            if ($current['photo_path'] === null) {
+                $database->commit();
+                return true; // A repeated removal is already complete; do not fabricate an audit event.
+            }
+            if ($expected_photo_version === null || !hash_equals(hash('sha256', $current['photo_path']), $expected_photo_version)) {
+                throw new ItemPhotoChanged('PHOTO_CHANGED');
+            }
+        }
+
+        $database->prepare('UPDATE items SET photo_path = :path, updated_at = now() WHERE id = :id')
             ->execute(['path' => $photo_file_name, 'id' => $current['id']]);
         log_activity(['branch_id' => $current['branch_id']] + $account,
-            'item_photo_changed', 'item', (string) $current['id'], $current['code']);
+            $photo_file_name === null ? 'item_photo_removed' : 'item_photo_changed', 'item', (string) $current['id'], $current['code']);
         $commit_attempted = true;
         $database->commit();
     } catch (Throwable $error) {

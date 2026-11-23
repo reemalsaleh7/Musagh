@@ -76,11 +76,18 @@ render_page_header($item['code'], $item['code'], '', '', $header_actions);
     <?php render_item_thumbnail($item, 220); ?>
     <?php if ($can_edit_photo): ?>
       <form id="photo-form" class="photo-form" data-item-id="<?= (int) $item['id'] ?>">
-        <label class="button button-outline button-small file-button">
-          <?= icon('plus') ?><?= bilingual($item['photo_path'] ? 'تغيير الصورة' : 'إضافة صورة', $item['photo_path'] ? 'Change photo' : 'Add photo') ?>
-          <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" class="visually-hidden" id="photo-input">
-        </label>
+        <div class="photo-actions">
+          <label class="button button-outline button-small file-button">
+            <?= icon('plus') ?><?= bilingual($item['photo_path'] ? 'تغيير الصورة' : 'إضافة صورة', $item['photo_path'] ? 'Change photo' : 'Add photo') ?>
+            <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" class="visually-hidden" id="photo-input">
+          </label>
+          <?php if ($item['photo_path'] !== null): ?>
+            <button type="button" class="button button-outline button-small" id="photo-remove"
+                    data-photo-version="<?= escape_html(hash('sha256', $item['photo_path'])) ?>"><?= bilingual('إزالة الصورة', 'Remove photo') ?></button>
+          <?php endif; ?>
+        </div>
         <p class="muted-text small-text"><?= bilingual('JPEG أو PNG أو WebP، حتى 3 ميغابايت.', 'JPEG, PNG or WebP, up to 3 MB.') ?></p>
+        <p class="field-error" id="photo-message" role="alert"></p>
       </form>
     <?php endif; ?>
     <div class="item-barcode"><?= render_code128_svg($item['code'], 50) ?><div class="code-text"><?= escape_html($item['code']) ?></div></div>
@@ -143,9 +150,8 @@ render_page_header($item['code'], $item['code'], '', '', $header_actions);
 
   <?php render_item_history($history); ?>
 </div>
-<?php if ($account['role'] === 'branch' && account_can($account, 'register_inventory')): ?>
+<?php if ($account['role'] === 'branch' && account_can($account, 'register_inventory') && in_array($item['status'], ['available', 'archived'], true)): ?>
 <section class="panel">
-  <?php if (in_array($item['status'], ['available', 'archived'], true)): ?>
     <button type="button" class="button button-outline" id="item-archive-open"><?= $item['status'] === 'archived'
       ? bilingual('استعادة القطعة', 'Restore item') : bilingual('إزالة / أرشفة القطعة', 'Remove / Archive item') ?></button>
     <dialog class="dialog" id="item-archive-dialog" aria-labelledby="item-archive-title">
@@ -161,13 +167,6 @@ render_page_header($item['code'], $item['code'], '', '', $header_actions);
           <button type="submit" class="button button-primary"><?= bilingual('تأكيد', 'Confirm') ?></button></div>
       </form>
     </dialog>
-  <?php endif; ?>
-  <?php if ($can_edit_photo && $item['photo_path'] !== null): ?>
-    <form class="employee-operation" data-operation="photo_remove" data-confirm="photo">
-      <input type="hidden" name="item_id" value="<?= (int) $item['id'] ?>">
-      <button type="submit" class="button button-outline"><?= bilingual('إزالة الصورة', 'Remove photo') ?></button>
-    </form>
-  <?php endif; ?>
 </section>
 <?php endif; ?>
 <?php
