@@ -17,6 +17,9 @@ function item_history_details_are_visible(array $account, string $action, string
     if ($action === 'item_registered') {
         return preg_match('/^MS-[0-9]+ · (18|21|22|24)K · [0-9]+(?:\.[0-9]+)? g$/uD', $details) === 1;
     }
+    if (in_array($action, ['item_archived', 'item_restored'], true) && preg_match('/^MS-[0-9]+ · [^\n]{1,300}$/uD', $details) === 1) {
+        return true;
+    }
     if (in_array($action, ['item_photo_changed', 'item_photo_removed', 'item_archived', 'item_restored', 'item_transfer_issue_reported',
         'item_sold', 'item_dispatched', 'item_received', 'item_return_requested', 'item_refunded'], true)) {
         return preg_match('/^MS-[0-9]+$/D', $details) === 1;

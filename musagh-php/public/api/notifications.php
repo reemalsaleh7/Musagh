@@ -17,6 +17,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $out['items'] = array_map(fn ($row) => [
             'id' => (int) $row['id'], 'kind' => $row['kind'], 'title_ar' => $row['title_ar'], 'title_en' => $row['title_en'],
             'body' => $row['body'], 'created_at' => gmdate('c', strtotime($row['created_at'])), 'read' => $row['read_at'] !== null,
+            'branch' => $row['branch_name_ar'] === null ? null : [$row['branch_name_ar'], $row['branch_name_en'] ?: $row['branch_name_ar']],
+            'shop' => $account['role'] === 'admin' && $row['shop_name_ar'] !== null ? [$row['shop_name_ar'], $row['shop_name_en'] ?: $row['shop_name_ar']] : null,
         ], list_notifications($account));
     }
     send_json($out);

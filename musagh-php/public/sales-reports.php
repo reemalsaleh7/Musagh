@@ -7,15 +7,19 @@
  * - Totals, discounts and VAT exactly as recorded on the invoices; gold sold from the sold lines;
  *   refunds completed in the period; invoices list with pages; CSV per section.
  * - Until the sales module records sales the page explains that, instead of showing zeros.
- * - Profit is not shown (needs an agreed definition). Nothing here changes data.
+ * - Gross sales profit (src/sales_profit.php) only for accounts allowed to see purchase costs (the manager),
+ *   checked on the server. Nothing here changes data.
  */
 
 require_once __DIR__ . '/../src/page_bootstrap.php';
+require_once __DIR__ . '/../src/branch_scope.php';
 require_once __DIR__ . '/../src/permissions.php';
 require_once __DIR__ . '/../src/views/app_shell.php';
 require_once __DIR__ . '/../src/views/inventory_report_views.php';
 require_once __DIR__ . '/../src/dashboard.php';
 require_once __DIR__ . '/../src/sales_reports.php';
+require_once __DIR__ . '/../src/views/report_download.php';
+require_once __DIR__ . '/../src/sales_profit.php';
 
 $account = require_capability_page('reports');
 require_once __DIR__ . '/../src/subscription_billing.php';
@@ -28,6 +32,9 @@ $period = $filters['period'];
 $report = build_sales_report($shop_id, $filters, $branches);
 $summary = $report['summary'];
 $invoices = list_sales_invoices($shop_id, $filters);
+// Gross sales profit: computed and sent only to accounts allowed to see purchase costs (server-side check)
+$can_profit = sales_profit_allowed($account);
+$profit = $can_profit ? build_sales_profit($shop_id, $filters) : null;
 
 const SALES_PERIOD_LABELS = [
     'today'      => ['اليوم', 'Today'],
@@ -86,7 +93,9 @@ function sales_export_button(string $section, array $filters): string
 $filters_active = $filters['branch_id'] !== null || $filters['payment'] !== null || $filters['seller_id'] !== null || $filters['search'] !== ''
     || $period['key'] !== DEFAULT_REPORT_PERIOD;
 $money_unit = bilingual('د.ب', 'BHD', 'span', 'stat-card-unit');
-$header_actions = '<button type="button" class="button button-outline no-print" data-action="print-report">' . icon('receipt-text') . bilingual('طباعة', 'Print') . '</button>';
+// Main action: a real PDF file (report-pdf.php). Printing the page stays as a small secondary option.
+$header_actions = report_download_button()
+    . '<button type="button" class="button button-ghost button-small no-print" data-action="print-report">' . bilingual('طباعة الصفحة', 'Print page') . '</button>';
 $shop = get_account_shop($account);
 
 render_app_start($account, '/sales-reports.php', 'Sales reports');
@@ -108,13 +117,7 @@ render_page_header('المبيعات والفواتير', 'Sales & invoices', ''
     <label class="small-text muted-text" for="sales-to"><?= translated('common.to') ?></label>
     <input class="form-input form-input-small" id="sales-to" name="to" type="date" value="<?= escape_html($period['to_input']) ?>">
   </div>
-  <label class="visually-hidden" for="sales-branch"><?= translated('common.branch') ?></label>
-  <select class="form-input form-input-small" id="sales-branch" name="branch">
-    <?= sales_option('', $filters['branch_id'] === null, 'كل الفروع', 'All branches') ?>
-    <?php foreach ($branches as $branch): ?>
-      <?= sales_option((string) $branch['id'], $filters['branch_id'] === (int) $branch['id'], $branch['name_ar'], $branch['name_en']) ?>
-    <?php endforeach; ?>
-  </select>
+  <?= branch_scope_chip($branches, $filters['branch_id']) ?>
   <label class="visually-hidden" for="sales-payment" data-ar="طريقة الدفع" data-en="Payment method"><?= tx('طريقة الدفع', 'Payment method') ?></label>
   <select class="form-input form-input-small" id="sales-payment" name="payment">
     <?= sales_option('', $filters['payment'] === null, 'كل طرق الدفع', 'All payment methods') ?>
@@ -172,13 +175,78 @@ render_page_header('المبيعات والفواتير', 'Sales & invoices', ''
       bilingual('من قيمة البيع قبل الخصم:', 'Of the sale value before discounts:') . ' ' . sales_money($summary['subtotal_fils']), '', 'sales-discounts');
   render_stat_card('history', 'مبالغ مستردة في الفترة', 'Refunded in the period', sales_money($report['refunds']['refund_fils']) . $money_unit,
       '<span class="num">' . $report['refunds']['refunds'] . '</span> ' . bilingual('استرداد مكتمل', 'refunds completed'), '', 'sales-refunds');
+  if ($profit !== null) {
+      render_stat_card('trending-up', SALES_PROFIT_NAME[0], SALES_PROFIT_NAME[1], sales_money($profit['net']['profit_fils']) . $money_unit,
+          bilingual('هامش الربح:', 'Margin:') . ' <span class="ltr num">' . format_profit_margin($profit['net']['margin_bp']) . ($profit['net']['margin_bp'] === null ? '' : '%') . '</span>'
+          . ' · ' . bilingual('بدون الضريبة', 'without VAT'), $profit['net']['profit_fils'] < 0 ? 'warning' : '', 'sales-profit');
+  }
   ?>
 </section>
 
-<div class="note section" id="sales-profit-note"><?= icon('info') ?><?= bilingual(
-    'الربح غير معروض: يحتاج تعريفًا متفقًا عليه (التكلفة، المصنعية، الخصومات، المرتجعات) قبل حسابه. المبالغ المستردة تخص الاستردادات المكتملة خلال الفترة، وقد تكون لفواتير من فترات سابقة.',
-    'Profit is not shown: it needs an agreed definition (cost, making charges, discounts, returns) first. Refunds are those completed during the period and may belong to invoices from earlier periods.',
-    'div') ?></div>
+<details class="info-note section" id="sales-profit-note">
+  <summary><?= icon('info') ?><?= bilingual('عن هذه الأرقام', 'About these numbers') ?></summary>
+  <?php if ($profit !== null): ?>
+    <?= bilingual(SALES_PROFIT_NAME[0] . ' = ' . SALES_PROFIT_DEFINITION[0] . ' ' . SALES_PROFIT_EXCLUDES[0],
+        SALES_PROFIT_NAME[1] . ' = ' . SALES_PROFIT_DEFINITION[1] . ' ' . SALES_PROFIT_EXCLUDES[1], 'p') ?>
+  <?php endif; ?>
+  <?= bilingual(
+    'المبالغ المستردة تخص الاستردادات المكتملة خلال الفترة، وقد تكون لفواتير من فترات سابقة.',
+    'Refunds are those completed during the period and may belong to invoices from earlier periods.',
+    'p') ?>
+</details>
+
+<?php if ($profit !== null): ?>
+<!-- ---------- Gross sales profit (manager only: purchase costs) ---------- -->
+<section class="panel dashboard-panel report-section section" id="sales-profit-section">
+  <div class="section-title-row">
+    <?= bilingual(SALES_PROFIT_NAME[0], SALES_PROFIT_NAME[1], 'h2', 'section-title') ?>
+    <?= sales_export_button('profit', $filters) ?>
+  </div>
+  <p class="small-text muted-text"><?= bilingual(SALES_PROFIT_DEFINITION[0], SALES_PROFIT_DEFINITION[1]) ?>
+    <strong><?= bilingual(SALES_PROFIT_EXCLUDES[0], SALES_PROFIT_EXCLUDES[1]) ?></strong></p>
+  <div class="table-wrapper report-table-fit">
+    <table class="data-table" id="table-sales-profit">
+      <thead><tr>
+        <th scope="col"><?= bilingual('البند', 'Item') ?></th><th scope="col"><?= bilingual('القطع', 'Items') ?></th>
+        <th scope="col"><?= bilingual('الإيراد بدون الضريبة (د.ب)', 'Revenue without VAT (BHD)') ?></th>
+        <th scope="col"><?= bilingual('تكلفة الشراء (د.ب)', 'Purchase cost (BHD)') ?></th>
+        <th scope="col"><?= bilingual('الربح (د.ب)', 'Profit (BHD)') ?></th>
+      </tr></thead>
+      <tbody>
+        <tr><th scope="row"><?= bilingual('مبيعات الفترة', 'Sales in the period') ?></th><td class="num"><?= $profit['sales']['lines'] ?></td>
+          <td><?= sales_money($profit['sales']['revenue_fils']) ?></td><td><?= sales_money($profit['sales']['cost_fils']) ?></td><td><?= sales_money($profit['sales']['profit_fils']) ?></td></tr>
+        <tr><th scope="row"><?= bilingual('عكس المرتجعات المكتملة في الفترة', 'Refunds completed in the period (reversed)') ?></th><td class="num"><?= $profit['refunds']['lines'] ?></td>
+          <td><?= sales_money(-$profit['refunds']['revenue_fils']) ?></td><td><?= sales_money(-$profit['refunds']['cost_fils']) ?></td><td><?= sales_money(-$profit['refunds']['profit_fils']) ?></td></tr>
+      </tbody>
+      <tfoot>
+        <tr><th scope="row"><?= bilingual(SALES_PROFIT_NAME[0], SALES_PROFIT_NAME[1]) ?></th><td></td>
+          <td><?= sales_money($profit['net']['revenue_fils']) ?></td><td><?= sales_money($profit['net']['cost_fils']) ?></td><td><strong><?= sales_money($profit['net']['profit_fils']) ?></strong></td></tr>
+      </tfoot>
+    </table>
+  </div>
+  <?php if (($exclusion = sales_profit_exclusion_text($profit)) !== null): ?>
+    <div class="note" id="sales-profit-excluded" role="status"><?= icon('info') ?><?= bilingual($exclusion[0], $exclusion[1], 'div') ?></div>
+  <?php endif; ?>
+  <?php if ($branch_comparison && $filters['branch_id'] === null && count($branches) > 1): ?>
+    <details class="report-details report-table"><summary><?= bilingual('الربح حسب الفرع', 'Profit by branch') ?></summary>
+    <div class="table-wrapper">
+      <table class="data-table" id="table-sales-profit-branch">
+        <thead><tr><th scope="col"><?= translated('common.branch') ?></th>
+          <th scope="col"><?= bilingual('الإيراد بدون الضريبة (د.ب)', 'Revenue without VAT (BHD)') ?></th>
+          <th scope="col"><?= bilingual('تكلفة الشراء (د.ب)', 'Purchase cost (BHD)') ?></th><th scope="col"><?= bilingual('الربح (د.ب)', 'Profit (BHD)') ?></th></tr></thead>
+        <tbody>
+          <?php foreach ($branches as $branch): ?>
+            <?php $row = $profit['by_branch'][(int) $branch['id']] ?? ['revenue_fils' => 0, 'cost_fils' => 0, 'profit_fils' => 0]; ?>
+            <tr><th scope="row"><?= bilingual_field($branch, 'name') ?></th><td><?= sales_money($row['revenue_fils']) ?></td>
+              <td><?= sales_money($row['cost_fils']) ?></td><td><?= sales_money($row['profit_fils']) ?></td></tr>
+          <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+    </details>
+  <?php endif; ?>
+</section>
+<?php endif; ?>
 
 <?php if ($summary['invoices'] === 0): ?>
   <div class="panel section" id="sales-empty">
@@ -200,6 +268,7 @@ render_page_header('المبيعات والفواتير', 'Sales & invoices', ''
       'tooltip' => tx($row['branch']['name_ar'], $row['branch']['name_en']) . ': ' . $row['invoices'] . ' · ' . format_fils_as_bhd($row['total_fils']) . ' ' . tx('د.ب', 'BHD'),
   ], array_values($report['by_branch'])));
   ?>
+  <details class="report-details report-table"><summary><?= bilingual('عرض البيانات', 'Show the data') ?></summary>
   <div class="table-wrapper">
     <table class="data-table" id="table-sales-branch">
       <thead><tr>
@@ -215,38 +284,21 @@ render_page_header('المبيعات والفواتير', 'Sales & invoices', ''
       </tbody>
     </table>
   </div>
+  </details>
 </section>
 <?php endif; ?>
 
 <div class="report-grid section">
-  <!-- ---------- VAT ---------- -->
-  <section class="panel dashboard-panel report-section" id="sales-vat-section">
-    <div class="section-title-row">
-      <?= bilingual('ضريبة القيمة المضافة حسب القاعدة', 'VAT by tax rule', 'h2', 'section-title') ?>
-      <?= sales_export_button('vat', $filters) ?>
-    </div>
-    <div class="table-wrapper">
-      <table class="data-table" id="table-sales-vat">
-        <thead><tr>
-          <th scope="col"><?= bilingual('القاعدة', 'Rule') ?></th><th scope="col"><?= bilingual('الفواتير', 'Invoices') ?></th>
-          <th scope="col"><?= bilingual('الخاضع للضريبة (د.ب)', 'Taxable (BHD)') ?></th><th scope="col"><?= bilingual('الضريبة (د.ب)', 'VAT (BHD)') ?></th>
-        </tr></thead>
-        <tbody>
-          <?php foreach ($report['vat'] as $row): ?>
-            <tr>
-              <th scope="row"><?= $row['tax_enabled'] ? format_percent((int) $row['tax_rate_bp']) . ' · ' . label_html(TAX_BASE_LABELS[$row['tax_base']] ?? [$row['tax_base'], $row['tax_base']])
-                  : bilingual('بدون ضريبة', 'No VAT') ?></th>
-              <td class="num"><?= $row['invoices'] ?></td><td><?= sales_money($row['taxable_fils']) ?></td><td><?= sales_money($row['vat_fils']) ?></td>
-            </tr>
-          <?php endforeach; ?>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
   <!-- ---------- Payment methods ---------- -->
   <section class="panel dashboard-panel report-section" id="sales-payment-section">
-    <?= bilingual('طرق الدفع', 'Payment methods', 'h2', 'section-title') ?>
+    <div class="section-title-row"><?= bilingual('طرق الدفع', 'Payment methods', 'h2', 'section-title') ?></div>
+    <?php
+    render_bar_chart('chart-sales-payment', 'المبيعات حسب طريقة الدفع (د.ب)', 'Sales by payment method (BHD)', array_map(fn ($method, $row) => [
+        'label' => payment_label($method), 'value' => $row['total_fils'], 'value_html' => sales_money($row['total_fils']),
+        'tooltip' => tx(...(get_translations()['pay.' . $method] ?? [$method, $method])) . ': ' . $row['invoices'] . ' ' . tx('فاتورة', 'invoices') . ' · ' . format_fils_as_bhd($row['total_fils']) . ' ' . tx('د.ب', 'BHD'),
+    ], array_keys($report['by_payment']), array_values($report['by_payment'])));
+    ?>
+    <details class="report-details report-table"><summary><?= bilingual('عرض البيانات', 'Show the data') ?></summary>
     <div class="table-wrapper">
       <table class="data-table" id="table-sales-payment">
         <thead><tr><th scope="col"><?= bilingual('الطريقة', 'Method') ?></th><th scope="col"><?= bilingual('الفواتير', 'Invoices') ?></th>
@@ -259,11 +311,20 @@ render_page_header('المبيعات والفواتير', 'Sales & invoices', ''
         </tbody>
       </table>
     </div>
+    </details>
   </section>
 
   <!-- ---------- Gold sold ---------- -->
   <section class="panel dashboard-panel report-section" id="sales-karat-section">
-    <?= bilingual('الذهب المباع حسب العيار', 'Gold sold by karat', 'h2', 'section-title') ?>
+    <div class="section-title-row"><?= bilingual('الذهب المباع حسب العيار', 'Gold sold by karat', 'h2', 'section-title') ?></div>
+    <?php
+    render_bar_chart('chart-sales-karat', 'الوزن المباع حسب العيار (غ)', 'Weight sold by karat (g)', array_map(fn ($karat, $row) => [
+        'label' => '<span class="num">' . $karat . 'K</span>', 'value' => $row['weight_mg'],
+        'value_html' => '<span class="ltr num">' . format_mg_as_grams($row['weight_mg']) . '</span> ' . bilingual('غ', 'g'),
+        'tooltip' => $karat . 'K: ' . $row['lines'] . ' ' . tx('قطعة', 'items') . ' · ' . format_mg_as_grams($row['weight_mg']) . ' ' . tx('غ', 'g') . ' · ' . format_fils_as_bhd($row['gold_fils']) . ' ' . tx('د.ب', 'BHD'),
+    ], array_keys($report['by_karat']), array_values($report['by_karat'])));
+    ?>
+    <details class="report-details report-table"><summary><?= bilingual('عرض البيانات', 'Show the data') ?></summary>
     <div class="table-wrapper">
       <table class="data-table" id="table-sales-karat">
         <thead><tr><th scope="col"><?= label_html(REPORT_COLUMNS['karat']) ?></th><th scope="col"><?= bilingual('القطع', 'Items') ?></th>
@@ -276,25 +337,51 @@ render_page_header('المبيعات والفواتير', 'Sales & invoices', ''
         </tbody>
       </table>
     </div>
-  </section>
-
-  <!-- ---------- Sellers ---------- -->
-  <section class="panel dashboard-panel report-section" id="sales-seller-section">
-    <?= bilingual('المبيعات حسب البائع', 'Sales by seller', 'h2', 'section-title') ?>
-    <div class="table-wrapper">
-      <table class="data-table" id="table-sales-seller">
-        <thead><tr><th scope="col"><?= bilingual('البائع', 'Seller') ?></th><th scope="col"><?= bilingual('الفواتير', 'Invoices') ?></th>
-          <th scope="col"><?= bilingual('الإجمالي (د.ب)', 'Total (BHD)') ?></th><th scope="col"><?= bilingual('الخصومات (د.ب)', 'Discounts (BHD)') ?></th></tr></thead>
-        <tbody>
-          <?php foreach ($report['by_seller'] as $row): ?>
-            <tr><th scope="row"><?= bilingual_field($row, 'seller_name') ?></th><td class="num"><?= $row['invoices'] ?></td>
-              <td><?= sales_money($row['total_fils']) ?></td><td><?= sales_money($row['discount_fils']) ?></td></tr>
-          <?php endforeach; ?>
-        </tbody>
-      </table>
-    </div>
+    </details>
   </section>
 </div>
+
+<!-- ---------- VAT (full width) ---------- -->
+<section class="panel dashboard-panel report-section section" id="sales-vat-section">
+  <div class="section-title-row">
+    <?= bilingual('ضريبة القيمة المضافة حسب القاعدة', 'VAT by tax rule', 'h2', 'section-title') ?>
+    <?= sales_export_button('vat', $filters) ?>
+  </div>
+  <div class="table-wrapper report-table-fit">
+    <table class="data-table" id="table-sales-vat">
+      <thead><tr>
+        <th scope="col"><?= bilingual('القاعدة', 'Rule') ?></th><th scope="col"><?= bilingual('الفواتير', 'Invoices') ?></th>
+        <th scope="col"><?= bilingual('الخاضع للضريبة (د.ب)', 'Taxable (BHD)') ?></th><th scope="col"><?= bilingual('الضريبة (د.ب)', 'VAT (BHD)') ?></th>
+      </tr></thead>
+      <tbody>
+        <?php foreach ($report['vat'] as $row): ?>
+          <tr>
+            <th scope="row"><?= $row['tax_enabled'] ? format_percent((int) $row['tax_rate_bp']) . ' · ' . label_html(TAX_BASE_LABELS[$row['tax_base']] ?? [$row['tax_base'], $row['tax_base']])
+                : bilingual('بدون ضريبة', 'No VAT') ?></th>
+            <td class="num"><?= $row['invoices'] ?></td><td><?= sales_money($row['taxable_fils']) ?></td><td><?= sales_money($row['vat_fils']) ?></td>
+          </tr>
+        <?php endforeach; ?>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ---------- Sellers (full width) ---------- -->
+<section class="panel dashboard-panel report-section section" id="sales-seller-section">
+  <?= bilingual('المبيعات حسب البائع', 'Sales by seller', 'h2', 'section-title') ?>
+  <div class="table-wrapper report-table-fit">
+    <table class="data-table" id="table-sales-seller">
+      <thead><tr><th scope="col"><?= bilingual('البائع', 'Seller') ?></th><th scope="col"><?= bilingual('الفواتير', 'Invoices') ?></th>
+        <th scope="col"><?= bilingual('الإجمالي (د.ب)', 'Total (BHD)') ?></th><th scope="col"><?= bilingual('الخصومات (د.ب)', 'Discounts (BHD)') ?></th></tr></thead>
+      <tbody>
+        <?php foreach ($report['by_seller'] as $row): ?>
+          <tr><th scope="row"><?= bilingual_field($row, 'seller_name') ?></th><td class="num"><?= $row['invoices'] ?></td>
+            <td><?= sales_money($row['total_fils']) ?></td><td><?= sales_money($row['discount_fils']) ?></td></tr>
+        <?php endforeach; ?>
+      </tbody>
+    </table>
+  </div>
+</section>
 
 <!-- ---------- Over time ---------- -->
 <section class="panel dashboard-panel report-section section" id="sales-timeline-section">
@@ -302,8 +389,14 @@ render_page_header('المبيعات والفواتير', 'Sales & invoices', ''
     <?= $period['granularity'] === 'day' ? bilingual('المبيعات حسب اليوم', 'Sales per day', 'h2', 'section-title') : bilingual('المبيعات حسب الشهر', 'Sales per month', 'h2', 'section-title') ?>
     <?= sales_export_button('timeline', $filters) ?>
   </div>
+  <?php
+  render_value_columns('chart-sales-timeline', 'إجمالي المبيعات (د.ب)', 'Total sales (BHD)', array_map(fn ($bucket, $row) => [
+      (string) $bucket, $row['total_fils'], format_fils_as_bhd($row['total_fils']),
+      $bucket . ': ' . format_fils_as_bhd($row['total_fils']) . ' ' . tx('د.ب', 'BHD') . ' · ' . $row['invoices'] . ' ' . tx('فاتورة', 'invoices'),
+  ], array_keys($report['timeline']), array_values($report['timeline'])), 'د.ب', 'BHD');
+  ?>
   <details class="report-details">
-    <summary><?= bilingual('عرض الأرقام', 'Show the numbers') ?></summary>
+    <summary><?= bilingual('عرض البيانات', 'Show the data') ?></summary>
     <div class="table-wrapper">
       <table class="data-table" id="table-sales-timeline">
         <thead><tr><th scope="col"><?= $period['granularity'] === 'day' ? translated('common.date') : bilingual('الشهر', 'Month') ?></th>
@@ -364,4 +457,20 @@ render_page_header('المبيعات والفواتير', 'Sales & invoices', ''
 <?php endif; ?>
 <?php endif; ?>
 <?php
-render_app_end(['/assets/js/reports.js', '/assets/js/drawer.js', '/assets/js/list-filters.js']);
+$download_sections = [['summary', tx('ملخص المؤشرات', 'Key figures')], ['charts', tx('الرسوم البيانية', 'Charts')]];
+if ($branch_comparison) {
+    $download_sections[] = ['table:branch', tx('المبيعات حسب الفرع', 'Sales by branch')];
+}
+foreach ([['vat', 'ضريبة القيمة المضافة حسب القاعدة', 'VAT by tax rule'], ['payment', 'طرق الدفع', 'Payment methods'], ['karat', 'الذهب المباع حسب العيار', 'Gold sold by karat'],
+          ['seller', 'المبيعات حسب البائع', 'Sales by seller'], ['timeline', 'المبيعات حسب الفترة', 'Sales over time']] as [$key, $ar, $en]) {
+    $download_sections[] = ['table:' . $key, tx($ar, $en)];
+}
+if ($can_profit) {
+    $download_sections[] = ['table:profit', tx(SALES_PROFIT_NAME[0], SALES_PROFIT_NAME[1])];
+}
+$download_sections[] = ['details', tx('تفاصيل الفواتير', 'Invoice details')];
+render_report_download_dialog($account, 'sales', ['تقرير المبيعات والفواتير', 'Sales and invoices report'], branch_scope_chip($branches, $filters['branch_id']),
+    label_html(SALES_PERIOD_LABELS[$period['key']]) . ' · <bdi dir="ltr" class="num">' . $period['start']->format('Y-m-d') . ' – '
+    . ($period['ends_now'] ? $period['end'] : $period['end']->modify('-1 second'))->format('Y-m-d') . '</bdi>',
+    $download_sections, array_diff_key(sales_query($filters), ['branch' => 1]));
+render_app_end(['/assets/js/reports.js', '/assets/js/drawer.js', '/assets/js/list-filters.js', '/assets/js/chart-tip.js', '/assets/js/report-download.js']);

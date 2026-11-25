@@ -10,12 +10,14 @@
  */
 
 require_once __DIR__ . '/../src/page_bootstrap.php';
+require_once __DIR__ . '/../src/branch_scope.php';
 require_once __DIR__ . '/../src/permissions.php';
 require_once __DIR__ . '/../src/views/app_shell.php';
 require_once __DIR__ . '/../src/views/item_type_views.php';
 require_once __DIR__ . '/../src/views/inventory_report_views.php';
 require_once __DIR__ . '/../src/views/movement_report_views.php';
 require_once __DIR__ . '/../src/inventory_reports.php';
+require_once __DIR__ . '/../src/views/report_download.php';
 
 $account = require_capability_page('reports');
 require_once __DIR__ . '/../src/subscription_billing.php';
@@ -95,8 +97,9 @@ function option_html(string $value, bool $selected, string $label_ar, string $la
 }
 
 $filters_active = $filters['branch_id'] !== null || $filters['karat'] !== null || $filters['type'] !== null || $filters['status'] !== 'stock';
-$header_actions = '<button type="button" class="button button-outline no-print" data-action="print-report">' . icon('receipt-text')
-    . bilingual('طباعة', 'Print') . '</button>';
+// Main action: a real PDF file (report-pdf.php). Printing the page stays as a small secondary option.
+$header_actions = report_download_button()
+    . '<button type="button" class="button button-ghost button-small no-print" data-action="print-report">' . bilingual('طباعة الصفحة', 'Print page') . '</button>';
 
 render_app_start($account, '/reports.php', 'Reports');
 render_page_header('تقارير المخزون', 'Inventory reports', '', '', $header_actions);
@@ -111,13 +114,7 @@ $shop = get_account_shop($account);
 
 <!-- ---------- Filters ---------- -->
 <form class="panel filter-bar report-filters no-print" id="report-filters" method="get" action="/reports.php" data-auto-filter>
-  <label class="visually-hidden" for="report-branch"><?= translated('common.branch') ?></label>
-  <select class="form-input form-input-small" id="report-branch" name="branch">
-    <?= option_html('', $filters['branch_id'] === null, 'كل الفروع', 'All branches') ?>
-    <?php foreach ($choices['branches'] as $branch): ?>
-      <?= option_html((string) $branch['id'], $filters['branch_id'] === (int) $branch['id'], $branch['name_ar'], $branch['name_en']) ?>
-    <?php endforeach; ?>
-  </select>
+  <?= branch_scope_chip($choices['branches'], $filters['branch_id']) ?>
 
   <label class="visually-hidden" for="report-karat"><?= label_html(REPORT_COLUMNS['karat']) ?></label>
   <select class="form-input form-input-small" id="report-karat" name="karat">
@@ -430,4 +427,15 @@ $shop = get_account_shop($account);
 </section>
 <?php endif; ?>
 <?php
-render_app_end(['/assets/js/reports.js', '/assets/js/list-filters.js']);
+$download_sections = [['summary', tx('ملخص المؤشرات', 'Key figures')], ['charts', tx('الرسوم البيانية', 'Charts')]];
+if ($branch_comparison) {
+    $download_sections[] = ['table:branch', tx('المخزون حسب الفرع', 'Stock by branch')];
+}
+foreach ([['karat', 'المخزون حسب العيار', 'Stock by karat'], ['age', 'عمر المخزون', 'Stock age'], ['type', 'المخزون حسب النوع', 'Stock by item type']] as [$key, $ar, $en]) {
+    $download_sections[] = ['table:' . $key, tx($ar, $en)];
+}
+$download_sections[] = ['details', tx('قائمة القطع المطابقة', 'Matching items')];
+$download_query = ['status' => $filters['status']] + array_filter(['karat' => $filters['karat'], 'type' => $filters['type']], fn ($v) => $v !== null);
+render_report_download_dialog($account, 'inventory', ['تقرير المخزون الحالي', 'Current inventory report'], branch_scope_chip($choices['branches'], $filters['branch_id']),
+    bilingual('المخزون كما هو الآن', 'Stock as it is now'), $download_sections, $download_query);
+render_app_end(['/assets/js/reports.js', '/assets/js/list-filters.js', '/assets/js/chart-tip.js', '/assets/js/report-download.js']);

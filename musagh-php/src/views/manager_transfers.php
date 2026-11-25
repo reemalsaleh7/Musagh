@@ -6,6 +6,7 @@
  * on the Returns & approvals page (link), dispatch and receipt stay with the branch accounts.
  */
 
+require_once __DIR__ . '/../branch_scope.php';
 require_once __DIR__ . '/app_shell.php';
 require_once __DIR__ . '/../manager_records.php';
 require_once __DIR__ . '/../dashboard.php';
@@ -44,15 +45,9 @@ function render_manager_transfers(array $account): void
       <label class="visually-hidden" for="tr-q"><?= bilingual('رمز القطعة', 'Item code') ?></label>
       <input class="form-input form-input-small" id="tr-q" name="q" type="search" maxlength="60" value="<?= escape_html($filters['q']) ?>"
              data-ar-placeholder="ابحث برمز القطعة" data-en-placeholder="Search by item code" placeholder="<?= escape_html(tx('ابحث برمز القطعة', 'Search by item code')) ?>">
-      <label class="visually-hidden" for="tr-branch"><?= translated('common.branch') ?></label>
-      <select class="form-input form-input-small" id="tr-branch" name="branch">
-        <option value="" data-ar="كل الفروع" data-en="All branches"><?= tx('كل الفروع', 'All branches') ?></option>
-        <?php foreach ($branches as $branch): ?>
-          <option value="<?= (int) $branch['id'] ?>"<?= $filters['branch'] === (int) $branch['id'] ? ' selected' : '' ?> data-ar="<?= escape_html($branch['name_ar']) ?>" data-en="<?= escape_html($branch['name_en']) ?>"><?= escape_html(tx($branch['name_ar'], $branch['name_en'])) ?></option>
-        <?php endforeach; ?>
-      </select>
+      <?= branch_scope_chip($branches, $filters['branch']) ?>
       <noscript><button type="submit" class="button button-primary button-small"><?= translated('common.filter') ?></button></noscript>
-      <?php if ($filters['branch'] !== null || $filters['q'] !== ''): ?>
+      <?php if ($filters['q'] !== ''): ?>
         <a class="button button-ghost button-small" href="<?= escape_html($link(['branch' => null, 'q' => null, 'page' => null])) ?>"><?= icon('x') ?><?= bilingual('مسح الفلاتر', 'Clear filters') ?></a>
       <?php endif; ?>
     </form>

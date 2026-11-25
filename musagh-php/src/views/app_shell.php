@@ -48,10 +48,11 @@ function render_app_start(array $account, string $current_path, string $browser_
     $shop = get_account_shop($account);
     $branches = list_account_branches($account);
     $active_branch = get_active_branch($account, $branches);
+    // Manager: the branch scope from the top bar (src/branch_scope.php); null = all branches
+    require_once __DIR__ . '/../branch_scope.php';
+    $branch_scope = manager_branch_scope($account);
+    $scoped_page = is_branch_scoped_page($current_path);
     $collapsed_class = is_sidebar_collapsed() ? ' sidebar-collapsed' : '';
-    // Requests waiting for the manager, shown as a number next to "Returns & Approvals"
-    $pending_approvals = account_can($account, 'approve') && $account['shop_id'] !== null
-        ? array_sum(count_pending_approvals((int) $account['shop_id'])) : 0;
     // Notifications (src/notifications.php): unread in the bell, and support conversations with unread replies
     require_once __DIR__ . '/../notifications.php';
     $notice_counts = notification_counts($account);
@@ -113,9 +114,10 @@ $musagh_tone = $dark_on_frame ? 'burgundy' : 'ivory';
                   <span class="sidebar-badge num" id="sidebar-support-unread"<?= $notice_counts['support'] > 0 ? '' : ' hidden' ?>><span data-count><?= $notice_counts['support'] ?></span><span class="visually-hidden"
                         data-ar=" محادثات فيها ردود غير مقروءة" data-en=" conversations with unread replies"><?= tx(' محادثات فيها ردود غير مقروءة', ' conversations with unread replies') ?></span></span>
                 <?php endif; ?>
-                <?php if ($path === '/approvals.php' && $pending_approvals > 0): ?>
-                  <span class="sidebar-badge num" id="sidebar-pending-approvals"><?= $pending_approvals ?><span class="visually-hidden"
-                        data-ar=" طلبات بانتظار قرارك" data-en=" requests waiting for you"><?= tx(' طلبات بانتظار قرارك', ' requests waiting for you') ?></span></span>
+                <?php if (($path === '/approvals.php' && $account['role'] === 'manager') || ($path === '/returns.php' && $account['role'] === 'branch')): ?>
+                  <?php // Requests that still need action (not read state): falls only when the request is handled ?>
+                  <span class="sidebar-badge num" id="sidebar-pending-approvals"<?= $notice_counts['pending'] > 0 ? '' : ' hidden' ?>><?= $notice_counts['pending'] ?><span class="visually-hidden"
+                        data-ar=" طلبات تحتاج إجراء" data-en=" requests needing action"><?= tx(' طلبات تحتاج إجراء', ' requests needing action') ?></span></span>
                 <?php endif; ?>
               </a>
             </li>
@@ -150,17 +152,19 @@ $musagh_tone = $dark_on_frame ? 'burgundy' : 'ivory';
         </div>
 
         <?php if ($account['role'] === 'manager' && count($branches) > 0): ?>
-          <label class="branch-select">
+          <label class="branch-select" data-branch-scope>
             <?= icon('building-2') ?>
-            <span class="visually-hidden" data-ar="الفرع النشط" data-en="Active branch"><?= tx('الفرع النشط', 'Active branch') ?></span>
-            <select data-action="choose-branch">
+            <span class="visually-hidden" data-ar="نطاق الفرع" data-en="Branch scope"><?= tx('نطاق الفرع', 'Branch scope') ?></span>
+            <select data-action="choose-branch" aria-describedby="branch-scope-status">
+              <option value="all" <?= $branch_scope === null ? 'selected' : '' ?> data-ar="جميع الفروع" data-en="All branches"><?= tx('جميع الفروع', 'All branches') ?></option>
               <?php foreach ($branches as $branch): ?>
-                <option value="<?= (int) $branch['id'] ?>" <?= (int) $branch['id'] === (int) $active_branch['id'] ? 'selected' : '' ?>
+                <option value="<?= (int) $branch['id'] ?>" <?= (int) $branch['id'] === $branch_scope ? 'selected' : '' ?>
                         data-ar="<?= escape_html($branch['name_ar']) ?>" data-en="<?= escape_html($branch['name_en']) ?>">
                   <?= escape_html(tx($branch['name_ar'], $branch['name_en'])) ?>
                 </option>
               <?php endforeach; ?>
             </select>
+            <span class="branch-scope-status" id="branch-scope-status" role="status" aria-live="polite"></span>
           </label>
         <?php elseif ($account['role'] === 'branch' && $active_branch !== null): ?>
           <div class="branch-chip"><?= icon('building-2') ?><?= bilingual_field($active_branch, 'name') ?></div>
@@ -217,6 +221,10 @@ $musagh_tone = $dark_on_frame ? 'burgundy' : 'ivory';
       </header>
 
       <main class="page-content" id="main-content">
+        <?php if ($account['role'] === 'manager' && count($branches) > 1 && !$scoped_page && !in_array($current_path, ['/subscription.php'], true)): ?>
+          <p class="scope-note" id="page-scope-note"><?= icon('info') ?><?= bilingual('هذه الصفحة على مستوى المحل كله، ولا تتغير باختيار الفرع في الأعلى.',
+              'This page covers the whole shop; the branch chosen at the top does not change it.') ?></p>
+        <?php endif; ?>
     <?php
     render_subscription_bar($account, $current_path);
 }

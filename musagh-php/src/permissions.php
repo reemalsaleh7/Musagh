@@ -129,6 +129,11 @@ function require_capability_page(string $capability): array
         require __DIR__ . '/../public/no-access.php';
         exit;
     }
+    if ($account['role'] === 'manager') {
+        // The top bar's branch choice applies to the manager pages with branch data (src/branch_scope.php)
+        require_once __DIR__ . '/branch_scope.php';
+        apply_manager_branch_scope($account);
+    }
     return $account;
 }
 

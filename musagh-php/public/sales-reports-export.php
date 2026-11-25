@@ -1,6 +1,7 @@
 <?php
 /*
- * GET /sales-reports-export.php?section=invoices|vat|branch|timeline&period=&from=&to=&branch=&payment=&seller=&q=
+ * GET /sales-reports-export.php?section=invoices|vat|branch|timeline|profit&period=&from=&to=&branch=&payment=&seller=&q=
+ * The 'profit' section (gross sales profit, src/sales_profit.php) only for accounts allowed to see purchase costs.
  * One section of the sales report as a CSV file for Excel (manager only, capability 'reports').
  * Same filters and numbers as sales-reports.php. UTF-8 with BOM, comma separated, column titles in the
  * page language, text that Excel could run as a formula written as text (csv_safe_text).
@@ -11,8 +12,9 @@ require_once __DIR__ . '/../src/permissions.php';
 require_once __DIR__ . '/../src/views/i18n.php';
 require_once __DIR__ . '/../src/inventory_reports.php';
 require_once __DIR__ . '/../src/sales_reports.php';
+require_once __DIR__ . '/../src/sales_profit.php';
 
-const SALES_SECTIONS = ['invoices', 'vat', 'branch', 'timeline'];
+const SALES_SECTIONS = ['invoices', 'vat', 'branch', 'timeline', 'profit'];
 
 $account = require_capability_page('reports');
 $shop_id = (int) $account['shop_id'];
@@ -22,6 +24,12 @@ if ($section === 'branch' && !plan_module_enabled((int) $account['shop_id'], 'br
     http_response_code(403);   // Branch comparison is not in this shop's plan
     header('Content-Type: text/plain; charset=utf-8');
     echo 'Branch comparison is not included in the current plan';
+    exit;
+}
+if ($section === 'profit' && !sales_profit_allowed($account)) {
+    http_response_code(403);   // Profit uses purchase costs: the shop manager only (checked on the server)
+    header('Content-Type: text/plain; charset=utf-8');
+    echo 'Not allowed';
     exit;
 }
 if (!in_array($section, SALES_SECTIONS, true)) {
@@ -50,6 +58,19 @@ if ($section === 'invoices') {
                    $money((int) $invoice['subtotal_fils']), $money((int) $invoice['discount_fils']), $money((int) $invoice['vat_fils']),
                    $money((int) $invoice['total_fils']), (int) $invoice['refunded_lines'] > 0 ? tx('نعم', 'Yes') : tx('لا', 'No')];
     }
+} elseif ($section === 'profit') {
+    $profit = build_sales_profit($shop_id, $filters);
+    $header = [tx('البند', 'Item'), tx('القطع', 'Items'), tx('الإيراد بدون الضريبة (د.ب)', 'Revenue without VAT (BHD)'),
+               tx('تكلفة الشراء (د.ب)', 'Purchase cost (BHD)'), tx('الربح (د.ب)', 'Profit (BHD)'), tx('هامش الربح %', 'Margin %')];
+    $rows[] = [tx('مبيعات الفترة', 'Sales in the period'), (string) $profit['sales']['lines'], $money($profit['sales']['revenue_fils']),
+               $money($profit['sales']['cost_fils']), $money($profit['sales']['profit_fils']), ''];
+    $rows[] = [tx('عكس المرتجعات المكتملة في الفترة', 'Refunds completed in the period (reversed)'), (string) $profit['refunds']['lines'],
+               $money(-$profit['refunds']['revenue_fils']), $money(-$profit['refunds']['cost_fils']), $money(-$profit['refunds']['profit_fils']), ''];
+    $rows[] = [tx(SALES_PROFIT_NAME[0], SALES_PROFIT_NAME[1]), '', $money($profit['net']['revenue_fils']), $money($profit['net']['cost_fils']),
+               $money($profit['net']['profit_fils']), format_profit_margin($profit['net']['margin_bp'])];
+    $rows[] = [tx('سطور مستبعدة (بلا تكلفة موثوقة)', 'Excluded lines (no reliable cost)'), (string) $profit['excluded']['total_lines'],
+               '', '', '', ''];
+    $rows[] = [tx(SALES_PROFIT_EXCLUDES[0], SALES_PROFIT_EXCLUDES[1]), '', '', '', '', ''];
 } else {
     $report = build_sales_report($shop_id, $filters, $branches);
     if ($section === 'vat') {

@@ -13,6 +13,7 @@ require_once __DIR__ . '/../src/inventory.php';
 require_once __DIR__ . '/../src/shop_settings.php';
 require_once __DIR__ . '/../src/gold_rates.php';
 require_once __DIR__ . '/../src/barcode.php';
+require_once __DIR__ . '/../src/item_price_estimate.php';
 
 $account = require_capability_page('view_inventory');
 $item_id = inventory_read_id($_GET['id'] ?? null) ?? 0;
@@ -30,31 +31,6 @@ if ($item === null) {
 $settings = get_shop_settings((int) $account['shop_id']);
 $rate = get_latest_gold_rate();
 $rate_status = get_gold_rate_status($rate, (int) $settings['rate_max_age_hours']);
-
-/** Price with the current rate and shop tax, or null when there is no fresh real rate. */
-function estimate_item_price(array $item, ?array $rate, string $rate_status, array $settings): ?array
-{
-    if ($rate_status !== 'fresh') {
-        return null;
-    }
-    $line = price_item_line([
-        'weight_mg'    => (int) $item['weight_mg'],
-        'making_basis' => $item['making_basis'],
-        'making_value' => (int) $item['making_value'],
-        'fees_fils'    => (int) $item['fees_fils'],
-    ], karat_rate_from_24k((int) $rate['price_per_unit_fils'], (int) $item['karat']));
-    return price_quote([$line], 0, get_tax_rule($settings))['totals'];
-}
-
-function describe_making(array $item): string
-{
-    $value = (int) $item['making_value'];
-    if ($item['making_basis'] === 'percent_gold') {
-        return format_bp_as_percent($value) . '% ' . tx('من قيمة الذهب', 'of gold value');
-    }
-    $unit = $item['making_basis'] === 'per_gram' ? tx('د.ب / غ', 'BHD / g') : tx('د.ب للقطعة', 'BHD per item');
-    return format_fils_as_bhd($value) . ' ' . $unit;
-}
 
 $estimate = estimate_item_price($item, $rate, $rate_status, $settings);
 $history = get_item_history($account, (int) $item['id']);
@@ -94,6 +70,7 @@ render_page_header($item['code'], $item['code'], '', '', $header_actions);
   </section>
 
   <section class="panel details-panel">
+    <a class="button button-outline button-small item-journey-link" href="/item-journey.php?id=<?= (int) $item['id'] ?>"><?= icon('history') ?><?= bilingual('عرض رحلة القطعة', 'View item journey') ?></a>
     <div class="item-title-row">
       <?= bilingual_field($item, 'description', 'h2', 'section-title') ?>
       <?= status_badge('status', $item['status']) ?>
@@ -161,6 +138,8 @@ render_page_header($item['code'], $item['code'], '', '', $header_actions);
           ? bilingual('ستعود القطعة إلى المتاح في هذا الفرع. يُعاد التحقق من الصلاحيات والارتباطات على الخادم.', 'The item will become Available in this branch. The server rechecks permissions and dependencies.')
           : bilingual('لن تُحذف السجلات أو الصورة. تُخفى القطعة من المخزون النشط ولا يمكن بيعها أو تحويلها. القطع ذات الارتباطات المالية أو الطلبات المفتوحة لا يمكن أرشفتها.',
               'Records and the photo are retained. The item leaves active inventory and cannot be sold or transferred. Financial links or open requests prevent archiving.') ?></p></div>
+        <div class="dialog-body"><label class="form-label" for="item-archive-reason"><?= bilingual('السبب (اختياري)', 'Reason (optional)') ?></label>
+          <input class="input" id="item-archive-reason" name="reason" maxlength="300" autocomplete="off"></div>
         <input type="hidden" name="item_id" value="<?= (int) $item['id'] ?>">
         <p class="field-error" data-operation-error role="alert"></p>
         <div class="dialog-footer"><button type="button" class="button button-outline" id="item-archive-cancel"><?= translated('common.cancel') ?></button>

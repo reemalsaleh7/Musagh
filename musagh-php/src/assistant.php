@@ -276,6 +276,7 @@ function assistant_examples(): array
         pair('كم قطعة في المخزون؟', 'How many items are in stock?'),
         pair('أي فرع باع أكثر هذا الشهر؟', 'Which branch sold the most this month?'),
         pair('كم المرتجعات هذا الشهر؟', 'How much was refunded this month?'),
+        pair('كم إجمالي ربح المبيعات هذا الشهر؟', 'What is the gross sales profit this month?'),
         pair('ما حالة التحويلات بين الفروع؟', 'What is the status of transfers between branches?'),
         pair('كم قيمة 10 غرام عيار 21 مع المصنعية؟', 'How much is 10 g of 21K with making charges?'),
         pair('كم قيمة المخزون؟', 'What is the stock worth?'),
@@ -664,7 +665,6 @@ function answer_sales(int $shop_id, array $entities, array $choices, string $int
     if (($note = default_period_note($entities['period'])) !== null) {
         $answer['notes'][] = $note;
     }
-    $answer['notes'][] = pair('لا أعرض الربح، لأنه يحتاج تعريفًا متفقًا عليه أولًا.', 'Profit is not shown: it needs an agreed definition first.');
     $answer['sources'] = [period_source_pair('فواتير البيع والاسترداد المكتمل', 'Sales invoices and completed refunds', $period),
                           scope_pair($entities['branch'], null, null, $choices['types'])];
     $answer['link'] = '/sales-reports.php';
@@ -710,6 +710,77 @@ function answer_branch_sales(int $shop_id, array $entities, array $choices): arr
     }
     $answer['sources'] = [period_source_pair('فواتير البيع والاسترداد المكتمل', 'Sales invoices and completed refunds', $period),
                           pair('كل فروع محلك', 'All your shop\'s branches')];
+    $answer['link'] = '/sales-reports.php';
+    $answer['link_label'] = pair('فتح تقرير المبيعات', 'Open the sales report');
+    return $answer;
+}
+
+/**
+ * Gross sales profit in a period (src/sales_profit.php, the sales report's own rule): revenue after discounts and
+ * without VAT, minus the purchase cost saved on each sold line; completed refunds reversed on the refund date.
+ * Only reached with the 'view_cost' and 'reports' capabilities (checked in assistant_reply).
+ */
+function answer_profit(int $shop_id, array $entities, array $choices): array
+{
+    require_once __DIR__ . '/sales_profit.php';
+    if (!shop_has_sales($shop_id)) {
+        return answer_no_sales_recorded('profit');
+    }
+    $period = assistant_resolve_period($entities['period']);
+    [$p_ar, $p_en] = period_name_pair($period);
+    $p = build_sales_profit($shop_id, ['period' => $period, 'branch_id' => assistant_branch_id($entities), 'payment' => null,
+                                       'seller_id' => null, 'search' => '', 'page' => 1]);
+    $net = $p['net'];
+    [$profit, $revenue, $cost] = [format_fils_as_bhd($net['profit_fils']), format_fils_as_bhd($net['revenue_fils']), format_fils_as_bhd($net['cost_fils'])];
+    $margin = format_profit_margin($net['margin_bp']);
+    $counted = $p['sales']['lines'] + $p['refunds']['lines'];
+
+    if ($counted === 0 && $p['excluded']['total_lines'] === 0) {
+        $text = pair('لم تُسجَّل مبيعات أو مرتجعات ' . $p_ar . '، فإجمالي ربح المبيعات في هذه الفترة صفر.',
+                     'No sales or refunds were recorded ' . $p_en . ', so the gross sales profit for this period is zero.');
+    } elseif ($counted === 0) {
+        $text = pair('لا أستطيع حساب إجمالي ربح المبيعات ' . $p_ar . '، لأن كل السطور في هذه الفترة بلا تكلفة شراء موثوقة. لن أعتبر التكلفة صفرًا.',
+                     'I cannot calculate the gross sales profit ' . $p_en . ': every line in this period lacks a reliable purchase cost. I will not treat the cost as zero.');
+    } else {
+        $text = pair('إجمالي ربح المبيعات ' . $p_ar . ': ' . $profit . ' د.ب، من إيراد بدون الضريبة ' . $revenue . ' د.ب ناقص تكلفة الشراء ' . $cost . ' د.ب'
+                        . ($net['margin_bp'] === null ? '.' : ' (هامش ' . $margin . '%).'),
+                     'Gross sales profit ' . $p_en . ': ' . $profit . ' BHD, from revenue without VAT of ' . $revenue . ' BHD minus purchase cost of ' . $cost . ' BHD'
+                        . ($net['margin_bp'] === null ? '.' : ' (margin ' . $margin . '%).'));
+    }
+    $answer = assistant_answer('profit', $text);
+    if ($counted > 0) {
+        $answer['highlights'] = [
+            highlight(pair('إجمالي ربح المبيعات', 'Gross sales profit'), $profit, UNIT_BHD),
+            highlight(pair('الإيراد بدون الضريبة', 'Revenue without VAT'), $revenue, UNIT_BHD),
+            highlight(pair('تكلفة الشراء', 'Purchase cost'), $cost, UNIT_BHD),
+        ];
+        if ($net['margin_bp'] !== null) {
+            $answer['highlights'][] = highlight(pair('هامش الربح', 'Margin'), $margin, pair('%', '%'));
+        }
+    }
+    $answer['figures'] = [
+        [pair('قطع مباعة في الفترة', 'Items sold in the period'), pair((string) $p['sales']['lines'], (string) $p['sales']['lines'])],
+        [pair('إيراد المبيعات بدون الضريبة', 'Sales revenue without VAT'), money_pair($p['sales']['revenue_fils'])],
+        [pair('تكلفة شراء القطع المباعة', 'Purchase cost of items sold'), money_pair($p['sales']['cost_fils'])],
+        [pair('مرتجعات مكتملة في الفترة (معكوسة)', 'Refunds completed in the period (reversed)'), pair((string) $p['refunds']['lines'], (string) $p['refunds']['lines'])],
+        [pair('إيراد المرتجعات بدون الضريبة', 'Refunded revenue without VAT'), money_pair(-$p['refunds']['revenue_fils'])],
+        [pair('تكلفتها الأصلية', 'Their original cost'), money_pair(-$p['refunds']['cost_fils'])],
+        [pair('إجمالي ربح المبيعات', 'Gross sales profit'), money_pair($net['profit_fils'])],
+    ];
+    $answer['notes'][] = pair('إجمالي ربح المبيعات = ' . SALES_PROFIT_DEFINITION[0], 'Gross sales profit = ' . SALES_PROFIT_DEFINITION[1]);
+    $answer['notes'][] = pair(SALES_PROFIT_EXCLUDES[0], SALES_PROFIT_EXCLUDES[1]);
+    if (($exclusion = sales_profit_exclusion_text($p)) !== null) {
+        $answer['notes'][] = pair($exclusion[0], $exclusion[1]);
+    }
+    if ($net['profit_fils'] < 0) {
+        $answer['notes'][] = pair('الربح سالب في هذه الفترة: تكلفة القطع المباعة (بعد عكس المرتجعات) أكبر من إيرادها.',
+                                  'The profit is negative in this period: the cost of the items sold (after reversing refunds) is higher than their revenue.');
+    }
+    if (($note = default_period_note($entities['period'])) !== null) {
+        $answer['notes'][] = $note;
+    }
+    $answer['sources'] = [period_source_pair('أسطر الفواتير بتكلفتها المحفوظة، والاسترداد المكتمل', 'Invoice lines with their saved cost, and completed refunds', $period),
+                          scope_pair($entities['branch'], null, null, $choices['types'])];
     $answer['link'] = '/sales-reports.php';
     $answer['link_label'] = pair('فتح تقرير المبيعات', 'Open the sales report');
     return $answer;
@@ -809,8 +880,6 @@ function answer_not_permitted(string $intent): array
 function answer_not_available(string $intent): array
 {
     $texts = [
-        'profit'    => pair('لا أعرض الربح، لأنه يحتاج تعريفًا متفقًا عليه أولًا (التكلفة والمصنعية والخصومات والمرتجعات)، ولن أقدّر رقمًا. أستطيع عرض إجمالي المبيعات والمرتجعات والصافي.',
-                            'I do not show profit: it needs an agreed definition first (cost, making, discounts, refunds), and I will not estimate a figure. I can show gross sales, refunds and net sales.'),
         'forecast'  => pair('لا أقدّم توقعات لأسعار الذهب أو للمبيعات، حتى لا أعرض أرقامًا غير مؤكدة. أستطيع إخبارك بالسعر الحالي المحفوظ.',
                             'I do not give forecasts for gold prices or sales, so that no unverified figure is shown. I can tell you the current saved price.'),
     ];
@@ -824,8 +893,8 @@ function answer_help(string $intent): array
     $answer = assistant_answer($intent, $intent === 'help'
         ? pair('أنا المساعد الذكي لمحلك. أجيب من بيانات محلك فقط، بحسابات ثابتة ودون أي خدمة ذكاء اصطناعي خارجية. جرّب أحد هذه الأسئلة:',
                'I am the assistant for your shop. I answer from your shop\'s data only, with fixed calculations and no external AI service. Try one of these questions:')
-        : pair('لم أفهم السؤال. أستطيع الإجابة عن المبيعات والمرتجعات والصافي، وأداء الفروع، والطلبات المعلقة، والتحويلات، وأسعار الذهب، وقيمة وزن معيّن، والمخزون، وأقدم القطع، والقطع المسجّلة في فترة، والبحث برمز القطعة. جرّب:',
-               'I did not understand the question. I can answer about sales, refunds and net sales, branch performance, pending requests, transfers, gold prices, the value of a weight, stock, the oldest items, items registered in a period, and finding an item by its code. Try:'));
+        : pair('لم أفهم السؤال. أستطيع الإجابة عن المبيعات والمرتجعات والصافي، وإجمالي ربح المبيعات، وأداء الفروع، والطلبات المعلقة، والتحويلات، وأسعار الذهب، وقيمة وزن معيّن، والمخزون، وأقدم القطع، والقطع المسجّلة في فترة، والبحث برمز القطعة. جرّب:',
+               'I did not understand the question. I can answer about sales, refunds and net sales, gross sales profit, branch performance, pending requests, transfers, gold prices, the value of a weight, stock, the oldest items, items registered in a period, and finding an item by its code. Try:'));
     $answer['suggestions'] = assistant_examples();
     return $answer;
 }
@@ -842,8 +911,13 @@ function assistant_reply(array $manager, string $question, bool $can_view_cost):
     $e = $understood['entities'];
 
     // Defence in depth: each topic also needs the capability of the page that shows it
-    $needs = ['sales' => 'reports', 'refunds' => 'reports', 'branch_sales' => 'reports', 'transfers' => 'reports', 'approvals' => 'approve'];
-    $permitted = !isset($needs[$understood['intent']]) || account_can($manager, $needs[$understood['intent']]);
+    // (profit uses purchase costs: 'view_cost', which only the shop manager has, plus the reports module)
+    $needs = ['sales' => ['reports'], 'refunds' => ['reports'], 'branch_sales' => ['reports'], 'transfers' => ['reports'],
+              'approvals' => ['approve'], 'profit' => ['reports', 'view_cost']];
+    $permitted = true;
+    foreach ($needs[$understood['intent']] ?? [] as $capability) {
+        $permitted = $permitted && account_can($manager, $capability);
+    }
 
     switch ($permitted ? $understood['intent'] : 'not_permitted') {
         case 'not_permitted':  $answer = answer_not_permitted($understood['intent']); break;
@@ -860,7 +934,7 @@ function assistant_reply(array $manager, string $question, bool $can_view_cost):
         case 'branch_sales':   $answer = answer_branch_sales($shop_id, $e, $choices); break;
         case 'transfers':      $answer = answer_transfers($shop_id, $e, $choices); break;
         case 'approvals':      $answer = answer_approvals($shop_id, $e, $choices); break;
-        case 'profit':
+        case 'profit':         $answer = answer_profit($shop_id, $e, $choices); break;
         case 'forecast':       $answer = answer_not_available($understood['intent']); break;
         default:               $answer = answer_help($understood['intent']);
     }

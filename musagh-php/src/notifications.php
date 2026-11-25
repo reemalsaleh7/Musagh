@@ -113,33 +113,60 @@ function notify_support_ticket(array $ticket, array $author): void
 
 /* ---------- Reading (always the signed-in account's own rows) ---------- */
 
+/**
+ * The account's latest notifications, with the BRANCH the event belongs to (read from the request or ticket itself, in the
+ * same shop) and, for platform support, the shop name. Never another account's rows.
+ */
 function list_notifications(array $account, int $limit = NOTIFICATIONS_LIST_LIMIT): array
 {
     if (!notifications_ready()) {
         return [];
     }
     $statement = get_database_connection()->prepare(
-        'SELECT id, kind, title_ar, title_en, body, link, created_at, read_at FROM notifications
-          WHERE account_id = :account ORDER BY created_at DESC, id DESC LIMIT ' . max(1, min(50, $limit))
+        "SELECT n.id, n.kind, n.title_ar, n.title_en, n.body, n.link, n.created_at, n.read_at,
+                b.name_ar AS branch_name_ar, b.name_en AS branch_name_en, sh.name_ar AS shop_name_ar, sh.name_en AS shop_name_en
+           FROM notifications n
+           LEFT JOIN discount_approvals d ON n.ref_type = 'discount' AND d.id = n.ref_id AND d.shop_id = n.shop_id
+           LEFT JOIN return_requests r ON n.ref_type = 'return' AND r.id = n.ref_id AND r.shop_id = n.shop_id
+           LEFT JOIN support_tickets t ON n.ref_type = 'support_ticket' AND t.id = n.ref_id AND t.shop_id = n.shop_id
+           LEFT JOIN branches b ON b.id = COALESCE(d.branch_id, r.branch_id, t.branch_id) AND b.shop_id = n.shop_id
+           LEFT JOIN shops sh ON sh.id = n.shop_id
+          WHERE n.account_id = :account ORDER BY n.created_at DESC, n.id DESC LIMIT " . max(1, min(50, $limit))
     );
     $statement->execute(['account' => $account['id']]);
     return $statement->fetchAll();
 }
 
-/** ['unread' => all unread, 'support' => conversations (tickets) with unread replies]. */
+/**
+ * ['unread' => all unread, 'support' => tickets with an unread update (reply, status change or new ticket),
+ *  'pending' => requests that still need action - NOT read state: it only falls when the request is handled].
+ *   manager: discount / return requests, transfer issues and items awaiting inspection of the whole shop (any branch);
+ *   branch:  its approved returns still waiting for the refund.
+ */
 function notification_counts(array $account): array
 {
+    $pending = 0;
+    if ($account['role'] === 'manager' && $account['shop_id'] !== null) {
+        require_once __DIR__ . '/approvals.php';
+        $pending = array_sum(count_pending_approvals((int) $account['shop_id']));
+    } elseif ($account['role'] === 'branch' && $account['branch_id'] !== null) {
+        $statement = get_database_connection()->prepare(
+            "SELECT COUNT(*) FROM return_requests WHERE shop_id = :shop AND branch_id = :branch AND status = 'approved' AND refunded_at IS NULL"
+        );
+        $statement->execute(['shop' => $account['shop_id'], 'branch' => $account['branch_id']]);
+        $pending = (int) $statement->fetchColumn();
+    }
     if (!notifications_ready()) {
-        return ['unread' => 0, 'support' => 0];
+        return ['unread' => 0, 'support' => 0, 'pending' => $pending];
     }
     $statement = get_database_connection()->prepare(
         "SELECT COUNT(*) AS unread,
-                COUNT(DISTINCT ref_id) FILTER (WHERE kind = 'support_reply') AS support
+                COUNT(DISTINCT ref_id) FILTER (WHERE ref_type = 'support_ticket') AS support
            FROM notifications WHERE account_id = :account AND read_at IS NULL"
     );
     $statement->execute(['account' => $account['id']]);
     $row = $statement->fetch();
-    return ['unread' => (int) $row['unread'], 'support' => (int) $row['support']];
+    return ['unread' => (int) $row['unread'], 'support' => (int) $row['support'], 'pending' => $pending];
 }
 
 function mark_notification_read(array $account, int $id): ?string
@@ -174,12 +201,40 @@ function mark_ticket_notifications_read(array $account, int $ticket_id): void
     }
 }
 
-/** A discount or return request from a branch: the shop's managers (the requester is a branch account, never notified). */
+/**
+ * A discount or return request from a branch: the shop's managers (the requester is a branch account, never notified).
+ * The link opens that request directly: its branch becomes the manager's scope and every status is listed, so the card
+ * is on the page even when the manager was looking at another branch.
+ */
 function notify_approval_request(int $shop_id, int $requester_id, string $type, int $request_id): void
 {
+    $statement = get_database_connection()->prepare('SELECT branch_id FROM ' . ($type === 'discount' ? 'discount_approvals' : 'return_requests') . ' WHERE id = :id AND shop_id = :shop');
+    $statement->execute(['id' => $request_id, 'shop' => $shop_id]);
+    $branch = (int) $statement->fetchColumn();
     $title = $type === 'discount' ? ['طلب خصم ينتظر قرارك', 'A discount request is waiting for you'] : ['طلب إرجاع ينتظر قرارك', 'A return request is waiting for you'];
     notify_shop_managers($shop_id, $requester_id, 'approval_request', $type, $request_id, $title, '#' . $request_id,
-        '/approvals.php?type=' . $type . '#request-' . $type . '-' . $request_id, 'approval_request:' . $type . ':' . $request_id);
+        '/approvals.php?type=' . $type . '&status=all' . ($branch > 0 ? '&branch=' . $branch : '') . '#request-' . $type . '-' . $request_id,
+        'approval_request:' . $type . ':' . $request_id);
+}
+
+/** Platform support changed a ticket's status: the shop's managers and the branch account that opened it. */
+function notify_support_status(array $ticket, array $author, string $new_status): void
+{
+    $labels = ['open' => ['مفتوحة', 'open'], 'in_progress' => ['قيد المعالجة', 'in progress'], 'resolved' => ['محلولة', 'resolved'], 'closed' => ['مغلقة', 'closed']];
+    [$ar, $en] = $labels[$new_status] ?? [$new_status, $new_status];
+    $ticket_id = (int) $ticket['id'];
+    $shop_id = (int) $ticket['shop_id'];
+    $title = ['حالة طلب الدعم أصبحت «' . $ar . '»: ' . $ticket['subject'], 'Support request is now ' . $en . ': ' . $ticket['subject']];
+    // One per status change (repeating the same change is refused by the status rules, so it cannot be sent twice)
+    $dedupe = 'support_status:' . $ticket_id . ':' . $ticket['status'] . '>' . $new_status . ':' . time();
+    notify_shop_managers($shop_id, (int) $author['id'], 'support_reply', 'support_ticket', $ticket_id, $title, (string) $ticket['ticket_number'],
+        '/support.php?id=' . $ticket_id, $dedupe);
+    $statement = get_database_connection()->prepare("SELECT id FROM accounts WHERE id = :id AND role = 'branch' AND status = 'active' AND can_use_support AND shop_id = :shop");
+    $statement->execute(['id' => $ticket['account_id'], 'shop' => $shop_id]);
+    $opener = $statement->fetchColumn();
+    if ($opener !== false && (int) $opener !== (int) $author['id']) {
+        notify_account((int) $opener, $shop_id, 'support_reply', 'support_ticket', $ticket_id, $title, (string) $ticket['ticket_number'], '/support.php?id=' . $ticket_id, $dedupe);
+    }
 }
 
 /** The manager's decision on a request: the branch account that asked. */
@@ -192,5 +247,5 @@ function notify_approval_decision(int $shop_id, int $requester_id, int $decider_
     $title = $approved ? [$what[0] . ' #' . $request_id . ': تمت الموافقة', $what[1] . ' #' . $request_id . ': approved']
                        : [$what[0] . ' #' . $request_id . ': مرفوض', $what[1] . ' #' . $request_id . ': rejected'];
     notify_account($requester_id, $shop_id, 'approval_decision', $type, $request_id, $title, $reason,
-        $type === 'discount' ? '/sales.php' : '/returns.php', 'approval_decision:' . $type . ':' . $request_id);
+        $type === 'discount' ? '/sales.php' : '/returns.php#return-' . $request_id, 'approval_decision:' . $type . ':' . $request_id);
 }

@@ -277,3 +277,62 @@ function build_dashboard(int $shop_id, ?int $branch_id, ?array $period = null): 
         'pending'     => get_pending_counts($shop_id, $branch_id),
     ];
 }
+
+/**
+ * Sales over time in the period, for the trend chart: one point per day (per month when the period is longer than
+ * 62 days), from the period start to its end (or now). Only real rows: gross = invoices created that day, refunds =
+ * refunds COMPLETED that day (same rules as get_period_sales_summary), net = gross - refunds. Days without sales are 0.
+ * Returns ['unit' => 'day'|'month', 'points' => [['key' => 'YYYY-MM-DD' | 'YYYY-MM', 'from', 'to', 'gross', 'refunds', 'net', 'invoices'], ...]].
+ */
+function get_sales_trend(int $shop_id, ?int $branch_id, array $period): array
+{
+    $zone = new DateTimeZone('Asia/Bahrain');
+    $start = $period['start']->setTimezone($zone);
+    $end = ($period['ends_now'] ? new DateTimeImmutable('now', $zone) : $period['end']->setTimezone($zone)->modify('-1 second'));
+    $days = (int) $start->diff($end)->days + 1;
+    $unit = $days > 62 ? 'month' : 'day';
+    $format = $unit === 'day' ? 'YYYY-MM-DD' : 'YYYY-MM';
+    $range = ['period_start' => period_time_param($period['start']), 'period_end' => period_time_param($period['end'])];
+
+    [$scope, $params] = dashboard_scope('s', $shop_id, $branch_id);
+    $sales = fetch_all_rows(
+        "SELECT to_char(s.created_at AT TIME ZONE 'Asia/Bahrain', '{$format}') AS k, COUNT(*) AS invoices, SUM(s.total_fils) AS gross
+           FROM sales s WHERE {$scope} AND s.created_at >= :period_start AND s.created_at < :period_end GROUP BY 1",
+        $params + $range
+    );
+    [$scope, $params] = dashboard_scope('r', $shop_id, $branch_id);
+    $refunds = fetch_all_rows(
+        "SELECT to_char(r.refunded_at AT TIME ZONE 'Asia/Bahrain', '{$format}') AS k, SUM(r.refund_fils) AS refunds
+           FROM return_requests r WHERE {$scope} AND r.status = 'refunded' AND r.refunded_at >= :period_start AND r.refunded_at < :period_end GROUP BY 1",
+        $params + $range
+    );
+    $by_key = [];
+    foreach ($sales as $row) {
+        $by_key[$row['k']] = ['gross' => (int) $row['gross'], 'invoices' => (int) $row['invoices'], 'refunds' => 0];
+    }
+    foreach ($refunds as $row) {
+        $by_key[$row['k']] = ($by_key[$row['k']] ?? ['gross' => 0, 'invoices' => 0, 'refunds' => 0]);
+        $by_key[$row['k']]['refunds'] = (int) $row['refunds'];
+    }
+    $points = [];
+    $cursor = $unit === 'day' ? $start->setTime(0, 0) : $start->modify('first day of this month')->setTime(0, 0);
+    while ($cursor <= $end) {
+        $key = $cursor->format($unit === 'day' ? 'Y-m-d' : 'Y-m');
+        $last = $unit === 'day' ? $cursor : $cursor->modify('last day of this month');
+        $values = $by_key[$key] ?? ['gross' => 0, 'invoices' => 0, 'refunds' => 0];
+        $points[] = ['key' => $key, 'from' => max($cursor, $start->setTime(0, 0))->format('Y-m-d'), 'to' => min($last, $end)->format('Y-m-d'),
+            'gross' => $values['gross'], 'refunds' => $values['refunds'], 'net' => $values['gross'] - $values['refunds'], 'invoices' => $values['invoices']];
+        $cursor = $unit === 'day' ? $cursor->modify('+1 day') : $cursor->modify('first day of next month');
+    }
+    return ['unit' => $unit, 'points' => $points];
+}
+
+/** Net sales in the period for EVERY branch of the shop (the branch comparison), with gross, refunds and invoices. */
+function get_branch_sales_comparison(int $shop_id, array $branches, array $period): array
+{
+    $rows = [];
+    foreach ($branches as $branch) {
+        $rows[] = ['branch' => $branch] + get_period_sales_summary($shop_id, (int) $branch['id'], $period);
+    }
+    return $rows;
+}

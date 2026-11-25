@@ -17,6 +17,9 @@
  *   payment_reverse    payment_id, kind (reversal | refund), amount, reason, reference, request_key
  *   invoice_void       invoice_id, reason
  *   subscription_cancel shop_id, effective_date (last covered day), reason
+ *   period_edit        shop_id, subscription_id, plan_version_id, start_date, end_date, reason,
+ *                      expected {plan_version_id, start_date, end_date} (the values the form was made from), confirm_capacity
+ *                      -> corrects the plan and dates of one period (src/subscription_edit.php); invoices and payments unchanged
  *
  * Every change is checked again on the server (amounts, dates, overlaps, limits, balances), runs in a transaction
  * with the shop locked, and is written to the subscription history and the activity log.
@@ -26,6 +29,7 @@ require_once __DIR__ . '/../../../src/api_bootstrap.php';
 require_once __DIR__ . '/../../../src/validation.php';
 require_once __DIR__ . '/../../../src/subscription_billing.php';
 require_once __DIR__ . '/../../../src/billing_input.php';
+require_once __DIR__ . '/../../../src/subscription_edit.php';
 
 require_post_method();
 $admin = require_capability_api('admin');
@@ -169,6 +173,22 @@ try {
             $reason = read_text($data, 'reason', $errors, true, MAX_ADDRESS_LENGTH);
             send_validation_errors_if_any($errors);
             send_json(cancel_subscription($admin, $shop_id, $date, $reason));
+
+        case 'period_edit':
+            $shop_id = read_optional_id($data, 'shop_id');
+            $subscription_id = read_optional_id($data, 'subscription_id');
+            $version_id = read_optional_id($data, 'plan_version_id');
+            if ($shop_id === null || $subscription_id === null) {
+                send_json(['error' => 'NOT_FOUND'], 404);
+            }
+            if ($version_id === null) {
+                $errors['plan_version_id'] = 'required';
+            }
+            $input = ['plan_version_id' => (int) $version_id, 'start_date' => read_date($data, 'start_date', $errors), 'end_date' => read_date($data, 'end_date', $errors),
+                      'reason' => read_text($data, 'reason', $errors, true, MAX_ADDRESS_LENGTH),
+                      'expected' => is_array($data['expected'] ?? null) ? $data['expected'] : [], 'confirm_capacity' => ($data['confirm_capacity'] ?? false) === true];
+            send_validation_errors_if_any($errors);
+            send_json(edit_subscription_period($admin, $shop_id, $subscription_id, $input));
 
         default:
             send_json(['error' => 'VALIDATION', 'fields' => ['operation' => 'invalid_choice']], 422);

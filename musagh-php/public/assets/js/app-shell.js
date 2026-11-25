@@ -31,13 +31,43 @@ function closeMenu() {
 
 /* ---------- Active branch (managers) ---------- */
 
-async function chooseBranch(event) {
-  const result = await postJson("/api/set-active-branch.php", { branch_id: event.target.value });
-  if (result.ok) {
-    window.location.reload();
-  } else {
-    showToast(errorMessage(result.data.error), "error");
-  }
+/*
+ * The manager's branch scope (src/branch_scope.php). Choosing a branch (or "All branches") saves it on the server, then
+ * reloads the page WITHOUT any ?branch= / ?page= in the address, so the page, its filters and its links all follow the
+ * new scope. While saving: a light "Updating…" state; on failure: a clear message and the previous choice is restored.
+ * Quick changes (arrow keys) wait 300 ms; only the LATEST choice is applied, an older answer is ignored.
+ */
+let branchScopeRequest = 0;
+let branchScopeTimer = null;
+function chooseBranch(event) {
+  const select = event.target;
+  const label = select.closest("[data-branch-scope]");
+  const status = label && label.querySelector(".branch-scope-status");
+  if (!select.dataset.saved) select.dataset.saved = select.querySelector("option[selected]") ? select.querySelector("option[selected]").value : select.value;
+  clearTimeout(branchScopeTimer);
+  branchScopeTimer = setTimeout(async () => {
+    const mine = ++branchScopeRequest;
+    if (label) label.classList.add("is-loading");
+    select.setAttribute("aria-busy", "true");
+    if (status) status.textContent = tx("جارٍ التحديث…", "Updating…");
+    document.body.classList.add("is-switching-branch");
+    const result = await postJson("/api/set-active-branch.php", { branch_id: select.value });
+    if (mine !== branchScopeRequest) return;   // a newer choice was made meanwhile
+    if (result.ok) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("branch");
+      url.searchParams.delete("page");
+      window.location.replace(url.toString());
+      return;
+    }
+    document.body.classList.remove("is-switching-branch");
+    if (label) label.classList.remove("is-loading");
+    select.removeAttribute("aria-busy");
+    select.value = select.dataset.saved;
+    if (status) status.textContent = "";
+    showToast(tx("تعذر تغيير الفرع. لم يتغير شيء، حاول مرة أخرى.", "The branch could not be changed. Nothing changed; please try again.")
+      + (result.data && result.data.error ? " (" + errorMessage(result.data.error) + ")" : ""), "error");
+  }, 300);
 }
 
 /* ---------- Toast messages ---------- */

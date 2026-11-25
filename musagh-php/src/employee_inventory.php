@@ -18,6 +18,7 @@ function employee_archive_item(array $account, array $input, bool $restore = fal
     $operation = $restore ? 'item_restore' : 'item_archive';
     return employee_mutation($account, 'register_inventory', $operation, $input, function ($db, $actor, $data) use ($restore, $operation) {
         $item = employee_item($db, $actor, employee_id($data['item_id'] ?? null), true);
+        $reason = preg_replace('/\s+/u', ' ', employee_text($data, 'reason', 300));
         if ($item['status'] !== ($restore ? 'archived' : 'available')) {
             employee_fail('ITEM_NOT_EDITABLE', 409);
         }
@@ -27,7 +28,7 @@ function employee_archive_item(array $account, array $input, bool $restore = fal
         $status = $restore ? 'available' : 'archived';
         $db->prepare('UPDATE items SET status = :status, updated_at = now() WHERE id = :id')
             ->execute(['status' => $status, 'id' => $item['id']]);
-        employee_item_event($actor, $item, $restore ? 'item_restored' : 'item_archived');
+        log_activity($actor, $restore ? 'item_restored' : 'item_archived', 'item', (string) $item['id'], $item['code'] . ($reason !== '' ? ' · ' . $reason : ''));
         return ['item_id' => (int) $item['id'], 'status' => $status];
     });
 }

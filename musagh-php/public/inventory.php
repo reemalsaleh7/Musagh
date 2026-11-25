@@ -10,6 +10,7 @@
  */
 
 require_once __DIR__ . '/../src/page_bootstrap.php';
+require_once __DIR__ . '/../src/branch_scope.php';
 require_once __DIR__ . '/../src/permissions.php';
 require_once __DIR__ . '/../src/views/app_shell.php';
 require_once __DIR__ . '/../src/views/item_type_views.php';
@@ -95,7 +96,8 @@ function render_inventory_results(array $account, array $result, array $filters,
               <tr>
                 <td><input type="checkbox" class="item-checkbox" value="<?= (int) $item['id'] ?>" aria-label="<?= escape_html($item['code']) ?>"></td>
                 <td><?php render_item_thumbnail($item, 40); ?></td>
-                <td><a class="code-text" href="/item.php?id=<?= (int) $item['id'] ?>" data-drawer=".item-layout" data-drawer-title="<?= escape_html($item['code']) ?>"><?= escape_html($item['code']) ?></a></td>
+                <td><a class="code-text" href="/item.php?id=<?= (int) $item['id'] ?>" data-drawer=".item-panel" data-drawer-src="/item-panel.php?id=<?= (int) $item['id'] ?>"
+                       data-drawer-kicker="<?= escape_html(tx('تفاصيل القطعة', 'Item details')) ?>" data-drawer-title="<?= escape_html($item['code']) ?>"><?= escape_html($item['code']) ?></a></td>
                 <td><?= item_type_label($types, $item['item_type']) ?></td>
                 <td><?= bilingual_field($item, 'description') ?></td>
                 <?php // Numbers are isolated left-to-right inside the cell; the cell itself keeps the table's direction and aligns with its heading ?>
@@ -180,13 +182,7 @@ render_page_header('المخزون', 'Inventory',
     <?php endforeach; ?>
   </select>
   <?php if ($account['role'] === 'manager' && count($branches) > 1): ?>
-    <select class="form-input form-input-small" name="branch" aria-label="<?= t('common.branch') ?>">
-      <option value="" data-i18n="common.allBranches"><?= t('common.allBranches') ?></option>
-      <?php foreach ($branches as $branch): ?>
-        <option value="<?= (int) $branch['id'] ?>" <?= $filters['branch_id'] === (int) $branch['id'] ? 'selected' : '' ?>
-                data-ar="<?= escape_html($branch['name_ar']) ?>" data-en="<?= escape_html($branch['name_en']) ?>"><?= escape_html(tx($branch['name_ar'], $branch['name_en'])) ?></option>
-      <?php endforeach; ?>
-    </select>
+    <?= branch_scope_chip($branches, $filters['branch_id']) ?>
   <?php endif; ?>
   <!-- Only needed without JavaScript; inventory.js hides it because results update by themselves -->
   <button type="submit" class="button button-outline button-small" id="filter-submit"><?= translated('common.filter') ?></button>

@@ -67,3 +67,27 @@ async function submitApproval(event) {
 document.querySelectorAll(".approval-form").forEach(function (form) {
   form.addEventListener("submit", submitApproval);
 });
+
+/*
+ * Opened from a notification (#request-<type>-<id>): bring that card into view below the top bar, mark it with a calm,
+ * temporary highlight and the label "The update you opened", and move focus to it.
+ */
+(function () {
+  const id = decodeURIComponent(window.location.hash.slice(1));
+  if (!id.startsWith("request-")) return;
+  const card = document.getElementById(id);
+  if (!card) return;
+  const tag = document.createElement("span");
+  tag.className = "req-target-tag";
+  tag.textContent = tx("التحديث المقصود", "The update you opened");
+  const head = card.querySelector(".req-head");
+  if (head) head.after(tag); else card.prepend(tag);
+  card.classList.add("is-target");
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  requestAnimationFrame(function () {
+    card.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+    card.focus({ preventScroll: true });
+  });
+  setTimeout(function () { card.classList.add("is-fading"); }, 6000);
+  setTimeout(function () { card.classList.remove("is-target", "is-fading"); tag.remove(); }, 7500);
+})();

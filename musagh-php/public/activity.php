@@ -11,6 +11,7 @@
  */
 
 require_once __DIR__ . '/../src/page_bootstrap.php';
+require_once __DIR__ . '/../src/branch_scope.php';
 require_once __DIR__ . '/../src/permissions.php';
 require_once __DIR__ . '/../src/views/app_shell.php';
 require_once __DIR__ . '/../src/views/activity_views.php';
@@ -67,14 +68,8 @@ render_page_header('سجل النشاط', 'Activity log');
     <?php endforeach; ?>
   </select>
 
-  <?php if ($branches !== []): ?>
-    <label class="visually-hidden" for="activity-branch"><?= translated('common.branch') ?></label>
-    <select class="form-input form-input-small" id="activity-branch" name="branch">
-      <?= option_tag('', $filters['branch_id'] === null, 'كل الفروع', 'All branches') ?>
-      <?php foreach ($branches as $branch): ?>
-        <?= option_tag((string) $branch['id'], $filters['branch_id'] === (int) $branch['id'], $branch['name_ar'], $branch['name_en']) ?>
-      <?php endforeach; ?>
-    </select>
+  <?php if (count($branches) > 1): ?>
+    <?= branch_scope_chip($branches, $filters['branch_id']) ?>
   <?php endif; ?>
 
   <label class="visually-hidden" for="activity-account" data-ar="المستخدم" data-en="User"><?= tx('المستخدم', 'User') ?></label>

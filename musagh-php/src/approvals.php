@@ -143,7 +143,7 @@ function list_discount_requests(int $shop_id, array $filters): array
     $items = [];
     if ($ids !== []) {
         foreach (fetch_approval_rows(
-            'SELECT id, code, karat, weight_mg, status, branch_id FROM items WHERE shop_id = :shop_id AND id = ANY(CAST(:ids AS bigint[]))',
+            'SELECT id, code, karat, weight_mg, status, branch_id, photo_path, description_ar, description_en FROM items WHERE shop_id = :shop_id AND id = ANY(CAST(:ids AS bigint[]))',
             ['shop_id' => $shop_id, 'ids' => '{' . implode(',', array_unique($ids)) . '}']
         ) as $item) {
             $items[(int) $item['id']] = $item;
@@ -171,7 +171,7 @@ function list_return_requests(int $shop_id, array $filters): array
         "SELECT r.id, r.branch_id, r.reason, r.paid_fils, r.status, r.requested_at, r.decided_at, r.decision_reason,
                 r.refund_fils, r.refunded_at, r.item_condition,
                 s.invoice_no, s.created_at AS sold_at, l.item_code, l.karat, l.weight_mg,
-                i.status AS item_status,
+                i.status AS item_status, i.id AS item_id, i.photo_path, l.description_ar AS item_description_ar, l.description_en AS item_description_en,
                 b.name_ar AS branch_name_ar, b.name_en AS branch_name_en,
                 q.display_name_ar AS requester_name_ar, q.display_name_en AS requester_name_en,
                 m.display_name_ar AS decider_name_ar, m.display_name_en AS decider_name_en
@@ -201,6 +201,7 @@ function list_transfer_issues(int $shop_id, array $filters): array
     return fetch_approval_rows(
         "SELECT t.id, t.status, t.note, t.dispatched_at, t.issue_reason, t.issue_reported_at, t.resolution_outcome,
                 t.resolution_note, t.resolved_at, i.code AS item_code, i.karat, i.weight_mg, i.status AS item_status,
+                i.id AS item_id, i.photo_path, i.description_ar AS item_description_ar, i.description_en AS item_description_en,
                 fb.name_ar AS from_name_ar, fb.name_en AS from_name_en, fb.is_active AS from_is_active,
                 tb.name_ar AS to_name_ar, tb.name_en AS to_name_en, tb.is_active AS to_is_active,
                 d.display_name_ar AS dispatcher_name_ar, d.display_name_en AS dispatcher_name_en,
@@ -232,7 +233,7 @@ function list_inspection_items(int $shop_id, array $filters): array
     }
     if ($filters['status'] !== 'decided') {
         $rows = fetch_approval_rows(
-            "SELECT i.id, i.code, i.karat, i.weight_mg, i.status, 'pending' AS state, NULL AS released_at, NULL AS release_note,
+            "SELECT i.id, i.code, i.karat, i.weight_mg, i.status, i.photo_path, i.description_ar, i.description_en, 'pending' AS state, NULL AS released_at, NULL AS release_note,
                     b.name_ar AS branch_name_ar, b.name_en AS branch_name_en, b.is_active AS branch_is_active,
                     rr.reason AS return_reason, rr.item_condition, rr.refunded_at,
                     NULL AS decider_name_ar, NULL AS decider_name_en
@@ -249,7 +250,7 @@ function list_inspection_items(int $shop_id, array $filters): array
     if ($filters['status'] !== 'pending') {
         $log_branch = $filters['branch_id'] === null ? '' : ' AND l.branch_id = :branch_id';
         $rows = array_merge($rows, fetch_approval_rows(
-            "SELECT i.id, i.code, i.karat, i.weight_mg, i.status, 'released' AS state, l.created_at AS released_at, l.details AS release_note,
+            "SELECT i.id, i.code, i.karat, i.weight_mg, i.status, i.photo_path, i.description_ar, i.description_en, 'released' AS state, l.created_at AS released_at, l.details AS release_note,
                     b.name_ar AS branch_name_ar, b.name_en AS branch_name_en, b.is_active AS branch_is_active,
                     NULL AS return_reason, NULL AS item_condition, NULL AS refunded_at,
                     m.display_name_ar AS decider_name_ar, m.display_name_en AS decider_name_en

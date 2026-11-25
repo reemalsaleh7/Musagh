@@ -1559,6 +1559,10 @@
         "إلغاء الاشتراك",
         "Subscription cancelled"
     ],
+    "activity.subscription_edited": [
+        "تعديل الاشتراك (الباقة أو التواريخ)",
+        "Subscription edited (plan or dates)"
+    ],
     "activity.subscription_created": [
         "إنشاء اشتراك",
         "Subscription created"

@@ -39,7 +39,7 @@ const BILLING_LABELS = [
         'complimentary_period_granted' => ['فترة مجانية بقرار إداري', 'Complimentary period granted', 'warning'],
         'payment_recorded' => ['دفعة مسجلة', 'Payment recorded', 'success'], 'payment_reversed' => ['عكس دفعة', 'Payment reversed', 'warning'],
         'payment_refunded' => ['استرداد', 'Refund', 'warning'], 'invoice_voided' => ['إلغاء فاتورة', 'Invoice voided', 'neutral'],
-        'subscription_cancelled' => ['إلغاء الاشتراك', 'Subscription cancelled', 'danger'], 'shop_suspended' => ['إيقاف المحل', 'Shop suspended', 'danger'],
+        'subscription_cancelled' => ['إلغاء الاشتراك', 'Subscription cancelled', 'danger'], 'subscription_edited' => ['تعديل الاشتراك', 'Subscription edited', 'info'], 'shop_suspended' => ['إيقاف المحل', 'Shop suspended', 'danger'],
         'shop_reactivated' => ['إعادة التفعيل', 'Shop reactivated', 'success'], 'registration_cancelled' => ['إلغاء التسجيل', 'Registration cancelled', 'neutral'],
     ],
     'reason' => [

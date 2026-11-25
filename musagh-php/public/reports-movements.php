@@ -15,12 +15,14 @@
  */
 
 require_once __DIR__ . '/../src/page_bootstrap.php';
+require_once __DIR__ . '/../src/branch_scope.php';
 require_once __DIR__ . '/../src/permissions.php';
 require_once __DIR__ . '/../src/views/app_shell.php';
 require_once __DIR__ . '/../src/views/item_type_views.php';
 require_once __DIR__ . '/../src/views/inventory_report_views.php';
 require_once __DIR__ . '/../src/views/movement_report_views.php';
 require_once __DIR__ . '/../src/inventory_movements.php';
+require_once __DIR__ . '/../src/views/report_download.php';
 
 $account = require_capability_page('reports');
 $shop_id = (int) $account['shop_id'];
@@ -94,8 +96,9 @@ function render_registration_table(string $id, array $name_label, array $rows, i
 }
 
 $filters_active = $filters['branch_id'] !== null || $filters['karat'] !== null || $filters['type'] !== null || $period['key'] !== DEFAULT_REPORT_PERIOD;
-$header_actions = '<button type="button" class="button button-outline no-print" data-action="print-report">' . icon('receipt-text')
-    . bilingual('طباعة', 'Print') . '</button>';
+// Main action: a real PDF file (report-pdf.php). Printing the page stays as a small secondary option.
+$header_actions = report_download_button()
+    . '<button type="button" class="button button-ghost button-small no-print" data-action="print-report">' . bilingual('طباعة الصفحة', 'Print page') . '</button>';
 $shop = get_account_shop($account);
 
 render_app_start($account, '/reports.php', 'Reports');
@@ -124,13 +127,7 @@ render_page_header('حركة المخزون', 'Inventory movements',
     <input class="form-input form-input-small" id="movement-to" name="to" type="date" value="<?= escape_html($period['to_input']) ?>">
   </div>
 
-  <label class="visually-hidden" for="movement-branch"><?= translated('common.branch') ?></label>
-  <select class="form-input form-input-small" id="movement-branch" name="branch">
-    <?= movement_option('', $filters['branch_id'] === null, 'كل الفروع', 'All branches') ?>
-    <?php foreach ($choices['branches'] as $branch): ?>
-      <?= movement_option((string) $branch['id'], $filters['branch_id'] === (int) $branch['id'], $branch['name_ar'], $branch['name_en']) ?>
-    <?php endforeach; ?>
-  </select>
+  <?= branch_scope_chip($choices['branches'], $filters['branch_id']) ?>
   <label class="visually-hidden" for="movement-karat"><?= label_html(REPORT_COLUMNS['karat']) ?></label>
   <select class="form-input form-input-small" id="movement-karat" name="karat">
     <?= movement_option('', $filters['karat'] === null, 'كل العيارات', 'All karats') ?>
@@ -177,13 +174,13 @@ render_page_header('حركة المخزون', 'Inventory movements',
 </p>
 
 <!-- What this report is, and what it is not -->
-<div class="note section" id="movement-scope-note">
-  <?= icon('info') ?>
+<details class="info-note section" id="movement-scope-note">
+  <summary><?= icon('info') ?><?= bilingual('ما الذي يعرضه هذا التقرير؟', 'What does this report show?') ?></summary>
   <?= bilingual(
       'يعرض هذا التقرير الحركات المسجّلة خلال الفترة بوقتها الدقيق، وتُحسب كل حركة مرة واحدة. كل نوع حركة يُعرض منفصلًا ولا تُجمع الأنواع معًا. هذا ليس رصيدًا للمخزون في تاريخ سابق. للمخزون الموجود الآن افتح تبويب "المخزون الحالي".',
       'This report shows the movements recorded during the period with their exact times; each movement is counted once. Each kind is shown separately and kinds are not added together. It is not a stock balance for a past date. For the stock on hand now, open the "Current inventory" tab.',
-      'div') ?>
-</div>
+      'p') ?>
+</details>
 
 <?php if ($report['edited_count'] > 0 || $report['moved_count'] > 0): ?>
   <div class="note note-warning section" id="movement-change-warning" role="status">
@@ -251,7 +248,7 @@ render_page_header('حركة المخزون', 'Inventory movements',
     <?php render_movement_table('table-movements-branch', ['الفرع', 'Branch'],
         array_map(fn ($row) => [bilingual_field($row['branch'], 'name'), $row['totals']], array_values($movements['by_branch']))); ?>
 
-    <div class="report-grid section">
+    <div class="report-stack section">
       <div>
         <?= bilingual('حسب العيار', 'By karat', 'h3', 'section-title') ?>
         <?php
@@ -425,4 +422,14 @@ render_page_header('حركة المخزون', 'Inventory movements',
   </ul>
 </section>
 <?php
-render_app_end(['/assets/js/reports.js']);
+$download_sections = [['summary', tx('ملخص المؤشرات', 'Key figures')], ['charts', tx('الرسوم البيانية', 'Charts')]];
+foreach ([['kinds', 'كل الحركات المسجّلة', 'All recorded movements'], ['branch', 'الحركات حسب الفرع', 'Movements by branch'], ['karat', 'الحركات حسب العيار', 'Movements by karat'],
+          ['type', 'الحركات حسب النوع', 'Movements by item type'], ['timeline', 'الحركات حسب الفترة', 'Movements over time']] as [$key, $ar, $en]) {
+    $download_sections[] = ['table:' . $key, tx($ar, $en)];
+}
+$download_sections[] = ['details', tx('تفاصيل حركة المخزون', 'Movement details')];
+render_report_download_dialog($account, 'movements', ['تقرير حركة المخزون', 'Inventory movements report'], branch_scope_chip($choices['branches'], $filters['branch_id']),
+    label_html(REPORT_PERIOD_LABELS[$period['key']]) . ' · <bdi dir="ltr" class="num">' . $period['start']->format('Y-m-d') . ' – '
+    . ($period['ends_now'] ? $period['end'] : $period['end']->modify('-1 second'))->format('Y-m-d') . '</bdi>',
+    $download_sections, array_diff_key(movement_query($filters), ['branch' => 1]));
+render_app_end(['/assets/js/reports.js', '/assets/js/chart-tip.js', '/assets/js/report-download.js']);

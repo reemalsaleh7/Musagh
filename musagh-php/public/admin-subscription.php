@@ -41,6 +41,14 @@ $back_link = $back_to === null ? ['/admin-renewals.php', 'كل الاشتراك�
     : [$return . ['-shops' => '#shops', '-renewals' => '#subs', '' => '#shops'][$back_to],
        ...['-shops' => ['العودة إلى المحلات', 'Back to shops'], '-renewals' => ['العودة إلى الاشتراكات', 'Back to subscriptions'], '' => ['العودة إلى النظرة العامة', 'Back to the overview']][$back_to]];
 $can_change_status = in_array($shop['status'], ['active', 'suspended'], true);
+$editable_periods = array_values(array_filter($details['periods'], fn ($p) => !$p['voided'] && $p['cancelled_at'] === null));
+$edit_period = $current !== null && $current['cancelled_at'] === null ? $current : null;
+foreach ($editable_periods as $p) {
+    if ($edit_period === null && $p['end_date'] >= $today) {
+        $edit_period = $p;
+    }
+}
+$edit_period ??= $editable_periods === [] ? null : end($editable_periods);
 
 render_app_start($account, '/admin-renewals.php', 'Subscription · ' . $shop['name_en']);
 
@@ -145,6 +153,9 @@ $section_end = function (): void {
       <p class="sub-details-meta"><?= bilingual('س.ت', 'CR') ?> <?= ltr_text($shop['cr_number']) ?></p>
     </div>
     <div class="page-actions">
+      <?php if ($edit_period !== null): ?>
+        <button type="button" class="button button-outline button-small" data-action="open-edit-sub"><?= icon('pencil') ?><?= bilingual('تعديل الاشتراك', 'Edit subscription') ?></button>
+      <?php endif; ?>
       <button type="button" class="button button-primary button-small" data-action="open-renew"><?= icon('refresh-ccw') ?><?= $summary['status'] === 'none' ? bilingual('إنشاء اشتراك', 'Create subscription') : bilingual('تجديد', 'Renew') ?></button>
       <div class="row-menu">
         <button type="button" class="button button-outline button-small row-menu-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="sub-actions-menu"
@@ -462,6 +473,9 @@ if ($payment_status === 'overdue' && $billing_access['reason'] !== 'overdue') {
             <?php if ($event['effective_date']): ?> · <?= bilingual('يسري', 'effective') ?> <?= format_date($event['effective_date']) ?><?php endif; ?>
             <?php if ($event['reason'] !== ''): ?><div><?= bilingual('السبب: ', 'Reason: ') ?><?= escape_html($event['reason']) ?></div><?php endif; ?>
             <?php $d = $event['details']; if (isset($d['amount_fils'])): ?><div class="muted-text"><?= money_cell((int) $d['amount_fils']) ?> <?= ltr_text((string) ($d['receipt'] ?? $d['document'] ?? '')) ?></div><?php endif; ?>
+            <?php if (isset($d['old'], $d['new'])): ?><div class="muted-text"><?= bilingual('قبل: ', 'Before: ') ?><bdi><?= escape_html($d['old']['plan_name'] . ' v' . $d['old']['version']) ?></bdi> · <bdi dir="ltr"><?= escape_html($d['old']['start_date'] . ' → ' . $d['old']['end_date']) ?></bdi>
+              <br><?= bilingual('بعد: ', 'After: ') ?><bdi><?= escape_html($d['new']['plan_name'] . ' v' . $d['new']['version']) ?></bdi> · <bdi dir="ltr"><?= escape_html($d['new']['start_date'] . ' → ' . $d['new']['end_date']) ?></bdi>
+              · <?= bilingual('الفواتير والمدفوعات لم تتغير', 'Invoices and payments unchanged') ?></div><?php endif; ?>
             <?php if (isset($d['start'])): ?><div class="muted-text"><?= escape_html($d['plan'] . ' v' . $d['version']) ?> · <?= format_date($d['start']) ?> → <?= format_date($d['end']) ?> · <?= money_cell((int) $d['total_fils']) ?> · <?= ltr_text((string) $d['invoice']) ?></div><?php endif; ?>
           </li>
         <?php endforeach; ?>
@@ -628,4 +642,81 @@ if ($payment_status === 'overdue' && $billing_access['reason'] !== 'overdue') {
 </dialog>
 
 </div>
-<?php render_app_end(['/assets/js/admin-row-menu.js', '/assets/js/admin-subscription.js']); ?>
+<?php if ($edit_period !== null): ?>
+<?php
+// Edit subscription: the period's own plan version, plus the newest version of every active plan
+$edit_version = $edit_period['plan_version_id'] === null ? null : get_plan_version($database, (int) $edit_period['plan_version_id']);
+$edit_choices = [];
+if ($edit_version !== null) {
+    $edit_choices[(int) $edit_version['id']] = $edit_version + ['is_current' => true];
+}
+foreach ($plans as $plan) {
+    $edit_choices[(int) $plan['version_id']] ??= ['id' => (int) $plan['version_id'], 'name_ar' => $plan['name_ar'], 'name_en' => $plan['name_en'],
+        'version' => (int) $plan['version'], 'max_branches' => $plan['max_branches'], 'max_users' => $plan['max_users'], 'is_current' => false];
+}
+$edit_current_name = $edit_version !== null ? tx($edit_version['name_ar'], $edit_version['name_en']) . ' (v' . (int) $edit_version['version'] . ')' : (string) $edit_period['plan'];
+?>
+<dialog class="dialog admin-form-dialog sub-edit-dialog" id="edit-sub-dialog" aria-labelledby="edit-sub-title"
+        data-shop-id="<?= (int) $shop['id'] ?>" data-subscription-id="<?= (int) $edit_period['id'] ?>"
+        data-expected-version="<?= (int) $edit_period['plan_version_id'] ?>" data-expected-start="<?= escape_html($edit_period['start_date']) ?>" data-expected-end="<?= escape_html($edit_period['end_date']) ?>"
+        data-usage-branches="<?= (int) $details['usage']['branches'] ?>" data-usage-users="<?= (int) $details['usage']['users'] ?>">
+  <form class="sub-edit-form" novalidate>
+    <div class="dialog-header"><h2 id="edit-sub-title"><?= bilingual('تعديل الاشتراك', 'Edit subscription') ?></h2>
+      <button type="button" class="button button-ghost button-icon" data-action="close-dialog" aria-label="<?= tx('إغلاق', 'Close') ?>"><?= icon('x') ?></button></div>
+    <div class="dialog-body">
+      <!-- Step 1: the current values and the new ones -->
+      <div data-edit-step="1">
+        <dl class="sub-edit-current">
+          <div><dt><?= bilingual('الباقة الحالية', 'Current plan') ?></dt><dd data-current-plan><?= escape_html($edit_current_name) ?></dd></div>
+          <div><dt><?= bilingual('البداية الحالية', 'Current start') ?></dt><dd><bdi dir="ltr"><?= escape_html($edit_period['start_date']) ?></bdi></dd></div>
+          <div><dt><?= bilingual('النهاية الحالية', 'Current end') ?></dt><dd><bdi dir="ltr"><?= escape_html($edit_period['end_date']) ?></bdi></dd></div>
+          <div><dt><?= bilingual('الفروع النشطة الآن', 'Active branches now') ?></dt><dd class="num"><?= (int) $details['usage']['branches'] ?></dd></div>
+        </dl>
+        <div class="form-field">
+          <label class="form-label" for="edit-sub-plan"><?= bilingual('الباقة', 'Plan') ?></label>
+          <select class="form-input" id="edit-sub-plan" name="plan_version_id">
+            <?php foreach ($edit_choices as $choice): ?>
+              <?php $label_ar = $choice['name_ar'] . ' (v' . $choice['version'] . ')' . ($choice['is_current'] ? ' — الحالية' : '') . ($choice['max_branches'] !== null ? ' · حتى ' . match ((int) $choice['max_branches']) { 1 => 'فرع واحد', 2 => 'فرعين', default => $choice['max_branches'] . ' فروع' } : '');
+                    $label_en = $choice['name_en'] . ' (v' . $choice['version'] . ')' . ($choice['is_current'] ? ' — current' : '') . ($choice['max_branches'] !== null ? ' · up to ' . $choice['max_branches'] . ((int) $choice['max_branches'] === 1 ? ' branch' : ' branches') : ''); ?>
+              <option value="<?= (int) $choice['id'] ?>"<?= $choice['is_current'] ? ' selected' : '' ?> data-name="<?= escape_html(tx($choice['name_ar'], $choice['name_en']) . ' (v' . $choice['version'] . ')') ?>"
+                      data-max-branches="<?= $choice['max_branches'] ?? '' ?>" data-max-users="<?= $choice['max_users'] ?? '' ?>"
+                      data-ar="<?= escape_html($label_ar) ?>" data-en="<?= escape_html($label_en) ?>"><?= escape_html(tx($label_ar, $label_en)) ?></option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+        <div class="sub-edit-dates">
+          <div class="form-field"><label class="form-label" for="edit-sub-start"><?= bilingual('تاريخ البداية', 'Start date') ?></label>
+            <input class="form-input" id="edit-sub-start" name="start_date" type="date" value="<?= escape_html($edit_period['start_date']) ?>" required></div>
+          <div class="form-field"><label class="form-label" for="edit-sub-end"><?= bilingual('تاريخ النهاية', 'End date') ?></label>
+            <input class="form-input" id="edit-sub-end" name="end_date" type="date" value="<?= escape_html($edit_period['end_date']) ?>" required></div>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="edit-sub-reason"><?= bilingual('سبب التعديل (مطلوب)', 'Reason for the change (required)') ?></label>
+          <textarea class="form-input" id="edit-sub-reason" name="reason" rows="2" maxlength="<?= MAX_ADDRESS_LENGTH ?>" required></textarea>
+        </div>
+        <p class="muted-text small-text"><?= bilingual('يتغير الاشتراك فقط: الفواتير والمدفوعات السابقة تبقى كما هي، وتمديد التاريخ لا يُعد دفعة ولا يصدر فاتورة.',
+            'Only the subscription changes: earlier invoices and payments stay as they are; extending the dates is not a payment and issues no invoice.') ?></p>
+      </div>
+      <!-- Step 2: the summary to confirm -->
+      <div data-edit-step="2" hidden>
+        <p class="sub-edit-lead"><?= bilingual('راجع التغيير قبل الحفظ:', 'Check the change before saving:') ?></p>
+        <table class="data-table sub-edit-summary">
+          <thead><tr><th scope="col"></th><th scope="col"><?= bilingual('الآن', 'Now') ?></th><th scope="col"><?= bilingual('بعد التعديل', 'After the change') ?></th></tr></thead>
+          <tbody data-edit-summary></tbody>
+        </table>
+        <p class="sub-edit-reason-line"><?= bilingual('السبب: ', 'Reason: ') ?><span data-edit-reason dir="auto"></span></p>
+        <div class="msg" data-tone="warning" data-edit-capacity hidden></div>
+        <p class="muted-text small-text"><?= bilingual('لن تُعطَّل أي فروع أو حسابات تلقائيًا. الفواتير والمدفوعات لا تتغير.', 'No branch or account is switched off automatically. Invoices and payments do not change.') ?></p>
+      </div>
+      <p class="field-error" data-edit-error role="alert"></p>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="button button-outline" data-edit-back hidden><?= bilingual('رجوع', 'Back') ?></button>
+      <button type="button" class="button button-outline" data-action="close-dialog" data-edit-cancel><?= translated('common.cancel') ?></button>
+      <button type="button" class="button button-primary" data-edit-review><?= bilingual('مراجعة التغيير', 'Review the change') ?></button>
+      <button type="submit" class="button button-primary" data-edit-save hidden><?= bilingual('حفظ التعديل', 'Save the change') ?></button>
+    </div>
+  </form>
+</dialog>
+<?php endif; ?>
+<?php render_app_end(['/assets/js/admin-row-menu.js', '/assets/js/admin-subscription.js', '/assets/js/admin-subscription-edit.js']); ?>

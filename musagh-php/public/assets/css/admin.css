@@ -897,3 +897,11 @@ body.role-admin.page-admin-subscription .page-content { max-width: 1400px; width
 /* Subscriptions / account refinements */
 @media (min-width: 900px) { .role-admin .subs-table td:nth-child(2) { min-width: 9rem; max-width: 13rem; } }
 .role-admin .date-range { white-space: nowrap; }
+/* Admin: edit subscription window */
+body.app-body .sub-edit-dialog { inline-size: min(36rem, calc(100vw - 2rem)); }
+body.app-body .sub-edit-current { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem 1rem; margin: 0 0 1rem; padding: 0.75rem; border-radius: 8px; background: #f6f8fb; }
+body.app-body .sub-edit-current dt { font-size: 0.8125rem; color: #6b7280; } body.app-body .sub-edit-current dd { margin: 0; font-weight: 700; }
+body.app-body .sub-edit-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+body.app-body .sub-edit-summary tr.is-changed td:last-child { font-weight: 700; background: #eff6ff; }
+body.app-body .sub-edit-lead, body.app-body .sub-edit-reason-line { margin: 0 0 0.75rem; }
+@media (max-width: 639px) { body.app-body .sub-edit-current, body.app-body .sub-edit-dates { grid-template-columns: minmax(0, 1fr); } }

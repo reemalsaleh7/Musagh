@@ -20,7 +20,7 @@ render_page_header('طلبات الإرجاع', 'Return requests');
   <?php employee_input('reason', 'سبب الإرجاع', 'Return reason', 'text', true); employee_submit('إرسال طلب للمدير', 'Submit request to manager'); ?>
 </form></section>
 <section class="panel"><table class="data-table"><thead><tr><th><?= bilingual('الفاتورة / القطعة', 'Invoice / item') ?></th><th><?= translated('common.status') ?></th><th><?= bilingual('المبلغ الأصلي', 'Original amount') ?></th><th><?= translated('common.actions') ?></th></tr></thead><tbody>
-<?php foreach ($list['rows'] as $request): ?><tr>
+<?php foreach ($list['rows'] as $request): ?><tr id="return-<?= (int) $request['id'] ?>" tabindex="-1">
   <td><?= escape_html($request['invoice_no'] . ' · ' . $request['code']) ?><br><?= employee_time($request['requested_at']) ?><br><?= escape_html($request['reason']) ?></td>
   <td><?= status_badge('ret', $request['status']) ?><br><?= escape_html($request['decision_reason'] ?? '') ?></td><td><?= employee_money($request['paid_fils']) ?></td>
   <td><?php if ($request['status'] === 'approved'): ?>

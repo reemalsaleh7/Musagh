@@ -178,6 +178,8 @@ function set_ticket_status(PDO $database, array $admin, array $ticket, string $n
 {
     $database->prepare('UPDATE support_tickets SET status = :status, updated_at = now() WHERE id = :id')
         ->execute(['status' => $new_status, 'id' => $ticket['id']]);
+    require_once __DIR__ . '/notifications.php';
+    notify_support_status($ticket, $admin, $new_status);
     log_ticket_action($admin, $ticket, 'support_status_changed',
         ticket_reference((int) $ticket['id']) . ' · ' . $ticket['ticket_number'] . ' · ' . $ticket['status'] . ' → ' . $new_status);
 }

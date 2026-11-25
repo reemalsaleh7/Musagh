@@ -10,6 +10,7 @@
  */
 
 require_once __DIR__ . '/../src/page_bootstrap.php';
+require_once __DIR__ . '/../src/branch_scope.php';
 require_once __DIR__ . '/../src/permissions.php';
 require_once __DIR__ . '/../src/views/app_shell.php';
 require_once __DIR__ . '/../src/dashboard.php';
@@ -119,13 +120,7 @@ render_page_header('المرتجعات والموافقات', 'Returns & Approva
       <?= option_tag($type, $filters['type'] === $type, $label_ar, $label_en) ?>
     <?php endforeach; ?>
   </select>
-  <label class="visually-hidden" for="approval-branch"><?= translated('common.branch') ?></label>
-  <select class="form-input form-input-small" id="approval-branch" name="branch">
-    <?= option_tag('', $filters['branch_id'] === null, 'كل الفروع', 'All branches') ?>
-    <?php foreach ($branches as $branch): ?>
-      <?= option_tag((string) $branch['id'], $filters['branch_id'] === (int) $branch['id'], $branch['name_ar'], $branch['name_en']) ?>
-    <?php endforeach; ?>
-  </select>
+  <?= branch_scope_chip($branches, $filters['branch_id']) ?>
   <label class="visually-hidden" for="approval-status"><?= translated('common.status') ?></label>
   <select class="form-input form-input-small" id="approval-status" name="status">
     <?= option_tag('pending', $filters['status'] === 'pending', 'بانتظار القرار', 'Waiting for a decision') ?>
@@ -137,6 +132,63 @@ render_page_header('المرتجعات والموافقات', 'Returns & Approva
     <a class="button button-ghost button-small" href="/approvals.php" id="approval-clear"><?= icon('x') ?><?= bilingual('مسح الفلاتر', 'Clear filters') ?></a>
   <?php endif; ?>
 </form>
+
+<?php
+/*
+ * One look for every request card (discounts, returns, transfer issues, inspection):
+ *   head    a tinted strip: type icon, a title that says what is asked ("Item return request"), the number as a minor
+ *           detail, the branch ("From: Manama" / "To: Riffa" for transfers - no arrow that flips in Arabic) and the status
+ *           badge (colour + icon + text: waiting amber, problem / rejected red, done green, other blue)
+ *   summary the one fact the manager needs first (reason / issue / discount), next to the item's photo, name and code
+ *   details secondary facts, folded
+ * Decisions (forms, endpoints, rules) are unchanged.
+ */
+function request_status_badge(string $status): string
+{
+    $tone = match ($status) {
+        'pending' => 'warning',
+        'issue_reported', 'rejected' => 'danger',
+        'approved', 'refunded', 'resolved', 'released', 'used' => 'success',
+        default => 'info',
+    };
+    $icon_name = ['warning' => 'clock', 'danger' => 'x', 'success' => 'check', 'info' => 'info'][$tone];
+    return '<span class="req-status" data-tone="' . $tone . '">' . icon($icon_name) . translated('approval.' . $status) . '</span>';
+}
+
+function render_request_head(string $icon_name, array $title, int $number, string $where_html, string $status): void
+{
+    ?>
+    <header class="req-head">
+      <span class="req-icon" aria-hidden="true"><?= icon($icon_name) ?></span>
+      <div class="req-head-text">
+        <h3 class="req-title"><?= bilingual(...$title) ?> <span class="req-number num" dir="ltr">#<?= $number ?></span></h3>
+        <p class="req-where"><?= $where_html ?></p>
+      </div>
+      <?= request_status_badge($status) ?>
+    </header>
+    <?php
+}
+
+/** The key fact, with the item's photo, name and code next to it. $item: id, photo_path (may be null). */
+function render_request_summary(?array $item, string $name_html, string $code, string $specs_html, array $label, string $value_html): void
+{
+    ?>
+    <div class="req-summary">
+      <?php if ($item !== null): ?><?php render_item_thumbnail($item, 52); ?><?php endif; ?>
+      <div class="req-summary-text">
+        <p class="req-key"><span class="req-key-label"><?= bilingual(...$label) ?>:</span> <strong class="req-key-value"><?= $value_html ?></strong></p>
+        <p class="req-item"><?= $name_html ?><?php if ($code !== ''): ?> <span class="code-text ltr"><?= escape_html($code) ?></span><?php endif; ?>
+          <?php if ($specs_html !== ''): ?><span class="muted-text small-text">(<?= $specs_html ?>)</span><?php endif; ?></p>
+      </div>
+    </div>
+    <?php
+}
+
+function request_branch_html(array $row): string
+{
+    return '<span>' . bilingual('الفرع: ', 'Branch: ') . '<strong>' . bilingual_field($row, 'branch_name') . '</strong></span>';
+}
+?>
 
 <?php if ($show('discount')): ?>
 <!-- ---------- Discount requests ---------- -->
@@ -153,21 +205,18 @@ render_page_header('المرتجعات والموافقات', 'Returns & Approva
         $limit_bp = (int) $request['discount_limit_bp'];
         $rid = (int) $request['id'];
         $codes = array_map(fn ($item) => $item['code'], $request['items']);
+        $first = $request['items'][0] ?? null;
         $actionable = $request['status'] === 'pending';
         ?>
-        <?php // Compact decision card: item and branch, original / proposed price, discount, reason, decision. Details: drawer ?>
-        <article class="panel approval-card decision-card<?= $actionable ? '' : ' is-closed' ?>" data-request="discount-<?= $rid ?>">
-          <header class="decision-head">
-            <div class="decision-title">
-              <strong class="ltr"><?= escape_html($codes[0] ?? ('#' . $rid)) ?></strong>
-              <?php if (count($codes) > 1): ?>
-                <details class="row-details decision-items"><summary><?= bilingual('+' . (count($codes) - 1) . ' قطع', '+' . (count($codes) - 1) . ' items') ?></summary>
-                  <span class="ltr small-text"><?= escape_html(implode('، ', $codes)) ?></span></details>
-              <?php endif; ?>
-              <span class="decision-branch"><?= bilingual_field($request, 'branch_name') ?></span>
-            </div>
-            <?= status_badge('approval', $request['status']) ?>
-          </header>
+        <article class="panel approval-card req-card decision-card<?= $actionable ? '' : ' is-closed' ?>" id="request-discount-<?= $rid ?>" tabindex="-1" data-request="discount-<?= $rid ?>" data-type="discount">
+          <?php render_request_head('receipt-text', ['طلب خصم', 'Discount request'], $rid, request_branch_html($request), $request['status']); ?>
+          <?php render_request_summary($first, $first ? bilingual_field($first, 'description') : '', $codes[0] ?? '',
+              $first ? (int) $first['karat'] . 'K · ' . grams_text((int) $first['weight_mg']) : '',
+              ['الخصم المطلوب', 'Discount asked'], money_text((int) $request['discount_fils']) . ' <span class="muted-text">(' . format_percent($percent_bp) . ')</span>'); ?>
+          <?php if (count($codes) > 1): ?>
+            <details class="row-details decision-items"><summary><?= bilingual('+' . (count($codes) - 1) . ' قطع', '+' . (count($codes) - 1) . ' items') ?></summary>
+              <span class="ltr small-text"><?= escape_html(implode('، ', $codes)) ?></span></details>
+          <?php endif; ?>
           <dl class="decision-prices">
             <div><dt><?= bilingual('السعر الأصلي', 'Original price') ?></dt><dd><?= money_text((int) $request['subtotal_fils']) ?></dd></div>
             <div><dt><?= bilingual('السعر المقترح', 'Proposed price') ?></dt><dd><strong><?= money_text((int) $request['subtotal_fils'] - (int) $request['discount_fils']) ?></strong></dd></div>
@@ -176,7 +225,7 @@ render_page_header('المرتجعات والموافقات', 'Returns & Approva
           <?php if ($percent_bp > $limit_bp): ?><?php $pct = fn (int $bp) => rtrim(rtrim(number_format($bp / 100, 2, '.', ''), '0'), '.') . '%'; ?>
             <p class="msg decision-limit" data-tone="warning"><?= bilingual('يتجاوز حد الفرع بـ ' . $pct($percent_bp - $limit_bp) . ' (حد الفرع ' . $pct($limit_bp) . ')', 'Over the branch limit by ' . $pct($percent_bp - $limit_bp) . ' (branch limit ' . $pct($limit_bp) . ')') ?></p>
           <?php endif; ?>
-          <p class="decision-reason"><span class="muted-text"><?= bilingual('السبب:', 'Reason:') ?></span>
+          <p class="decision-reason"><span class="muted-text"><?= bilingual('سبب الطلب:', 'Reason:') ?></span>
             <?= $request['note'] !== '' ? '<span dir="auto">' . escape_html($request['note']) . '</span>' : bilingual('لم يُذكر', 'Not given', 'span', 'muted-text') ?></p>
           <?php if ($actionable && (!$request['items_ready'] || !$request['branch_is_active'])): ?>
             <p class="msg" data-tone="warning"><?= bilingual('القطعة لم تعد متاحة في الفرع أو الفرع موقوف: يمكن الرفض فقط.', 'The item is no longer available in the branch, or the branch is inactive: it can only be rejected.') ?></p>
@@ -236,28 +285,28 @@ render_page_header('المرتجعات والموافقات', 'Returns & Approva
   <?php else: ?>
     <div class="approval-list">
       <?php foreach ($requests as $request): ?>
-        <article class="panel approval-card" data-request="return-<?= (int) $request['id'] ?>">
-          <header class="approval-card-header">
-            <div>
-              <strong><?= bilingual('مرتجع', 'Return') ?> <span class="ltr num">#<?= (int) $request['id'] ?></span></strong>
-              · <?= bilingual_field($request, 'branch_name') ?>
-            </div>
-            <?= status_badge('approval', $request['status']) ?>
-          </header>
-          <dl class="approval-details">
-            <div><dt><?= bilingual('طلبه', 'Requested by') ?></dt><dd><?= person_html($request, 'requester') ?> · <?= format_date_time($request['requested_at']) ?></dd></div>
-            <div><dt><?= bilingual('الفاتورة', 'Invoice') ?></dt><dd><span class="code-text ltr"><?= escape_html($request['invoice_no']) ?></span> · <?= format_date_time($request['sold_at']) ?></dd></div>
-            <div><dt><?= bilingual('القطعة', 'Item') ?></dt>
-              <dd><span class="code-text ltr"><?= escape_html($request['item_code']) ?></span>
-                <span class="muted-text small-text">(<?= (int) $request['karat'] ?>K · <?= grams_text((int) $request['weight_mg']) ?>)</span></dd></div>
+        <?php $item = ['id' => (int) $request['item_id'], 'photo_path' => $request['photo_path']]; ?>
+        <article class="panel approval-card req-card" id="request-return-<?= (int) $request['id'] ?>" tabindex="-1" data-request="return-<?= (int) $request['id'] ?>" data-type="return">
+          <?php render_request_head('undo-2', ['طلب إرجاع قطعة', 'Item return request'], (int) $request['id'], request_branch_html($request), $request['status']); ?>
+          <?php render_request_summary($item, bilingual_field($request, 'item_description'), (string) $request['item_code'],
+              (int) $request['karat'] . 'K · ' . grams_text((int) $request['weight_mg']),
+              ['سبب الإرجاع', 'Reason for return'], '<span dir="auto">' . escape_html($request['reason']) . '</span>'); ?>
+          <dl class="req-facts">
             <div><dt><?= bilingual('المبلغ المدفوع', 'Amount paid') ?></dt><dd><?= money_text((int) $request['paid_fils']) ?></dd></div>
-            <div><dt><?= bilingual('سبب الإرجاع', 'Reason for return') ?></dt><dd><?= escape_html($request['reason']) ?></dd></div>
+            <div><dt><?= bilingual('الفاتورة', 'Invoice') ?></dt><dd><span class="code-text ltr"><?= escape_html($request['invoice_no']) ?></span></dd></div>
             <?php if ($request['status'] === 'refunded'): ?>
               <div><dt><?= bilingual('الاسترداد', 'Refund') ?></dt>
-                <dd><?= money_text((int) $request['refund_fils']) ?> · <?= format_date_time($request['refunded_at']) ?>
-                  <?php if ($request['item_condition'] !== null): ?> · <?= bilingual(...ITEM_CONDITION_LABELS[$request['item_condition']]) ?><?php endif; ?></dd></div>
+                <dd><?= money_text((int) $request['refund_fils']) ?><?php if ($request['item_condition'] !== null): ?> · <?= bilingual(...ITEM_CONDITION_LABELS[$request['item_condition']]) ?><?php endif; ?></dd></div>
             <?php endif; ?>
           </dl>
+          <details class="req-more">
+            <summary><?= bilingual('تفاصيل أخرى', 'More details') ?></summary>
+            <dl class="approval-details">
+              <div><dt><?= bilingual('طلبه', 'Requested by') ?></dt><dd><?= person_html($request, 'requester') ?> · <?= format_date_time($request['requested_at']) ?></dd></div>
+              <div><dt><?= bilingual('وقت البيع', 'Sold at') ?></dt><dd><?= format_date_time($request['sold_at']) ?></dd></div>
+              <?php if ($request['status'] === 'refunded'): ?><div><dt><?= bilingual('وقت الاسترداد', 'Refunded at') ?></dt><dd><?= format_date_time($request['refunded_at']) ?></dd></div><?php endif; ?>
+            </dl>
+          </details>
           <?php if ($request['status'] === 'pending'): ?>
             <?php if ($request['item_status'] !== 'sold'): ?>
               <div class="note note-warning"><?= icon('info') ?><?= bilingual(
@@ -287,23 +336,21 @@ render_page_header('المرتجعات والموافقات', 'Returns & Approva
   <?php else: ?>
     <div class="approval-list">
       <?php foreach ($transfers as $transfer): ?>
-        <article class="panel approval-card" data-request="transfer-<?= (int) $transfer['id'] ?>">
-          <header class="approval-card-header">
-            <div>
-              <strong><?= bilingual('تحويل', 'Transfer') ?> <span class="ltr num">#<?= (int) $transfer['id'] ?></span></strong>
-              · <?= bilingual_field($transfer, 'from_name') ?> <?= bilingual('←', '→') ?> <?= bilingual_field($transfer, 'to_name') ?>
-            </div>
-            <?= status_badge('approval', $transfer['status']) ?>
-          </header>
-          <dl class="approval-details">
-            <div><dt><?= bilingual('القطعة', 'Item') ?></dt>
-              <dd><span class="code-text ltr"><?= escape_html($transfer['item_code']) ?></span>
-                <span class="muted-text small-text">(<?= (int) $transfer['karat'] ?>K · <?= grams_text((int) $transfer['weight_mg']) ?>)</span></dd></div>
-            <div><dt><?= bilingual('أُرسلت', 'Dispatched') ?></dt><dd><?= person_html($transfer, 'dispatcher') ?> · <?= format_date_time($transfer['dispatched_at']) ?></dd></div>
-            <div><dt><?= bilingual('المشكلة', 'Issue') ?></dt>
-              <dd><?= escape_html((string) $transfer['issue_reason']) ?><br>
-                <span class="muted-text small-text"><?= person_html($transfer, 'reporter') ?> · <?= format_date_time($transfer['issue_reported_at']) ?></span></dd></div>
-          </dl>
+        <?php $item = ['id' => (int) $transfer['item_id'], 'photo_path' => $transfer['photo_path']]; ?>
+        <article class="panel approval-card req-card" id="request-transfer-<?= (int) $transfer['id'] ?>" tabindex="-1" data-request="transfer-<?= (int) $transfer['id'] ?>" data-type="transfer">
+          <?php render_request_head('arrow-left-right', ['مشكلة في تحويل قطعة', 'Problem with an item transfer'], (int) $transfer['id'],
+              '<span class="req-route">' . bilingual('من: ', 'From: ') . '<strong>' . bilingual_field($transfer, 'from_name') . '</strong></span>'
+              . '<span class="req-route">' . bilingual('إلى: ', 'To: ') . '<strong>' . bilingual_field($transfer, 'to_name') . '</strong></span>', $transfer['status']); ?>
+          <?php render_request_summary($item, bilingual_field($transfer, 'item_description'), (string) $transfer['item_code'],
+              (int) $transfer['karat'] . 'K · ' . grams_text((int) $transfer['weight_mg']),
+              ['المشكلة', 'Issue'], '<span dir="auto">' . escape_html((string) $transfer['issue_reason']) . '</span>'); ?>
+          <details class="req-more">
+            <summary><?= bilingual('تفاصيل أخرى', 'More details') ?></summary>
+            <dl class="approval-details">
+              <div><dt><?= bilingual('أُرسلت', 'Dispatched') ?></dt><dd><?= person_html($transfer, 'dispatcher') ?> · <?= format_date_time($transfer['dispatched_at']) ?></dd></div>
+              <div><dt><?= bilingual('أبلغ عنها', 'Reported by') ?></dt><dd><?= person_html($transfer, 'reporter') ?> · <?= format_date_time($transfer['issue_reported_at']) ?></dd></div>
+            </dl>
+          </details>
           <?php if ($transfer['status'] === 'issue_reported'): ?>
             <form class="approval-form no-print" data-endpoint="/api/approvals/resolve-transfer.php" data-id-field="transfer_id"
                   data-id="<?= (int) $transfer['id'] ?>" data-reason-rule="always" data-reason-name="note" novalidate>
@@ -347,22 +394,18 @@ render_page_header('المرتجعات والموافقات', 'Returns & Approva
   <?php else: ?>
     <div class="approval-list">
       <?php foreach ($items as $item): ?>
-        <article class="panel approval-card" data-request="inspection-<?= (int) $item['id'] ?>-<?= $item['state'] ?>">
-          <header class="approval-card-header">
-            <div>
-              <a class="code-text ltr" href="/item.php?id=<?= (int) $item['id'] ?>"><?= escape_html($item['code']) ?></a>
-              · <?= bilingual_field($item, 'branch_name') ?>
-            </div>
-            <?= status_badge('approval', $item['state']) ?>
-          </header>
-          <dl class="approval-details">
-            <div><dt><?= bilingual('القطعة', 'Item') ?></dt><dd><?= (int) $item['karat'] ?>K · <?= grams_text((int) $item['weight_mg']) ?></dd></div>
-            <?php if ($item['state'] === 'pending' && $item['refunded_at'] !== null): ?>
-              <div><dt><?= bilingual('أُرجعت', 'Returned') ?></dt><dd><?= format_date_time($item['refunded_at']) ?>
-                <?php if ($item['item_condition'] !== null): ?> · <?= bilingual(...ITEM_CONDITION_LABELS[$item['item_condition']]) ?><?php endif; ?></dd></div>
-              <div><dt><?= bilingual('سبب الإرجاع', 'Reason for return') ?></dt><dd><?= escape_html((string) $item['return_reason']) ?></dd></div>
-            <?php endif; ?>
-          </dl>
+        <article class="panel approval-card req-card" id="request-inspection-<?= (int) $item['id'] ?>" tabindex="-1" data-request="inspection-<?= (int) $item['id'] ?>-<?= $item['state'] ?>" data-type="inspection">
+          <?php render_request_head('package', ['قطعة بانتظار الفحص', 'Item waiting for inspection'], (int) $item['id'], request_branch_html($item), $item['state']); ?>
+          <?php render_request_summary($item, bilingual_field($item, 'description'), (string) $item['code'],
+              (int) $item['karat'] . 'K · ' . grams_text((int) $item['weight_mg']),
+              ['حالة القطعة', 'Item condition'], $item['item_condition'] !== null ? bilingual(...ITEM_CONDITION_LABELS[$item['item_condition']]) : bilingual('تحتاج فحصًا', 'Needs inspection')); ?>
+          <?php if ($item['state'] === 'pending' && $item['refunded_at'] !== null): ?>
+            <dl class="req-facts">
+              <div><dt><?= bilingual('سبب الإرجاع', 'Reason for return') ?></dt><dd dir="auto"><?= escape_html((string) $item['return_reason']) ?></dd></div>
+              <div><dt><?= bilingual('أُرجعت', 'Returned') ?></dt><dd><?= format_date_time($item['refunded_at']) ?></dd></div>
+            </dl>
+          <?php endif; ?>
+          <p class="req-link"><a href="/item.php?id=<?= (int) $item['id'] ?>"><?= bilingual('صفحة القطعة', 'Item page') ?></a></p>
           <?php if ($item['state'] === 'pending'): ?>
             <form class="approval-form no-print" data-endpoint="/api/approvals/release-item.php" data-id-field="item_id"
                   data-id="<?= (int) $item['id'] ?>" data-reason-rule="always" data-reason-name="note" novalidate>

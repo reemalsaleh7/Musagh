@@ -8,7 +8,7 @@
  * Part 1 (no database): Arabic and English questions -> the new intents.
  * Part 2 (test shops): every figure equals the recorded rows through the PR #11 services; "no data"
  * (nothing ever recorded) is said in words with no figure, while a real zero is shown as 0.000;
- * other shops never leak in; branch filters; nothing is written; profit stays unavailable.
+ * other shops never leak in; branch filters; nothing is written; profit is the gross sales profit (sales_profit_test.php).
  *
  * Test data only: shops TEST-..., emails @musagh-test.invalid, one gold rate with source
  * "assistant-test" (sale lines need one). Everything is deleted at the end.
@@ -58,7 +58,7 @@ foreach ($cases as [$question, $intent, $expected]) {
     check("\"{$question}\" -> {$intent}", $ok);
 }
 check('every example question has both languages and an intent the assistant answers',
-    count(assistant_examples()) === 12 && array_filter(assistant_examples(), fn ($q) => $q[0] === '' || $q[1] === ''
+    count(assistant_examples()) === 13 && array_filter(assistant_examples(), fn ($q) => $q[0] === '' || $q[1] === ''
         || in_array(assistant_understand($q[1], $branches, $types)['intent'], ['unknown', 'help'], true)) === []);
 
 /* ---------- 2. Test shops ---------- */
@@ -240,9 +240,9 @@ try {
         && figure($a, 'Refunded amount') === '20.000 BHD' && figure($a, 'Net sales') === '160.000 BHD');
     check('cards: net, gross, refunds in BHD and the invoice count', array_column($a['highlights'], 'number') === ['160.000', '180.000', '20.000', '3']
         && array_column(array_column($a['highlights'], 'unit'), 1) === ['BHD', 'BHD', 'BHD', 'invoices']);
-    check('both languages, the period range in Bahrain time, the sales report link, and no profit', $a['text'][0] !== '' && str_contains($a['text'][0], '160.000')
+    check('both languages, the period range in Bahrain time, the sales report link, and no old "profit not shown" note', $a['text'][0] !== '' && str_contains($a['text'][0], '160.000')
         && str_contains($a['sources'][0][1], 'Bahrain time') && $a['link'] === '/sales-reports.php' && $a['link_label'][1] === 'Open the sales report'
-        && count(array_filter($a['notes'], fn ($n) => str_contains($n[1], 'Profit is not shown'))) === 1);
+        && count(array_filter($a['notes'], fn ($n) => str_contains($n[1], 'Profit is not shown'))) === 0);
 
     $a = ask($browser, 'كم مبيعات فرع الرفاع هذا الشهر؟');
     check('Riffa this month: gross 30.000, the refund it completed 20.000, net 10.000', $a['intent'] === 'sales'
@@ -304,7 +304,8 @@ try {
     $a = ask($other_browser, 'كم طلب ينتظر موافقتي؟');
     check("the other shop's manager sees only their own requests (1 transfer issue)", figure($a, 'Transfer issues') === '1' && figure($a, 'Return requests') === '0');
     $a = ask($browser, 'what is the profit this month');
-    check('profit: not available, no figure', $a['intent'] === 'profit' && $a['figures'] === [] && $a['highlights'] === [] && str_contains($a['text'][1], 'do not show profit'));
+    check('profit: answered as the gross sales profit (manager), with the operating-expenses note', $a['intent'] === 'profit' && figure($a, 'Gross sales profit') !== null
+        && count(array_filter($a['notes'], fn ($n) => str_contains($n[1], 'operating expenses'))) === 1);
     check('nothing was written by any question (sales, lines, returns, approvals, transfers, items, activity)', $table_counts() === $before);
 } finally {
     delete_test_data($database, $suffix);

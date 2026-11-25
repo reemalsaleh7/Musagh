@@ -177,8 +177,8 @@ render_app_start($account, '/insights.php', $assistant_name_en);
         <?= bilingual('عرض المزيد', 'Show more') ?><?= icon('chevron-down') ?>
       </button>
       <p class="ai-side-note"><?= bilingual(
-          'مساعد قائم على قواعد ثابتة، دون أي خدمة ذكاء اصطناعي خارجية. يقرأ بيانات محلك فقط ولا يغيّر شيئًا، ولا يقدّم توقعات أو أرباحًا. تُحفظ آخر 30 رسالة في جلستك فقط.',
-          'A rule-based assistant with no external AI service. It only reads your shop\'s data and never changes it, and gives no forecasts or profit figures. The last 30 messages are kept in your session only.') ?></p>
+          'مساعد قائم على قواعد ثابتة، دون أي خدمة ذكاء اصطناعي خارجية. يقرأ بيانات محلك فقط ولا يغيّر شيئًا، ولا يقدّم توقعات. يعرض إجمالي ربح المبيعات من التكلفة المحفوظة وقت البيع، ولا يشمل الرواتب والإيجار والمصاريف التشغيلية. تُحفظ آخر 30 رسالة في جلستك فقط.',
+          'A rule-based assistant with no external AI service. It only reads your shop\'s data and never changes it, and gives no forecasts. It shows the gross sales profit from the cost saved at the time of sale, excluding salaries, rent and operating expenses. The last 30 messages are kept in your session only.') ?></p>
     </aside>
 
     <section class="ai-main" aria-label="<?= tx('المحادثة', 'Conversation') ?>" data-ar-title="المحادثة" data-en-title="Conversation">

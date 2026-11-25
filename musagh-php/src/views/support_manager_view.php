@@ -157,7 +157,8 @@ function render_manager_support(array $account): void
                   <?php foreach ($branches as $b): ?><option value="<?= (int) $b['id'] ?>" data-ar="<?= escape_html($b['name_ar']) ?>" data-en="<?= escape_html($b['name_en']) ?>"><?= escape_html(tx($b['name_ar'], $b['name_en'])) ?></option><?php endforeach; ?>
                 </select><p class="field-error" role="alert"></p></div>
               <div class="form-field"><label class="form-label" for="ns-subject"><?= bilingual('الموضوع', 'Subject') ?></label>
-                <input class="form-input" id="ns-subject" name="subject" required maxlength="<?= SUPPORT_SUBJECT_MAX ?>" dir="auto"><p class="field-error" role="alert"></p></div>
+                <input class="form-input" id="ns-subject" name="subject" required maxlength="<?= SUPPORT_SUBJECT_MAX ?>" dir="auto"
+                  value="<?= escape_html(mb_substr(is_string($_GET['subject'] ?? null) ? trim($_GET['subject']) : '', 0, SUPPORT_SUBJECT_MAX)) ?>"><p class="field-error" role="alert"></p></div>
               <div class="form-field"><label class="form-label" for="ns-description"><?= bilingual('وصف المشكلة', 'Problem description') ?></label>
                 <textarea class="form-input form-textarea" id="ns-description" name="description" required maxlength="<?= SUPPORT_TEXT_MAX ?>" rows="6" dir="auto"
                           placeholder="<?= escape_html(tx('ماذا حدث؟ وما الخطوات التي سبقت المشكلة؟', 'What happened, and what were the steps before it?')) ?>"></textarea><p class="field-error" role="alert"></p></div>

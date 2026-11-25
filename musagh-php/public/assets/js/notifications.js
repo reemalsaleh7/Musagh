@@ -14,6 +14,7 @@
   const count = root.querySelector("[data-notice-count]");
   const label = root.querySelector("[data-notice-label]");
   const support = document.getElementById("sidebar-support-unread");
+  const pending = document.getElementById("sidebar-pending-approvals");
   const POLL_MS = 30000;
 
   function showCounts(data) {
@@ -25,6 +26,11 @@
       const s = Number(data.support || 0);
       support.hidden = s === 0;
       support.querySelector("[data-count]").textContent = String(s);
+    }
+    if (pending && data.pending !== undefined) {
+      const p = Number(data.pending || 0);
+      pending.hidden = p === 0;
+      pending.firstChild.nodeValue = String(p);   // the number, then a screen-reader label
     }
   }
   const time = iso => new Intl.DateTimeFormat("en-GB", { dateStyle: "short", timeStyle: "short", hour12: false, timeZone: "Asia/Bahrain" }).format(new Date(iso));
@@ -47,13 +53,18 @@
       const title = document.createElement("span"); title.className = "notice-title"; title.textContent = tx(item.title_ar, item.title_en);
       const body = document.createElement("span"); body.className = "notice-body"; body.dir = "auto"; body.textContent = item.body || "";
       const when = document.createElement("span"); when.className = "notice-time num"; when.dir = "ltr"; when.textContent = time(item.created_at);
+      const place = [item.shop, item.branch].filter(Boolean).map(pair => tx(pair[0], pair[1])).join(" · ");
+      const where = document.createElement("span"); where.className = "notice-where"; where.textContent = place;
       if (!item.read) {
         const dot = document.createElement("span"); dot.className = "visually-hidden"; dot.textContent = tx("غير مقروء: ", "Unread: ");
         b.append(dot);
       }
       b.append(title);
       if (item.body) b.append(body);
-      b.append(when);
+      const meta = document.createElement("span"); meta.className = "notice-meta";
+      if (place) meta.append(where);
+      meta.append(when);
+      b.append(meta);
       b.addEventListener("click", async () => {
         b.disabled = true;
         const result = await postJson("/api/notifications.php", { action: "read", id: item.id });
@@ -89,4 +100,6 @@
 
   setInterval(() => { if (!document.hidden) refresh(!panel.hidden); }, POLL_MS);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(!panel.hidden); });
+  window.addEventListener("focus", () => refresh(!panel.hidden));
+  window.addEventListener("pageshow", event => { if (event.persisted) refresh(!panel.hidden); });   // back / forward cache
 })();

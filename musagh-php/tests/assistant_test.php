@@ -181,7 +181,7 @@ try {
     $manager = signed_in($main, 'manager');
     $page = http_request($manager, 'GET', '/insights.php', null, false);
     check('the manager opens the assistant (200) with a welcome message and example questions', $page['status'] === 200
-        && str_contains($page['body'], 'data-intent="help"') && substr_count($page['body'], 'data-question-ar=') === 12);
+        && str_contains($page['body'], 'data-intent="help"') && substr_count($page['body'], 'data-question-ar=') === 13);
     // The assistant carries the shop's name ("مساعد {shop} الذكي" / "{shop} Assistant") and a small "by Musagh" line
     check('the header shows the shop\'s assistant name and "by Musagh", with the shop logo or the assistant icon',
         preg_match('/<h1 class="ai-title" data-ar="مساعد [^"]+ الذكي" data-en="[^"]+ Assistant">/u', $page['body']) === 1
@@ -189,8 +189,8 @@ try {
         && (str_contains($page['body'], 'class="ai-mark"') || str_contains($page['body'], 'class="ai-mark ai-shop-logo"')));
     check('two columns: the suggestions sidebar and the chat, with the composer inside the chat column',
         preg_match('/<div class="ai-layout">\s*<aside class="ai-side".*?<section class="ai-main".*?<div class="ai-chat-scroll".*?<form class="ai-composer"/s', $page['body']) === 1);
-    check('the sidebar lists the 12 suggested questions, 5 shown and 7 behind "Show more"',
-        substr_count($page['body'], 'class="ai-side-question"') === 12 && substr_count($page['body'], 'class="is-extra" hidden') === 7
+    check('the sidebar lists the 13 suggested questions, 5 shown and 8 behind "Show more"',
+        substr_count($page['body'], 'class="ai-side-question"') === 13 && substr_count($page['body'], 'class="is-extra" hidden') === 8
         && str_contains($page['body'], 'id="assistant-more" aria-expanded="false"'));
     check('the welcome state is not a chat message, and "New chat" is hidden until there is a conversation',
         str_contains($page['body'], 'id="assistant-welcome"') && !str_contains($page['body'], 'class="assistant-message ')
@@ -270,17 +270,18 @@ try {
 
     echo "\n4. Honest answers when data is not available here\n";
     $manager2 = signed_in($main, 'manager');   // A new session (each session may ask 20 questions a minute)
-    foreach (['what is the profit' => 'profit', 'هل سيرتفع سعر الذهب غدا؟' => 'forecast'] as $question => $intent) {
-        $a = ask($manager2, $question)['answer'];
-        check("\"{$question}\": says it is not available, with no figures", $a['intent'] === $intent && $a['figures'] === [] && count($a['suggestions']) === 3);
-    }
+    $a = ask($manager2, 'هل سيرتفع سعر الذهب غدا؟')['answer'];
+    check('"forecast": says it is not available, with no figures', $a['intent'] === 'forecast' && $a['figures'] === [] && count($a['suggestions']) === 3);
+    // Profit is answered now (gross sales profit, sales_profit_test.php); a shop that never sold gets "no data" in words
+    $a = ask($manager2, 'what is the profit')['answer'];
+    check('"what is the profit" in a shop that never sold: "no data" in words, no figure', $a['intent'] === 'profit' && $a['figures'] === [] && str_contains($a['text'][1], 'no data'));
     // Sales and approvals are answered now (details in assistant_data_test.php)
     $a = ask($manager2, 'كم مبيعات اليوم؟')['answer'];
     check('sales in a shop that never sold: "no data" in words, no figure', $a['intent'] === 'sales' && $a['figures'] === [] && str_contains($a['text'][1], 'no data'));
     $a = ask($manager2, 'كم طلب موافقة معلق؟')['answer'];
     check('pending approvals: the item awaiting inspection is counted', $a['intent'] === 'approvals' && figure($a, 'Items awaiting inspection') === '1');
     $a = ask($manager2, 'ما رأيك بالطقس؟')['answer'];
-    check('an unknown question: says so and suggests 12 questions', $a['intent'] === 'unknown' && str_contains($a['text'][1], 'did not understand') && count($a['suggestions']) === 12);
+    check('an unknown question: says so and suggests 13 questions', $a['intent'] === 'unknown' && str_contains($a['text'][1], 'did not understand') && count($a['suggestions']) === 13);
     $a = ask($manager2, 'What is the price of 21K gold per gram?')['answer'];
     check('an English question is marked English, and every answer has both languages', $a['language'] === 'en' && $a['text'][0] !== '' && $a['text'][1] !== '');
 

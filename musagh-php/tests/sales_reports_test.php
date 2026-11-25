@@ -211,7 +211,8 @@ try {
     check('VAT 5.000 BHD, as recorded', str_starts_with(stat_value($body, 'sales-vat'), '5.000'));
     check('discounts 10.000 BHD of 300.000 before discounts', str_starts_with(stat_value($body, 'sales-discounts'), '10.000') && str_contains($body, '300.000'));
     check('refunds completed in March: 1, 47.000 BHD', str_starts_with(stat_value($body, 'sales-refunds'), '47.000'));
-    check('profit is not shown, and the page says why', str_contains($body, 'id="sales-profit-note"') && str_contains($body, 'Profit is not shown'));
+    check('gross sales profit shown to the manager, with what it does not include', str_contains($body, 'id="sales-profit"') && str_contains($body, 'id="sales-profit-section"')
+        && str_contains($body, 'operating expenses') && !str_contains($body, 'Profit is not shown'));
     $branch = table_rows($body, 'table-sales-branch');
     check('by branch: A 1 invoice 195.000 (VAT 5.000, discount 10.000), B 1 invoice 100.000', ($branch[0] ?? []) === ['فرع A ' . $suffix, '1', '195.000', '5.000', '10.000']
         && array_slice($branch[1] ?? [], 1, 2) === ['1', '100.000']);
@@ -264,7 +265,8 @@ try {
     check('VAT CSV: two rules and a total row (taxable 50.000, VAT 5.000)', count($csv['rows']) === 4 && end($csv['rows'])[4] === '50.000' && end($csv['rows'])[5] === '5.000');
     $csv = download_csv($manager, 'section=branch&' . $march);
     check('branch CSV matches the page, with a total row (295.000)', ($csv['rows'][1][2] ?? '') === '195.000' && end($csv['rows'])[2] === '295.000');
-    check('an unknown section is refused (404)', download_csv($manager, 'section=profit')['status'] === 404);
+    check('an unknown section is refused (404)', download_csv($manager, 'section=nonsense')['status'] === 404);
+    check('the profit CSV is offered to the manager (200)', download_csv($manager, 'section=profit')['status'] === 200);
     $english = signed_in($main, 'manager', 'musagh_lang=en');
     $csv = download_csv($english, 'section=timeline&' . $march);
     check('English column titles; 31 days', ($csv['rows'][0][0] ?? '') === 'Date' && count($csv['rows']) === 32);

@@ -8,7 +8,7 @@
  *   - VAT per rate uses each invoice's own tax rule and lines (taxable amount and VAT as saved),
  *   - gold sold uses the karat and weight saved on each sold line,
  *   - refunds are the refunds completed during the period (return_requests.refunded_at).
- * Profit is NOT shown: it needs an agreed definition (cost, making, discounts, refunds) first.
+ * Gross sales profit (revenue without VAT − saved cost) is in sales_profit.php, for the manager only.
  * Until the sales module records sales, every section shows an empty state.
  *
  * Read only. Every query is limited to the manager's own shop; filters accept only the shop's values.
