@@ -168,7 +168,7 @@ function test_access(array $main, array $other): void
     check('a branch account cannot open the reports (403)', http_request($seller, 'GET', '/reports.php', null, false)['status'] === 403);
     check('a branch account cannot download a CSV (403)', download_csv($seller, 'section=branch')['status'] === 403);
     check('the branch menu has no Reports item', !str_contains(http_request($seller, 'GET', '/inventory.php', null, false)['body'], 'href="/reports.php"'));
-    check('only active shop managers have the reports capability', account_can(['role' => 'manager', 'status' => 'active'], 'reports')
+    check('only active shop managers have the reports capability', account_can(['role' => 'manager', 'status' => 'active', 'shop_id' => $main['id']], 'reports')
         && !account_can(['role' => 'admin', 'status' => 'active'], 'reports') && !account_can(['role' => 'manager', 'status' => 'disabled'], 'reports'));
 
     $manager = signed_in($main, 'manager');

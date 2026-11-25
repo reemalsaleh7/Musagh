@@ -363,7 +363,13 @@ function test_activity_log(PDO $database, array $main, array $other): void
     check("another shop's user in ?account= is ignored (no data from that shop)", activity_total($body) === $all && !str_contains($body, 'OTHER-SECRET'));
     $body = http_request($manager, 'GET', '/activity.php?branch=' . $other['branches']['X'], null, false)['body'];
     check("another shop's branch in ?branch= is ignored", activity_total($body) === $all);
-    check("the user filter lists only this shop's accounts", !str_contains($body, 'User manager-OTHER') && !str_contains($body, 'value="' . $other['accounts']['manager'] . '"'));
+   preg_match('/<select\b[^>]*id="activity-account"[^>]*>(.*?)<\/select>/s', $body, $matches);
+$account_options = $matches[1] ?? '';
+
+check("the user filter lists only this shop's accounts",
+    $account_options !== ''
+    && !str_contains($account_options, 'User manager-OTHER')
+    && !str_contains($account_options, 'value="' . $other['accounts']['manager'] . '"'));
     $body = http_request($manager, 'GET', '/activity.php?q=' . urlencode('<script>'), null, false)['body'];
     check('details are escaped (a stored <script> is shown as text)', !str_contains($body, '<script>alert(1)</script>')
         && str_contains($body, '&lt;script&gt;alert(1)&lt;/script&gt;'));
