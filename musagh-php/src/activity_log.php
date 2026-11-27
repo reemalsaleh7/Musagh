@@ -15,7 +15,7 @@ const ACTIVITY_SEARCH_MAX_LENGTH = 80;
 /** Every event type the application records, in the order shown in the filter. */
 const ACTIVITY_ACTIONS = [
     'login_succeeded', 'logout', 'account_activated', 'activation_resent',
-    'branch_created', 'branch_updated', 'branch_account_created', 'branch_account_updated',
+    'branch_created', 'branch_updated', 'branch_account_created', 'branch_account_updated', 'branch_password_reset',
     'item_registered', 'item_edited', 'item_photo_changed', 'item_type_created',
     'settings_changed', 'shop_registered',
     'discount_approved', 'discount_rejected', 'return_approved', 'return_rejected', 'transfer_resolved', 'item_released',

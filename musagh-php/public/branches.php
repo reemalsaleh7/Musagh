@@ -8,6 +8,7 @@ require_once __DIR__ . '/../src/page_bootstrap.php';
 require_once __DIR__ . '/../src/permissions.php';
 require_once __DIR__ . '/../src/views/app_shell.php';
 require_once __DIR__ . '/../src/branches.php';
+require_once __DIR__ . '/../src/views/password_field.php';
 
 $account = require_capability_page('manage_branches');
 $branches = list_branches_with_accounts((int) $account['shop_id']);
@@ -126,6 +127,13 @@ render_page_header('الفروع والصلاحيات', 'Branches & Access',
               <?= icon('mail') ?><?= bilingual('إعادة إرسال التفعيل', 'Resend activation') ?>
             </button>
           <?php endif; ?>
+          <?php if ($has_account && $branch['account_status'] === 'active'): ?>
+            <button type="button" class="button button-outline button-small" data-action="reset-branch-password"
+                    data-branch-id="<?= (int) $branch['id'] ?>"
+                    data-branch-name-ar="<?= escape_html($branch['name_ar']) ?>" data-branch-name-en="<?= escape_html($branch['name_en']) ?>">
+              <?= bilingual('إعادة تعيين كلمة المرور', 'Reset password') ?>
+            </button>
+          <?php endif; ?>
           <?php // Account on / off: kept apart from Save ?>
           <?php if ($has_account && $branch['account_status'] !== 'disabled'): ?>
             <button type="button" class="button button-ghost button-small danger-text branch-status-action" data-action="set-account-status" data-status="disabled">
@@ -181,7 +189,43 @@ render_page_header('الفروع والصلاحيات', 'Branches & Access',
   </form>
 </dialog>
 
+<!-- Reset branch account password dialog (active accounts only) -->
+<dialog class="dialog" id="reset-password-dialog" aria-labelledby="reset-password-dialog-title">
+  <form id="reset-password-form" novalidate>
+    <div class="dialog-header">
+      <h2 class="dialog-title" id="reset-password-dialog-title"><?= bilingual('إعادة تعيين كلمة مرور الفرع', 'Reset branch password', 'span') ?></h2>
+      <button type="button" class="button button-ghost button-icon" data-action="close-dialog" data-ar-title="إغلاق" data-en-title="Close"><?= icon('x') ?></button>
+    </div>
+    <div class="dialog-body">
+      <input type="hidden" name="branch_id">
+      <p><span data-reset-branch-name></span></p>
+      <div class="form-field">
+        <label class="form-label" for="reset-new-password"><?= bilingual('كلمة المرور الجديدة', 'New password') ?></label>
+        <?php render_password_input('reset-new-password', 'name="password" autocomplete="new-password" minlength="' . MIN_PASSWORD_LENGTH . '" maxlength="' . MAX_PASSWORD_BYTES . '" aria-describedby="reset-password-hint" required'); ?>
+        <?php // Same policy as check_new_password() in src/auth.php ?>
+        <p class="form-hint" id="reset-password-hint"><?= bilingual(
+            'يجب أن تتكون كلمة المرور من ' . MIN_PASSWORD_LENGTH . ' أحرف على الأقل.',
+            'Password must contain at least ' . MIN_PASSWORD_LENGTH . ' characters.') ?></p>
+      </div>
+      <div class="form-field">
+        <label class="form-label" for="reset-confirm-password"><?= bilingual('تأكيد كلمة المرور', 'Confirm password') ?></label>
+        <?php render_password_input('reset-confirm-password', 'name="password_confirmation" autocomplete="new-password" maxlength="' . MAX_PASSWORD_BYTES . '" required'); ?>
+      </div>
+      <p class="field-error" role="alert" data-reset-error></p>
+      <div class="note">
+        <?= icon('info') ?>
+        <?= bilingual('سيتم تسجيل خروج جميع الأجهزة المسجّلة بهذا الحساب. تبقى الصلاحيات والمخزون وسجل العمليات كما هي.',
+            'Every device signed in to this account will be signed out. Permissions, inventory and transaction history stay unchanged.', 'div') ?>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="button button-outline" data-action="close-dialog"><?= translated('common.cancel') ?></button>
+      <button type="submit" class="button button-primary"><?= bilingual('إعادة تعيين كلمة المرور', 'Reset password') ?></button>
+    </div>
+  </form>
+</dialog>
+
 <?php require __DIR__ . '/../src/views/activation_link_dialog.php'; ?>
 
 <?php
-render_app_end(['/assets/js/branches.js', '/assets/js/branding.js']);
+render_app_end(['/assets/js/password-toggle.js', '/assets/js/branches.js', '/assets/js/branding.js']);
