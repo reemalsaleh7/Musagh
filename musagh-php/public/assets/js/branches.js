@@ -97,3 +97,61 @@ document.querySelectorAll("[data-action='new-branch']").forEach(function (button
 document.querySelectorAll("[data-action='edit-branch']").forEach(function (button) {
   button.addEventListener("click", function () { openEditBranchDialog(button); });
 });
+
+/* ---------- Reset an active branch account's password ---------- */
+
+const resetPasswordForm = document.getElementById("reset-password-form");
+
+function showResetError(code) {
+  const element = resetPasswordForm.querySelector("[data-reset-error]");
+  element.textContent = code ? errorMessage(code) : "";
+}
+
+function openResetPasswordDialog(button) {
+  resetPasswordForm.reset();
+  showResetError("");
+  resetPasswordForm.elements.branch_id.value = button.dataset.branchId;
+  const name = resetPasswordForm.querySelector("[data-reset-branch-name]");
+  name.dataset.ar = "الفرع: " + button.dataset.branchNameAr;
+  name.dataset.en = "Branch: " + button.dataset.branchNameEn;
+  name.textContent = tx(name.dataset.ar, name.dataset.en);
+  openDialog("reset-password-dialog");
+}
+
+if (resetPasswordForm) {
+  resetPasswordForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    const password = resetPasswordForm.elements.password.value;
+    const confirmation = resetPasswordForm.elements.password_confirmation.value;
+    // Same policy as the server (check_new_password); the server checks again.
+    if (password.length < 8) return showResetError("PASSWORD_TOO_SHORT");
+    if (new TextEncoder().encode(password).length > 72) return showResetError("PASSWORD_TOO_LONG");
+    if (password !== confirmation) return showResetError("PASSWORDS_DONT_MATCH");
+    showResetError("");
+    if (!window.confirm(tx("تعيين كلمة مرور جديدة لهذا الفرع؟ سيتم تسجيل خروج جميع الأجهزة المسجّلة بالحساب.",
+                           "Set a new password for this branch? Every device signed in to the account will be signed out."))) return;
+
+    const button = resetPasswordForm.querySelector("[type='submit']");
+    button.disabled = true;
+    const result = await postJson("/api/branches/reset-branch-password.php", {
+      branch_id: Number(resetPasswordForm.elements.branch_id.value),
+      password: password,
+      password_confirmation: confirmation,
+    });
+    button.disabled = false;
+
+    if (!result.ok) {
+      showResetError(result.data.error || "generic");
+      showToast(errorMessage(result.data.error), "error");
+      return;
+    }
+    resetPasswordForm.reset();   // Never leave the password in the form
+    closeDialog(resetPasswordForm);
+    showToast(tx("تمت إعادة تعيين كلمة المرور. شارك كلمة المرور الجديدة مع موظفي الفرع بأمان.",
+                 "Password reset. Share the new password with the branch staff securely."), "success");
+  });
+}
+
+document.querySelectorAll("[data-action='reset-branch-password']").forEach(function (button) {
+  button.addEventListener("click", function () { openResetPasswordDialog(button); });
+});

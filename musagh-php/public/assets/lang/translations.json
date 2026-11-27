@@ -691,6 +691,10 @@
         "أدخل السبب.",
         "Enter a reason."
     ],
+    "err.ACCOUNT_NOT_ACTIVE": [
+        "يمكن إعادة تعيين كلمة المرور للحسابات المفعّلة فقط.",
+        "Only active accounts can have their password reset."
+    ],
     "err.NOT_FOUND": [
         "السجل غير موجود.",
         "Record not found."
@@ -1142,6 +1146,10 @@
     "activity.branch_account_updated": [
         "تعديل حساب فرع",
         "Branch account updated"
+    ],
+    "activity.branch_password_reset": [
+        "إعادة تعيين كلمة مرور حساب فرع",
+        "Branch account password reset"
     ],
     "activity.item_registered": [
         "تسجيل قطعة",
