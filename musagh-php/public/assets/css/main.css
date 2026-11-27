@@ -2949,3 +2949,6 @@ fieldset.form-field { border: 0; padding: 0; margin: 0; display: grid; gap: 0.37
   .document-page { padding: 0; background: #fff; }
   .document { border: 0; padding: 0; max-width: none; }
 }
+
+/* Small muted help text under a form field (e.g. password requirements) */
+.form-hint { margin: 0.25rem 0 0; font-size: 0.75rem; line-height: 1.4; color: var(--muted-foreground); }

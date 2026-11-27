@@ -252,3 +252,53 @@ function describe_permissions(array $permissions): string
 {
     return implode(', ', array_keys(array_filter($permissions, fn ($allowed) => $allowed === true)));
 }
+
+/**
+ * The shop manager sets a new password for an ACTIVE branch account of their own shop (the Forgot Password page
+ * tells branch staff to ask their manager). Only the password hash changes: status, permissions, inventory and
+ * history stay as they are. The new hash also changes the session fingerprint (session.php), so every session
+ * still signed in with the old password is signed out. Neither the password nor the hash is logged.
+ * Returns ['account' => array] or ['error' => code].
+ */
+function reset_branch_account_password(array $manager, array $branch, string $password): array
+{
+    if (($manager['role'] ?? '') !== 'manager' || (int) $branch['shop_id'] !== (int) $manager['shop_id']) {
+        return ['error' => 'NOT_FOUND'];
+    }
+    $password_error = check_new_password($password);
+    if ($password_error !== null) {
+        return ['error' => $password_error];
+    }
+
+    require_once __DIR__ . '/password_reset.php';
+    $database = get_database_connection();
+    $database->beginTransaction();
+    try {
+        $statement = $database->prepare(
+            "SELECT * FROM accounts WHERE branch_id = :branch_id AND shop_id = :shop_id AND role = 'branch' FOR UPDATE"
+        );
+        $statement->execute(['branch_id' => $branch['id'], 'shop_id' => $manager['shop_id']]);
+        $account = $statement->fetch();
+        if ($account === false || !can_manage_account($manager, $account)) {
+            $database->rollBack();
+            return ['error' => 'NOT_FOUND'];
+        }
+        if ($account['status'] !== 'active' || $account['password_hash'] === null) {
+            $database->rollBack();
+            return ['error' => 'ACCOUNT_NOT_ACTIVE'];
+        }
+
+        $database->prepare("UPDATE accounts SET password_hash = :hash WHERE id = :id AND shop_id = :shop_id AND role = 'branch'")
+            ->execute(['hash' => password_hash($password, PASSWORD_DEFAULT), 'id' => $account['id'], 'shop_id' => $manager['shop_id']]);
+        invalidate_password_reset_tokens($database, (int) $account['id']);
+        clear_failed_logins($account['email']);
+        log_activity($manager, 'branch_password_reset', 'account', (string) $account['id'], $branch['name_en']);
+        $database->commit();
+        return ['account' => $account];
+    } catch (Throwable $error) {
+        if ($database->inTransaction()) {
+            $database->rollBack();
+        }
+        throw $error;
+    }
+}
