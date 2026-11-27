@@ -56,6 +56,7 @@ if ($signed_in_account !== null) {
           </ul>
         </div>
 
+        <a class="signin-about" href="/home.php"><?= bilingual('تعرّف على مصاغ', 'Discover Musagh') ?></a>
         <p class="signin-copyright">© 2026 Musagh · <?= bilingual('مملكة البحرين', 'Kingdom of Bahrain') ?></p>
       </section>
 
