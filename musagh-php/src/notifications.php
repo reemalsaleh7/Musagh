@@ -122,14 +122,18 @@ function list_notifications(array $account, int $limit = NOTIFICATIONS_LIST_LIMI
     if (!notifications_ready()) {
         return [];
     }
+    // Register notifications name their branch too (only once migration 015 exists: src/cash_register.php)
+    require_once __DIR__ . '/cash_register.php';
+    $register = register_schema_ready();
     $statement = get_database_connection()->prepare(
         "SELECT n.id, n.kind, n.title_ar, n.title_en, n.body, n.link, n.created_at, n.read_at,
                 b.name_ar AS branch_name_ar, b.name_en AS branch_name_en, sh.name_ar AS shop_name_ar, sh.name_en AS shop_name_en
            FROM notifications n
            LEFT JOIN discount_approvals d ON n.ref_type = 'discount' AND d.id = n.ref_id AND d.shop_id = n.shop_id
            LEFT JOIN return_requests r ON n.ref_type = 'return' AND r.id = n.ref_id AND r.shop_id = n.shop_id
-           LEFT JOIN support_tickets t ON n.ref_type = 'support_ticket' AND t.id = n.ref_id AND t.shop_id = n.shop_id
-           LEFT JOIN branches b ON b.id = COALESCE(d.branch_id, r.branch_id, t.branch_id) AND b.shop_id = n.shop_id
+           LEFT JOIN support_tickets t ON n.ref_type = 'support_ticket' AND t.id = n.ref_id AND t.shop_id = n.shop_id"
+        . ($register ? " LEFT JOIN cash_register_sessions rs ON n.ref_type = 'register_session' AND rs.id = n.ref_id AND rs.shop_id = n.shop_id" : '')
+        . " LEFT JOIN branches b ON b.id = COALESCE(d.branch_id, r.branch_id, t.branch_id" . ($register ? ', rs.branch_id' : '') . ") AND b.shop_id = n.shop_id
            LEFT JOIN shops sh ON sh.id = n.shop_id
           WHERE n.account_id = :account ORDER BY n.created_at DESC, n.id DESC LIMIT " . max(1, min(50, $limit))
     );
@@ -156,8 +160,19 @@ function notification_counts(array $account): array
         $statement->execute(['shop' => $account['shop_id'], 'branch' => $account['branch_id']]);
         $pending = (int) $statement->fetchColumn();
     }
+    // Registers needing the manager (closings awaiting review + registers open past their business day), whole shop
+    $registers = 0;
+    if ($account['role'] === 'manager' && $account['shop_id'] !== null) {
+        require_once __DIR__ . '/cash_register.php';
+        if (register_schema_ready()) {
+            $statement = get_database_connection()->prepare("SELECT COUNT(*) FROM cash_register_sessions WHERE shop_id = :shop
+                AND (status = 'closed' OR (status = 'open' AND business_date < :today))");
+            $statement->execute(['shop' => $account['shop_id'], 'today' => register_business_date()]);
+            $registers = (int) $statement->fetchColumn();
+        }
+    }
     if (!notifications_ready()) {
-        return ['unread' => 0, 'support' => 0, 'pending' => $pending];
+        return ['unread' => 0, 'support' => 0, 'pending' => $pending, 'registers' => $registers];
     }
     $statement = get_database_connection()->prepare(
         "SELECT COUNT(*) AS unread,
@@ -166,7 +181,7 @@ function notification_counts(array $account): array
     );
     $statement->execute(['account' => $account['id']]);
     $row = $statement->fetch();
-    return ['unread' => (int) $row['unread'], 'support' => (int) $row['support'], 'pending' => $pending];
+    return ['unread' => (int) $row['unread'], 'support' => (int) $row['support'], 'pending' => $pending, 'registers' => $registers];
 }
 
 function mark_notification_read(array $account, int $id): ?string

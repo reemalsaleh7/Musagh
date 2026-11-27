@@ -28,7 +28,7 @@ require_once __DIR__ . '/views/inventory_report_views.php';
 require_once __DIR__ . '/views/movement_report_views.php';
 require_once __DIR__ . '/views/item_type_views.php';
 
-const REPORT_DOCUMENT_KINDS = ['sales', 'inventory', 'movements'];
+const REPORT_DOCUMENT_KINDS = ['sales', 'inventory', 'movements', 'registers'];
 
 /** "Period: 2026-11-01 – 2026-11-24 (Bahrain time)". */
 function report_document_period(array $period): string
@@ -73,6 +73,7 @@ function build_report_document(string $kind, array $account, array $query): arra
         'sales' => sales_report_document($account, $query),
         'inventory' => inventory_report_document($account, $query),
         'movements' => movement_report_document($account, $query),
+        'registers' => register_report_document($account, $query),
     };
 }
 
@@ -367,4 +368,47 @@ function movement_report_document(array $account, array $query): array
         'tables' => $tables, 'details' => $details,
         'notes' => [tx('كل حركة تُحسب مرة واحدة بوقتها الدقيق، ولا تُجمع أنواع الحركات معًا. هذا ليس رصيدًا للمخزون في تاريخ سابق.',
             'Each movement is counted once at its exact time; kinds are not added together. This is not a stock balance for a past date.')]];
+}
+
+/* ---------- Register closings (src/cash_register_reports.php) ---------- */
+
+function register_report_document(array $account, array $query): array
+{
+    require_once __DIR__ . '/cash_register_reports.php';
+    $shop_id = (int) $account['shop_id'];
+    $branches = list_shop_branches($shop_id);
+    $filters = register_report_filters($query, $branches);
+    // Gross profit: purchase costs, so only for accounts allowed to see them (checked here, on the server)
+    $report = register_report_build($shop_id, $filters, sales_profit_allowed($account));
+    $t = $report['totals'];
+    $money = fn (int $fils) => format_fils_as_bhd($fils);
+    $bhd = tx(' د.ب', ' BHD');
+
+    $kpis = [
+        [tx('الورديات المقفلة', 'Closed shifts'), (string) $t['shifts'], $t['approved'] . ' ' . tx('معتمدة', 'approved') . ' · ' . $t['pending'] . ' ' . tx('بانتظار المراجعة', 'awaiting review')
+            . ($t['returned'] > 0 ? ' · ' . $t['returned'] . ' ' . tx('أُعيدت', 'returned') : '')],
+        [tx('صافي النقد', 'Net cash'), $money($t['net_cash_fils']) . $bhd, tx('حركة النقد في الدرج، بدون أرصدة الافتتاح', 'Cash movement in the drawer, without opening balances')],
+        [tx('فروق العدّ', 'Counting differences'), $money($t['difference_fils']) . $bhd, tx('عجز ', 'Shortages ') . $money($t['shortage_fils']) . ' · ' . tx('زيادة ', 'Surpluses ') . $money($t['surplus_fils'])],
+        [tx('صافي المبيعات', 'Net sales'), $money($t['net_sales_fils']) . $bhd, tx('كل طرق الدفع بعد المرتجعات · ليس ربحًا', 'All payment methods after refunds · not profit')],
+    ];
+    if ($report['with_profit']) {
+        $kpis[] = [tx(SALES_PROFIT_NAME[0], SALES_PROFIT_NAME[1]), $money($t['profit_fils']) . $bhd, tx('بدون الضريبة، بعد تكلفة الشراء', 'Without VAT, after purchase cost')];
+    }
+    $group_title = $filters['group'] === 'shift' ? tx('الورديات', 'Shifts') : tx('حسب ' . ['day' => 'اليوم', 'week' => 'الأسبوع', 'month' => 'الشهر'][$filters['group']], 'By ' . $filters['group']);
+    [$columns, $rows, $foot] = register_report_table($report, $filters['group']);
+    $tables = [['key' => 'main', 'title' => $group_title, 'wide' => true, 'columns' => $columns, 'rows' => $rows, 'foot' => $foot]];
+    if ($filters['branch_id'] === null && count($branches) > 1) {
+        [$columns, $rows, $foot] = register_report_branch_table($report);
+        $tables[] = ['key' => 'branch', 'title' => tx('حسب الفرع', 'By branch'), 'wide' => false, 'columns' => $columns, 'rows' => $rows, 'foot' => $foot];
+    }
+    $details = null;
+    if ($filters['group'] !== 'shift') {   // every shift behind the grouped rows
+        [$columns, $rows, $foot] = register_report_table(register_report_build($shop_id, ['group' => 'shift'] + $filters, $report['with_profit']), 'shift');
+        $details = ['key' => 'details', 'title' => tx('تفاصيل الورديات', 'Shift details'), 'wide' => true, 'columns' => $columns, 'rows' => $rows, 'foot' => $foot];
+    }
+    [$from, $to] = $report['days'];
+    return ['key' => 'registers', 'file' => 'register-closing-report', 'title' => tx('تقرير إقفال الصناديق', 'Register closing report'),
+        'scope' => report_document_branch_name($branches, $filters['branch_id']),
+        'period' => register_report_period_text($filters), 'kpis' => $kpis, 'charts' => [], 'tables' => $tables, 'details' => $details,
+        'notes' => register_report_notes($report)];
 }

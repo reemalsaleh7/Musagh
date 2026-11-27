@@ -12,6 +12,11 @@ require_once __DIR__ . '/../../src/notifications.php';
 $account = require_signed_in_api();
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    // Register monitoring (open overnight, differences not reviewed): created once each, at most every 5 minutes
+    if ($account['role'] === 'manager' && $account['shop_id'] !== null) {
+        require_once __DIR__ . '/../../src/cash_register_review.php';
+        register_monitor_sweep((int) $account['shop_id']);
+    }
     $out = notification_counts($account);
     if (($_GET['list'] ?? '') === '1') {
         $out['items'] = array_map(fn ($row) => [

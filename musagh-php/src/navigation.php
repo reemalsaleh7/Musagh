@@ -32,6 +32,7 @@ function get_navigation_items(array $account): array
             ['/transfers.php',    'nav.transfers',        'arrow-left-right'],
             ['/sales-reports.php', 'nav.invoices',        'receipt-text'],   // Sales & invoices: filters, totals, every invoice
             ['/approvals.php',    'nav.returnsApprovals', 'undo-2'],   // returns.php stays the branch page
+            ['/register-review.php', 'nav.registerReview', 'wallet'],  // Branch registers (src/cash_register_review.php)
             ['/branches.php',     'nav.branches',         'building-2'],
             ['/insights.php',     'nav.insights',         'sparkles'],
             ['/reports.php',      'nav.reports',          'chart-column'],
@@ -40,13 +41,19 @@ function get_navigation_items(array $account): array
             ['/subscription.php', 'nav.subscription',     'credit-card'],
             ['/settings.php',     'nav.settings',         'settings'],
             ['/account.php',      'nav.account',          'circle-user'],
-        ], fn ($item) => !isset($plan_controlled[$item[0]]) || account_can($account, $plan_controlled[$item[0]])));
+        ], fn ($item) => (!isset($plan_controlled[$item[0]]) || account_can($account, $plan_controlled[$item[0]]))
+            && ($item[0] !== '/register-review.php' || (register_navigation_ready() && account_can($account, 'register_review')))));
     }
 
     // Branch account: items depend on its permissions
     $items = [];
     if (account_can($account, 'sell')) {
         $items[] = ['/sales.php', 'nav.sales', 'scan-barcode'];
+    }
+    // Cash register of the branch (src/cash_register.php): only once migration 015 is applied
+    require_once __DIR__ . '/cash_register.php';
+    if (account_can($account, 'sell') && register_schema_ready()) {
+        $items[] = ['/register.php', 'nav.register', 'wallet'];
     }
     $items[] = ['/inventory.php', 'nav.inventory', 'package'];
     if (account_can($account, 'view_gold_prices')) {
@@ -108,4 +115,11 @@ function get_account_shop(array $account): ?array
     $statement->execute(['id' => $account['shop_id']]);
     $row = $statement->fetch();
     return $row === false ? null : $row;
+}
+
+/** The register pages exist once migration 015 is applied (src/cash_register.php). */
+function register_navigation_ready(): bool
+{
+    require_once __DIR__ . '/cash_register.php';
+    return register_schema_ready();
 }

@@ -8,6 +8,7 @@ require_once __DIR__ . '/../src/permissions.php';
 require_once __DIR__ . '/../src/views/app_shell.php';
 require_once __DIR__ . '/../src/views/gold_rate_panel.php';
 require_once __DIR__ . '/../src/shop_settings.php';
+require_once __DIR__ . '/../src/cash_register.php';
 
 $account = require_capability_page('settings');
 $settings = get_shop_settings((int) $account['shop_id']);
@@ -235,7 +236,18 @@ render_page_header('الإعدادات', 'Settings');
         <?= bilingual('تقدير للتوضيح فقط؛ سعر البيع يُحسب عند المسح بأحدث سعر.', 'For illustration only; the sale price is calculated at scan time with the latest rate.', 'p', 'muted-text small-text') ?>
       <?php endif; ?>
     </section>
+
+    <?php if (register_schema_ready()): ?>
+    <?php // Cash register: require an open register before a branch can sell or refund (assets/js/register-setting.js) ?>
+    <section class="panel register-setting" id="register-setting" data-register-setting>
+      <?= bilingual('الصندوق', 'Cash register', 'h2', 'section-title') ?>
+      <?php render_switch('require_open_register', 'لا بيع بدون صندوق مفتوح', 'Require an open register to sell', register_required(get_database_connection(), (int) $account['shop_id'])); ?>
+      <?= bilingual('عند التفعيل لا يستطيع الفرع البيع أو الاسترداد حتى يفتح صندوقه، فتدخل كل عملية في وردية. عند الإيقاف يُسمح بالبيع وتُسجَّل تلك المبيعات خارج الورديات.',
+          'When on, a branch cannot sell or refund until it opens its register, so every sale is in a shift. When off, selling is allowed and those sales are recorded outside any shift.', 'p', 'muted-text small-text') ?>
+      <p class="msg" data-register-setting-message role="status"></p>
+    </section>
+    <?php endif; ?>
   </div>
 </div>
 <?php
-render_app_end(['/assets/js/gold-rate.js', '/assets/js/settings.js', '/assets/js/branding.js', '/assets/js/shop-theme.js', '/assets/js/stamp.js']);
+render_app_end(['/assets/js/gold-rate.js', '/assets/js/settings.js', '/assets/js/branding.js', '/assets/js/shop-theme.js', '/assets/js/stamp.js', '/assets/js/register-setting.js']);

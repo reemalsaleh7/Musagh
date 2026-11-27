@@ -1646,5 +1646,81 @@
     "err.PHOTO_CHANGED": [
         "تغيّرت صورة القطعة. أعد تحميل الصفحة قبل محاولة الإزالة.",
         "The item photo changed. Reload the page before trying to remove it."
+    ],
+    "nav.register": [
+        "الصندوق",
+        "Cash register"
+    ],
+    "err.REGISTER_CLOSED": [
+        "الصندوق مغلق. افتح الصندوق أولًا.",
+        "The register is closed. Open the register first."
+    ],
+    "err.REGISTER_ALREADY_OPEN": [
+        "يوجد صندوق مفتوح لهذا الفرع بالفعل.",
+        "A register session is already open for this branch."
+    ],
+    "err.REGISTER_ALREADY_CLOSED": [
+        "تم إقفال هذا الصندوق بالفعل.",
+        "This register session is already closed."
+    ],
+    "err.REGISTER_CHANGED": [
+        "سُجّلت عمليات جديدة. راجع الأرقام المحدّثة ثم أكّد الإقفال.",
+        "New transactions were recorded. Check the updated figures, then confirm again."
+    ],
+    "err.REGISTER_NOTE_REQUIRED": [
+        "اكتب سبب الفرق قبل الإقفال.",
+        "Enter a reason for the difference before closing."
+    ],
+    "err.REGISTER_NOT_ENOUGH_CASH": [
+        "المبلغ أكبر من النقد المتوقع في الصندوق.",
+        "The amount is more than the expected cash in the register."
+    ],
+    "err.REGISTER_UNAVAILABLE": [
+        "الصندوق غير متاح بعد في هذا النظام.",
+        "The cash register is not available on this system yet."
+    ],
+    "activity.register_opened": [
+        "فتح الصندوق",
+        "Register opened"
+    ],
+    "activity.register_closed": [
+        "إقفال الصندوق",
+        "Register closed"
+    ],
+    "activity.register_cash_in": [
+        "إيداع نقدي في الصندوق",
+        "Cash in"
+    ],
+    "activity.register_cash_out": [
+        "سحب نقدي من الصندوق",
+        "Cash out"
+    ],
+    "nav.registerReview": [
+        "الصناديق",
+        "Cash registers"
+    ],
+    "err.REGISTER_STALE_CLOSING": [
+        "يوجد عدّ أحدث لهذه الوردية. حدّث الصفحة.",
+        "A newer count exists for this session. Refresh the page."
+    ],
+    "err.REGISTER_ALREADY_REVIEWED": [
+        "تمت مراجعة هذا الإقفال بالفعل.",
+        "This closing was already reviewed."
+    ],
+    "err.REGISTER_RETURN_REASON_REQUIRED": [
+        "اكتب سبب إعادة الإقفال للتصحيح.",
+        "Enter the reason for returning the closing."
+    ],
+    "err.REGISTER_JUSTIFICATION_REQUIRED": [
+        "يوجد فرق: اكتب مبرر الاعتماد.",
+        "There is a difference: enter your justification for approving."
+    ],
+    "activity.register_approved": [
+        "اعتماد إقفال الصندوق",
+        "Register closing approved"
+    ],
+    "activity.register_returned": [
+        "إعادة إقفال الصندوق للتصحيح",
+        "Register closing returned"
     ]
 }

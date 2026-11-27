@@ -114,6 +114,11 @@ $musagh_tone = $dark_on_frame ? 'burgundy' : 'ivory';
                   <span class="sidebar-badge num" id="sidebar-support-unread"<?= $notice_counts['support'] > 0 ? '' : ' hidden' ?>><span data-count><?= $notice_counts['support'] ?></span><span class="visually-hidden"
                         data-ar=" محادثات فيها ردود غير مقروءة" data-en=" conversations with unread replies"><?= tx(' محادثات فيها ردود غير مقروءة', ' conversations with unread replies') ?></span></span>
                 <?php endif; ?>
+                <?php if ($path === '/register-review.php'): ?>
+                  <?php // Register closings awaiting review and registers open past their day (falls when handled) ?>
+                  <span class="sidebar-badge num" id="sidebar-pending-registers"<?= ($notice_counts['registers'] ?? 0) > 0 ? '' : ' hidden' ?>><?= (int) ($notice_counts['registers'] ?? 0) ?><span class="visually-hidden"
+                        data-ar=" صناديق تحتاج مراجعة" data-en=" registers needing review"><?= tx(' صناديق تحتاج مراجعة', ' registers needing review') ?></span></span>
+                <?php endif; ?>
                 <?php if (($path === '/approvals.php' && $account['role'] === 'manager') || ($path === '/returns.php' && $account['role'] === 'branch')): ?>
                   <?php // Requests that still need action (not read state): falls only when the request is handled ?>
                   <span class="sidebar-badge num" id="sidebar-pending-approvals"<?= $notice_counts['pending'] > 0 ? '' : ' hidden' ?>><?= $notice_counts['pending'] ?><span class="visually-hidden"

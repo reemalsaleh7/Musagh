@@ -154,6 +154,8 @@ function employee_request_return(array $account, array $input): array
 function employee_refund(array $account, array $input): array
 {
     return employee_mutation($account, 'sell', 'refund', $input, function ($db, $actor, $data) {
+        // The branch's open register session takes this refund (see src/cash_register.php)
+        $register_session_id = register_session_for_write($db, $actor);
         $statement = $db->prepare('SELECT * FROM return_requests WHERE id = :id AND shop_id = :shop AND branch_id = :branch FOR UPDATE');
         $statement->execute(['id' => employee_id($data['return_id'] ?? 0), 'shop' => $actor['shop_id'], 'branch' => $actor['branch_id']]);
         $request = $statement->fetch();
@@ -184,9 +186,11 @@ function employee_refund(array $account, array $input): array
         }
         $available = $condition === 'good';
         $db->prepare("UPDATE return_requests SET status = 'refunded', refund_fils = :amount, refund_method = :method,
-            item_condition = :condition, restocked = :restocked, refunded_by = :actor, refunded_at = now() WHERE id = :id")
+            item_condition = :condition, restocked = :restocked, refunded_by = :actor, refunded_at = now()"
+            . ($register_session_id !== null ? ', register_session_id = :session' : '') . " WHERE id = :id")
             ->execute(['amount' => $line['total_fils'], 'method' => $line['payment_method'], 'condition' => $condition,
-                'restocked' => $available ? 't' : 'f', 'actor' => $actor['id'], 'id' => $request['id']]);
+                'restocked' => $available ? 't' : 'f', 'actor' => $actor['id'], 'id' => $request['id']]
+                + ($register_session_id !== null ? ['session' => $register_session_id] : []));
         $db->prepare('UPDATE items SET status = :status WHERE id = :id')->execute([
             'status' => $available ? 'available' : 'pending_inspection', 'id' => $item['id']]);
         employee_item_event($actor, $item, 'item_refunded');

@@ -7,6 +7,15 @@ require_once __DIR__ . '/../src/subscription_billing.php';
 $display_enabled = plan_module_enabled((int) $account['shop_id'], 'customer_display');
 render_app_start($account, '/sales.php', 'Sales & Pricing');
 render_page_header('البيع والتسعير', 'Sales & Pricing');
+// The branch's cash register (src/cash_register.php): a short notice when no session is open
+require_once __DIR__ . '/../src/cash_register.php';
+if (register_schema_ready() && register_open_session(get_database_connection(), (int) $account['shop_id'], (int) $account['branch_id']) === null) {
+    $register_required = register_required(get_database_connection(), (int) $account['shop_id']);
+    echo '<div class="sale-register-note' . ($register_required ? ' is-required' : '') . '" role="status">' . icon('lock')
+        . ($register_required ? bilingual('الصندوق مغلق: افتح الصندوق لتسجيل البيع.', 'The register is closed: open it to record sales.')
+                              : bilingual('الصندوق مغلق: المبيعات لن تُحسب في وردية حتى تفتح الصندوق.', 'The register is closed: sales are not counted in a shift until you open it.'))
+        . '<a class="button button-outline button-small" href="/register.php">' . bilingual('فتح الصندوق', 'Open register') . '</a></div>';
+}
 ?>
 <div class="sale-page">
 <?php if ($display_enabled): ?>

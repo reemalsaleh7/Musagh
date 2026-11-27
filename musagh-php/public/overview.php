@@ -256,6 +256,17 @@ $trend_has_data = array_filter($trend['points'], fn ($p) => $p['gross'] !== 0 ||
           $todo[] = [$tone, $icon_name, $label, $pending[$key], $href];
       }
   }
+  // Branch registers (src/cash_register_review.php): open past their business day, and closings awaiting review
+  require_once __DIR__ . '/../src/cash_register_review.php';
+  if (register_schema_ready() && account_can($account, 'register_review')) {
+      $register_now = register_monitor_overview($shop_id, $branch_id, register_business_date(), register_business_date())['now'];
+      if ($register_now['overnight'] > 0) {
+          $todo[] = ['danger', 'wallet', ['صناديق مفتوحة من يوم سابق', 'Registers open past their day'], $register_now['overnight'], '/register-review.php?status=overnight'];
+      }
+      if ($register_now['pending'] > 0) {
+          $todo[] = ['warning', 'wallet', ['إقفالات صناديق بانتظار المراجعة', 'Register closings to review'], $register_now['pending'], '/register-review.php?status=pending'];
+      }
+  }
   ?>
   <?php if ($todo === []): ?>
     <p class="todo-empty"><?= icon('check') ?><?= bilingual('لا شيء ينتظر قرارك الآن.', 'Nothing is waiting for you now.') ?></p>

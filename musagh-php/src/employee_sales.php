@@ -3,6 +3,7 @@ require_once __DIR__ . '/notifications.php';
 require_once __DIR__ . '/invoice_identity.php';
 require_once __DIR__ . '/employee_common.php';
 require_once __DIR__ . '/approvals.php';
+require_once __DIR__ . '/cash_register.php';
 
 function employee_search(array $account, array $input): array
 {
@@ -237,6 +238,8 @@ function employee_valid_manager(PDO $db, $id, int $shop): bool
 function employee_checkout(array $account, array $input): array
 {
     return employee_mutation($account, 'sell', 'checkout', $input, function ($db, $actor, $data, $request_key) {
+        // The branch's open register session takes this sale (locked FOR SHARE before the items: a closing waits for it)
+        $register_session_id = register_session_for_write($db, $actor);
         $quote = employee_build_quote($actor, $data, true);
         if (get_string_field($data, 'quote_key') !== $quote['quote_key']) {
             employee_fail('QUOTE_CHANGED', 409);
@@ -287,6 +290,9 @@ function employee_checkout(array $account, array $input): array
         $sale['seller_name_en'] = $actor['display_name_en'];
         // Keep the existing sales uniqueness guard tied to the original scoped intent too.
         $sale['idempotency_key'] = employee_hash([$actor['id'], 'checkout', $request_key]);
+        if ($register_session_id !== null) {
+            $sale['register_session_id'] = $register_session_id;
+        }
         $sale_id = employee_insert($db, 'sales', $sale);
         foreach ($quote['items'] as $index => $item) {
             $line = $quote['lines'][$index];

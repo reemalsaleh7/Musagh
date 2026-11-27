@@ -16,7 +16,8 @@ require_once __DIR__ . '/permissions.php';
 
 /** Pages that show branch data and follow the scope (exports included, so a download matches the page). */
 const BRANCH_SCOPED_PAGES = ['/overview.php', '/inventory.php', '/reports.php', '/reports-export.php', '/sales-reports.php',
-    '/sales-reports-export.php', '/reports-movements.php', '/reports-movements-export.php', '/activity.php', '/approvals.php', '/transfers.php', '/report-pdf.php'];
+    '/sales-reports-export.php', '/reports-movements.php', '/reports-movements-export.php', '/activity.php', '/approvals.php', '/transfers.php', '/report-pdf.php', '/register-review.php',
+    '/register-reports.php', '/register-reports-export.php'];
 
 /** The scope: null = all branches, else a branch id of the manager's shop. */
 function manager_branch_scope(array $account): ?int

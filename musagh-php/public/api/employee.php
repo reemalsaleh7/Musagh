@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../src/api_bootstrap.php';
 require_once __DIR__ . '/../../src/employee_stock.php';
 require_once __DIR__ . '/../../src/employee_inventory.php';
 require_once __DIR__ . '/../../src/customer_display_sales.php';
+require_once __DIR__ . '/../../src/cash_register.php';
 
 require_post_method();
 $account = require_signed_in_api();
@@ -27,6 +28,11 @@ try {
         'support_create' => employee_create_support($account, $input),
         'support_reply' => employee_reply_support($account, $input),
         'support_detail' => employee_support_detail($account, employee_id($input['ticket_id'] ?? 0)),
+        // Cash register of the branch (src/cash_register.php)
+        'register_status' => employee_register_status($account),
+        'register_open' => employee_register_open($account, $input),
+        'register_movement' => employee_register_movement($account, $input),
+        'register_close' => employee_register_close($account, $input),
         default => throw new EmployeeWorkflowError('VALIDATION'),
     };
     send_json($result);

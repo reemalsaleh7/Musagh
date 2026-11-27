@@ -1,6 +1,6 @@
 <?php
 /*
- * GET /report-pdf.php?report=sales|inventory|movements&sections[]=summary&sections[]=charts&sections[]=table:vat&sections[]=details&stamp=1
+ * GET /report-pdf.php?report=sales|inventory|movements|registers&sections[]=summary&sections[]=charts&sections[]=table:vat&sections[]=details&stamp=1
  *     + the report's own filters (period, from, to, payment, seller, q, karat, type, status; the branch is the manager's scope)
  * Downloads the report as a real PDF file (src/report_pdf.php), never a print window. Manager only (capability 'reports'),
  * the account's own shop only; purchase cost only with 'view_cost' (decided in src/report_documents.php, not by the page).
@@ -13,8 +13,9 @@ require_once __DIR__ . '/../src/report_documents.php';
 require_once __DIR__ . '/../src/report_pdf.php';
 require_once __DIR__ . '/../src/navigation.php';
 
-$account = require_capability_page('reports');
 $kind = is_string($_GET['report'] ?? null) ? $_GET['report'] : '';
+// Register closings belong to the register review (not a plan module); every other report needs 'reports'
+$account = require_capability_page($kind === 'registers' ? 'register_review' : 'reports');
 
 function report_pdf_fail(int $status, string $code, string $ar, string $en): never
 {

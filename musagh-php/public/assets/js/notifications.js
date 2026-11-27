@@ -15,6 +15,7 @@
   const label = root.querySelector("[data-notice-label]");
   const support = document.getElementById("sidebar-support-unread");
   const pending = document.getElementById("sidebar-pending-approvals");
+  const registers = document.getElementById("sidebar-pending-registers");
   const POLL_MS = 30000;
 
   function showCounts(data) {
@@ -31,6 +32,11 @@
       const p = Number(data.pending || 0);
       pending.hidden = p === 0;
       pending.firstChild.nodeValue = String(p);   // the number, then a screen-reader label
+    }
+    if (registers && data.registers !== undefined) {
+      const r = Number(data.registers || 0);
+      registers.hidden = r === 0;
+      registers.firstChild.nodeValue = String(r);
     }
   }
   const time = iso => new Intl.DateTimeFormat("en-GB", { dateStyle: "short", timeStyle: "short", hour12: false, timeZone: "Asia/Bahrain" }).format(new Date(iso));

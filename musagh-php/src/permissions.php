@@ -21,7 +21,7 @@ require_once __DIR__ . '/json_response.php';
 
 const MANAGER_ONLY_CAPABILITIES = [
     'approve', 'manage_branches', 'settings', 'insights', 'activity',
-    'subscription', 'view_cost', 'overview', 'reports',
+    'subscription', 'view_cost', 'overview', 'reports', 'register_review',
 ];
 
 /** Capabilities a plan can switch off (see PLAN_MODULE_CAPABILITIES in subscription_billing.php). */

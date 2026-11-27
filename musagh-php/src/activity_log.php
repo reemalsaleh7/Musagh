@@ -21,6 +21,7 @@ const ACTIVITY_ACTIONS = [
     'discount_approved', 'discount_rejected', 'return_approved', 'return_rejected', 'transfer_resolved', 'item_released',
     'sale_completed', 'item_sold', 'discount_requested', 'return_requested', 'item_return_requested', 'refund_completed', 'item_refunded',
     'transfer_dispatched', 'item_dispatched', 'transfer_received', 'item_received', 'ticket_created', 'customer_display_opened',
+    'register_opened', 'register_cash_in', 'register_cash_out', 'register_closed', 'register_approved', 'register_returned',
     'password_reset_requested', 'password_reset_completed',
 ];
 
