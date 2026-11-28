@@ -219,7 +219,7 @@ $suites = [
     ['gold_prices_test.php', 'Unit + Integration (DB, provider)'], ['sales_profit_test.php', HTTP_DB],
     ['sales_reports_test.php', HTTP_DB], ['reports_test.php', HTTP_DB], ['inventory_movement_test.php', HTTP_DB],
     ['customer_display_test.php', HTTP_DB], ['cash_register_test.php', 'Integration (DB)'],
-    ['cash_register_review_test.php', 'Integration (DB)'], ['cash_register_reports_test.php', 'Integration (DB)'],
+    ['cash_register_review_test.php', 'Integration (DB)'], ['cash_register_reports_test.php', 'Integration (DB)'], ['item_status_correction_test.php', 'Integration (DB)'],
     ['subscriptions_test.php', HTTP_DB], ['admin_shops_test.php', HTTP_DB], ['admin_support_test.php', HTTP_DB],
     ['assistant_test.php', HTTP_DB], ['assistant_data_test.php', HTTP_DB],
     // Last: written for a throwaway database, it keeps its shops and accounts (no clean-up), which would make the

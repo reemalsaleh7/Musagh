@@ -7,22 +7,53 @@
  * sends to the server. assets/js/customer-display.js keeps it for this window only (sessionStorage),
  * removes it from the address bar and asks /api/customer-display/state.php for the current state.
  *
+ * Always in both languages: every text in Arabic with its English below it (smaller); a value is shown once.
+ * The page is laid out right to left; each Arabic and English text has its own direction (lang / dir), so numbers
+ * never flip and the languages never mix in one sentence. There is no language switch on this screen.
+ *
  * This page deliberately does NOT use the normal page head: that prints the CSRF token, which must never
  * reach the customer screen. No PHP session is started here.
  */
 
 require_once __DIR__ . '/../src/page_bootstrap.php';
 require_once __DIR__ . '/../src/views/i18n.php';
-require_once __DIR__ . '/../src/views/icons.php';
 require_once __DIR__ . '/../src/app_version.php';
 
 header('Referrer-Policy: no-referrer');
 header('Cache-Control: no-store');
 header('X-Frame-Options: DENY');   // Cannot be shown inside another site's frame
 header("Content-Security-Policy: frame-ancestors 'none'");   // Replaces the 'self' rule from page_bootstrap.php
+
+/** One text in both languages: Arabic, then the English below it (smaller); each with its own direction. */
+function cd_pair(string $ar, string $en, string $tag = 'span', string $class = ''): string
+{
+    return '<' . $tag . ' class="cd-bi' . ($class === '' ? '' : ' ' . $class) . '"><span class="cd-ar" lang="ar" dir="rtl">' . escape_html($ar)
+        . '</span><span class="cd-en" lang="en" dir="ltr">' . escape_html($en) . '</span></' . $tag . '>';
+}
+
+/** One table row: the Arabic name on the right, the value in the middle, the English name on the left (RTL page). */
+function cd_row(string $ar, string $en, string $value_id, string $row_id = ''): string
+{
+    return '<div class="cd-row"' . ($row_id === '' ? '' : ' id="' . $row_id . '"') . '><span class="cd-row-ar" lang="ar" dir="rtl">' . escape_html($ar) . '</span>'
+        . '<span class="cd-row-value" id="' . $value_id . '" dir="ltr"></span><span class="cd-row-en" lang="en" dir="ltr">' . escape_html($en) . '</span></div>';
+}
+
+/** A row whose names are filled by customer-display.js: ids "<id>" (Arabic) and "<id>-en" (English). */
+function cd_row_slot(string $label_id, string $value_id): string
+{
+    return '<div class="cd-row"><span class="cd-row-ar" lang="ar" dir="rtl" id="' . $label_id . '"></span><span class="cd-row-value" id="' . $value_id . '" dir="ltr"></span>'
+        . '<span class="cd-row-en" lang="en" dir="ltr" id="' . $label_id . '-en"></span></div>';
+}
+
+/** The same, filled later by customer-display.js: ids "<id>" (Arabic) and "<id>-en" (English). */
+function cd_slot(string $id, string $tag = 'span', string $class = ''): string
+{
+    return '<' . $tag . ' class="cd-bi' . ($class === '' ? '' : ' ' . $class) . '"><span class="cd-ar" lang="ar" dir="rtl" id="' . $id . '"></span>'
+        . '<span class="cd-en" lang="en" dir="ltr" id="' . $id . '-en"></span></' . $tag . '>';
+}
 ?>
 <!doctype html>
-<?= html_open_tag() ?>
+<html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -35,33 +66,28 @@ header("Content-Security-Policy: frame-ancestors 'none'");   // Replaces the 'se
   <link rel="stylesheet" href="<?= escape_html(versioned_asset('/assets/css/main.css')) ?>">
 </head>
 <body class="customer-display">
+  <?php // Colours: Musagh's until the display's shop theme arrives with the first answer (customer-display.js applyTheme) ?>
   <header class="cd-header">
-    <img class="cd-logo" id="cd-musagh-logo" src="/assets/img/brand/musagh-logo_ivory.png" alt="مُصاغ MUSAGH" draggable="false">
-    <?php // The shop / branch logo replaces it when one is set (loaded with the display token, customer-display.js) ?>
-    <span class="cd-shop-logo" id="cd-shop-logo" hidden><img alt="" draggable="false"></span>
+    <span class="cd-shop-logo" id="cd-shop-logo" data-brand-logo data-on="brand" hidden><img alt="" draggable="false"></span>
     <div class="cd-shop">
-      <div class="cd-shop-name" id="cd-shop-name"></div>
-      <div class="cd-branch-name" id="cd-branch-name"></div>
+      <?= cd_slot('cd-branch-name', 'div', 'cd-branch-name') ?>
     </div>
     <div class="cd-header-actions">
-      <button type="button" class="button button-ghost button-small cd-header-button" data-action="toggle-language">
-        <?= icon('languages') ?><span data-ar="English" data-en="العربية"><?= tx('English', 'العربية') ?></span>
-      </button>
-      <button type="button" class="button button-ghost button-small cd-header-button" id="cd-fullscreen">
-        <span data-ar="ملء الشاشة" data-en="Full screen"><?= tx('ملء الشاشة', 'Full screen') ?></span>
-      </button>
+      <button type="button" class="cd-header-button" id="cd-fullscreen"><?= cd_pair('ملء الشاشة', 'Full screen') ?></button>
     </div>
   </header>
 
   <main class="cd-main">
     <section class="cd-screen cd-message" id="screen-connecting">
-      <p data-ar="جارٍ الاتصال…" data-en="Connecting…"><?= tx('جارٍ الاتصال…', 'Connecting…') ?></p>
+      <?= cd_pair('جارٍ الاتصال…', 'Connecting…', 'p') ?>
     </section>
 
-    <section class="cd-screen cd-message cd-greeting" id="screen-welcome" hidden>
-      <img class="cd-symbol" src="/assets/img/brand/musagh-symbol_burgundy.png" alt="" draggable="false">
-      <h1 data-ar="أهلًا وسهلًا" data-en="Welcome"><?= tx('أهلًا وسهلًا', 'Welcome') ?></h1>
-      <p data-ar="ستظهر هنا تفاصيل قطعكم وأسعارها أثناء البيع." data-en="Your items and their prices will appear here during the sale."><?= tx('ستظهر هنا تفاصيل قطعكم وأسعارها أثناء البيع.', 'Your items and their prices will appear here during the sale.') ?></p>
+    <?php // Welcome: on ivory, centred: the greeting in one row (Arabic right, English left), then the description (Arabic, then English) ?>
+    <section class="cd-screen cd-message cd-welcome" id="screen-welcome" hidden>
+      <div class="cd-welcome-group">
+        <?= cd_pair('أهلًا وسهلًا', 'Welcome', 'h1', 'cd-welcome-title cd-side') ?>
+        <?= cd_pair('ستظهر هنا تفاصيل قطعكم وأسعارها أثناء البيع', 'Your items and their prices will appear here during the sale', 'p', 'cd-welcome-text') ?>
+      </div>
     </section>
 
     <!-- The price of the item being looked at (the last one scanned), for browsing and comparing. Scanning sells nothing. -->
@@ -69,67 +95,72 @@ header("Content-Security-Policy: frame-ancestors 'none'");   // Replaces the 'se
       <div class="cd-stage">
         <article class="cd-item" id="cd-item" aria-live="polite">
           <div class="cd-item-info">
-          <div class="cd-item-head">
-            <div class="cd-media cd-item-media" id="cd-item-media"></div>
-            <div class="cd-item-title">
-              <p class="cd-item-type" id="cd-item-type"></p>
-              <h1 class="cd-item-name" id="cd-item-name"></h1>
-              <p class="cd-item-code" id="cd-item-code" dir="ltr"></p>
-              <div class="cd-specs">
-                <div class="cd-spec"><span class="cd-spec-label" data-ar="العيار" data-en="Karat"><?= tx('العيار', 'Karat') ?></span><strong class="cd-spec-value" id="cd-item-karat"></strong></div>
-                <div class="cd-spec"><span class="cd-spec-label" data-ar="الوزن" data-en="Weight"><?= tx('الوزن', 'Weight') ?></span><strong class="cd-spec-value" id="cd-item-weight"></strong></div>
+            <div class="cd-item-head">
+              <?php // The whole piece: never cropped or stretched (object-fit: contain) ?>
+              <div class="cd-media cd-item-media" id="cd-item-media"></div>
+              <div class="cd-item-title">
+                <?php // Arabic on the right, its English facing it on the left, on the same level; the code once below ?>
+                <?= cd_slot('cd-item-type', 'p', 'cd-item-type cd-side') ?>
+                <?= cd_slot('cd-item-name', 'h1', 'cd-item-name cd-side') ?>
+                <p class="cd-item-code" id="cd-item-code" dir="ltr"></p>
               </div>
+            </div>
+
+            <?php // One light table (same columns for every row): the Arabic name on the right, the value in the middle, the English name on the left ?>
+            <div class="cd-table cd-breakdown">
+              <?= cd_row('العيار', 'Karat', 'cd-item-karat') ?>
+              <?= cd_row('الوزن (غ)', 'Weight (g)', 'cd-item-weight') ?>
+              <?= cd_row('قيمة الذهب', 'Gold value', 'cd-item-gold') ?>
+              <?= cd_row('المصنعية', 'Workmanship', 'cd-item-making') ?>
+              <?= cd_row('الرسوم', 'Fees', 'cd-item-fees') ?>
+              <?= cd_row_slot('cd-vat-label', 'cd-item-vat') ?>
+              <?= cd_row('الخصم', 'Discount', 'cd-item-discount', 'cd-item-discount-row') ?>
+              <?= cd_row_slot('cd-gram', 'cd-gram-value') ?>
             </div>
           </div>
 
-          <dl class="cd-breakdown">
-            <div><dt data-ar="قيمة الذهب" data-en="Gold value"><?= tx('قيمة الذهب', 'Gold value') ?></dt><dd id="cd-item-gold"></dd></div>
-            <div><dt data-ar="المصنعية" data-en="Workmanship"><?= tx('المصنعية', 'Workmanship') ?></dt><dd id="cd-item-making"></dd></div>
-            <div><dt data-ar="الرسوم" data-en="Fees"><?= tx('الرسوم', 'Fees') ?></dt><dd id="cd-item-fees"></dd></div>
-            <div id="cd-item-discount-row"><dt data-ar="الخصم" data-en="Discount"><?= tx('الخصم', 'Discount') ?></dt><dd id="cd-item-discount"></dd></div>
-            <div><dt id="cd-vat-label"></dt><dd id="cd-item-vat"></dd></div>
-          </dl>
-          <p class="cd-gram" id="cd-gram"></p>
-          </div>
-
+          <?php // The price: the main thing on the screen, on the shop's colour; the amount once, the currency in both languages, smaller ?>
           <div class="cd-price-block">
-            <p class="cd-price-label" data-ar="سعر القطعة" data-en="Item price"><?= tx('سعر القطعة', 'Item price') ?></p>
-            <p class="cd-was" id="cd-was" hidden>
-              <s class="cd-was-price" id="cd-was-price"></s>
-              <span class="cd-saving" id="cd-saving"></span>
-            </p>
-            <p class="cd-price"><span class="cd-price-amount" id="cd-price"></span> <span class="cd-currency" data-ar="د.ب" data-en="BHD"><?= tx('د.ب', 'BHD') ?></span></p>
-            <p class="cd-price-note" id="cd-price-note"></p>
+            <?= cd_pair('سعر القطعة', 'Item price', 'p', 'cd-price-label') ?>
+            <div class="cd-was" id="cd-was" hidden>
+              <s class="cd-was-price" id="cd-was-price" dir="ltr"></s>
+              <span class="cd-saving"><?= cd_pair('خصم', 'Discount') ?><span class="cd-saving-value" id="cd-saving" dir="ltr"></span></span>
+            </div>
+            <p class="cd-price" dir="ltr"><span class="cd-price-amount" id="cd-price"></span><?= cd_pair('د.ب', 'BHD', 'span', 'cd-currency') ?></p>
+            <?= cd_slot('cd-price-note', 'p', 'cd-price-note') ?>
           </div>
         </article>
       </div>
       <aside class="cd-viewed" id="cd-viewed" hidden aria-labelledby="cd-viewed-title">
-        <h2 class="cd-viewed-title" id="cd-viewed-title" data-ar="قطع تمت معاينتها" data-en="Items viewed"><?= tx('قطع تمت معاينتها', 'Items viewed') ?></h2>
+        <h2 class="cd-viewed-title" id="cd-viewed-title"><?= cd_pair('قطع تمت معاينتها', 'Items viewed') ?></h2>
         <div class="cd-viewed-list" id="cd-viewed-list"></div>
       </aside>
-      <p class="cd-foot"><span data-ar="يُراجع السعر عند إتمام الشراء" data-en="The price is confirmed at checkout"><?= tx('يُراجع السعر عند إتمام الشراء', 'The price is confirmed at checkout') ?></span>
-        <span class="cd-updated" id="cd-updated"></span></p>
+      <?php // One Arabic line, the English line below it; the time of the price once, beside them ?>
+      <div class="cd-foot">
+        <?= cd_pair('يُراجع السعر عند إتمام الشراء · آخر تحديث للسعر', 'The price is confirmed at checkout · Price updated', 'div', 'cd-foot-text') ?>
+        <span class="cd-updated-time" id="cd-updated" dir="ltr"></span>
+      </div>
     </section>
 
     <section class="cd-screen cd-message cd-greeting" id="screen-thank-you" hidden>
-      <img class="cd-symbol" src="/assets/img/brand/musagh-symbol_burgundy.png" alt="" draggable="false">
-      <h1 data-ar="شكرًا لتسوقكم معنا" data-en="Thank you for shopping with us"><?= tx('شكرًا لتسوقكم معنا', 'Thank you for shopping with us') ?></h1>
-      <p data-ar="نتمنى أن تسعدكم قطعكم الجديدة." data-en="We hope you enjoy your new pieces."><?= tx('نتمنى أن تسعدكم قطعكم الجديدة.', 'We hope you enjoy your new pieces.') ?></p>
+      <div class="cd-greeting-group">
+        <div class="cd-mark"><span class="cd-mark-logo" data-brand-logo data-on="surface" hidden><img alt="" draggable="false"></span><span class="cd-mark-symbol" aria-hidden="true"></span></div>
+        <?= cd_pair('شكرًا لتسوقكم معنا', 'Thank you for shopping with us', 'h1') ?>
+        <?= cd_pair('نتمنى أن تسعدكم قطعكم الجديدة', 'We hope you enjoy your new pieces', 'p', 'cd-greeting-text') ?>
+      </div>
     </section>
 
     <section class="cd-screen cd-message cd-warning" id="screen-offline" hidden>
-      <h1 data-ar="شاشة العميل غير متصلة" data-en="Customer display not connected"><?= tx('شاشة العميل غير متصلة', 'Customer display not connected') ?></h1>
-      <p data-ar="بانتظار اتصال شاشة الكاشير. لا تُعرض أسعار قديمة." data-en="Waiting for the cashier screen. Old prices are not shown."></p>
+      <?= cd_pair('شاشة العميل غير متصلة', 'Customer display not connected', 'h1') ?>
+      <?= cd_pair('بانتظار اتصال شاشة الكاشير. لا تُعرض أسعار قديمة', 'Waiting for the cashier screen. Old prices are not shown', 'p') ?>
     </section>
 
     <section class="cd-screen cd-message cd-warning" id="screen-invalid" hidden>
-      <h1 data-ar="انتهى ربط شاشة العميل" data-en="Customer display pairing ended"><?= tx('انتهى ربط شاشة العميل', 'Customer display pairing ended') ?></h1>
-      <p data-ar="افتح شاشة العميل من جديد من شاشة الكاشير، أو أنشئ رابط ربط جديد (الرابط يعمل مرة واحدة ولدقائق قليلة)." data-en="Open the customer display again from the cashier screen, or create a new pairing link (a link works once, for a few minutes)."></p>
+      <?= cd_pair('انتهى ربط شاشة العميل', 'Customer display pairing ended', 'h1') ?>
+      <?= cd_pair('افتح شاشة العميل من جديد من شاشة الكاشير، أو أنشئ رابط ربط جديد (الرابط يعمل مرة واحدة ولدقائق قليلة)', 'Open the customer display again from the cashier screen, or create a new pairing link (a link works once, for a few minutes)', 'p') ?>
     </section>
   </main>
 
-  <script>const TRANSLATIONS = <?= json_encode(get_translations(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
-  <script src="<?= escape_html(versioned_asset('/assets/js/i18n.js')) ?>"></script>
   <script src="<?= escape_html(versioned_asset('/assets/js/customer-display.js')) ?>"></script>
 </body>
 </html>

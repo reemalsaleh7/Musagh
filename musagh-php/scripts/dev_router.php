@@ -15,14 +15,15 @@
  *
  * LOCAL NETWORK MODE (scripts/start-app-lan.cmd sets MUSAGH_LAN_ORIGIN and listens on the Wi-Fi too):
  * so that a customer display on an iPad can connect. Other devices on the network may open ONLY the customer
- * display page, its three endpoints, its stylesheet, scripts and logo. Sign-in, cashier, manager and admin pages stay
+ * display page, its endpoints (state, pairing, photos, shop logo), its stylesheet, scripts and brand images. Sign-in, cashier, manager and admin pages stay
  * available on this computer only (http://localhost:8000).
  */
 
 $requested_path = (string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 
 if (!in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)) {
-    $display_paths = ['/customer-display.php', '/api/customer-display/state.php', '/api/customer-display/pair.php', '/api/customer-display/photo.php'];
+    $display_paths = ['/customer-display.php', '/api/customer-display/state.php', '/api/customer-display/pair.php', '/api/customer-display/photo.php',
+        '/api/customer-display/logo.php'];   // the branch (else shop) logo, read with the display token like the photos
     $static_files = ['/favicon.png', '/assets/css/main.css', '/assets/js/i18n.js', '/assets/js/customer-display.js'];
     $allowed = getenv('MUSAGH_LAN_ORIGIN') !== false
         && (in_array($requested_path, $display_paths, true) || in_array($requested_path, $static_files, true)

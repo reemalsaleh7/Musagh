@@ -35,6 +35,18 @@ const REGISTER_NAME_MAX = 80;
 const REGISTER_REASON_MAX = 200;
 const REGISTER_NOTE_MAX = 500;
 
+/** True once migration 017 added return_requests.kind (sale cancellation without money); before that only returns exist. */
+function sale_void_ready(): bool
+{
+    static $ready = null;
+    if ($ready === null) {
+        $ready = get_database_connection()->query(
+            "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'return_requests' AND column_name = 'kind')"
+        )->fetchColumn() === true;
+    }
+    return $ready;
+}
+
 function register_schema_ready(): bool
 {
     static $ready = null;
@@ -112,7 +124,10 @@ function register_session_summary(PDO $db, array $session): array
         'bank_sales_fils' => 0, 'bank_sales_count' => 0, 'gross_sales_fils' => 0, 'discount_fils' => 0, 'vat_fils' => 0,
         'cash_refunds_fils' => 0, 'card_refunds_fils' => 0, 'bank_refunds_fils' => 0, 'refunds_count' => 0,
         'cash_in_fils' => 0, 'cash_in_count' => 0, 'cash_out_fils' => 0, 'cash_out_count' => 0,
+        'voided_sales_fils' => 0, 'voided_count' => 0,
     ];
+    // Migration 017: a cancelled sale (kind 'void', no money received) is NOT a refund and not a payout
+    $void_ready = sale_void_ready();
     $keys = ['cash' => 'cash', 'card' => 'card', 'bank_transfer' => 'bank'];
     $statement = $db->prepare('SELECT payment_method, COUNT(*) AS n, COALESCE(SUM(total_fils), 0) AS total, COALESCE(SUM(discount_fils), 0) AS discount,
                                       COALESCE(SUM(vat_fils), 0) AS vat, MAX(id) AS last_id
@@ -129,12 +144,32 @@ function register_session_summary(PDO $db, array $session): array
         $last['sale'] = max($last['sale'], (int) $row['last_id']);
     }
     $statement = $db->prepare("SELECT refund_method, COUNT(*) AS n, COALESCE(SUM(refund_fils), 0) AS total, MAX(id) AS last_id
-                                 FROM return_requests WHERE register_session_id = :id AND status = 'refunded' GROUP BY refund_method");
+                                 FROM return_requests WHERE register_session_id = :id AND status = 'refunded'"
+                                 . ($void_ready ? " AND kind = 'return'" : '') . ' GROUP BY refund_method');
     $statement->execute(['id' => $id]);
     foreach ($statement->fetchAll() as $row) {
         $s[$keys[$row['refund_method']] . '_refunds_fils'] = (int) $row['total'];
         $s['refunds_count'] += (int) $row['n'];
         $last['refund'] = max($last['refund'], (int) $row['last_id']);
+    }
+    // Cancelled sales of this shift: taken off the shift's own sales (by how they were recorded), never paid out
+    if ($void_ready) {
+        $statement = $db->prepare("SELECT s.payment_method, COUNT(*) AS n, COALESCE(SUM(l.total_fils), 0) AS total, COALESCE(SUM(l.discount_fils), 0) AS discount,
+                                          COALESCE(SUM(l.vat_fils), 0) AS vat, MAX(r.id) AS last_id
+                                     FROM return_requests r JOIN sales s ON s.id = r.sale_id JOIN sale_lines l ON l.id = r.sale_line_id
+                                    WHERE r.register_session_id = :id AND r.status = 'refunded' AND r.kind = 'void' AND s.register_session_id = :id
+                                    GROUP BY s.payment_method");
+        $statement->execute(['id' => $id]);
+        foreach ($statement->fetchAll() as $row) {
+            $k = $keys[$row['payment_method']];
+            $s[$k . '_sales_fils'] -= (int) $row['total'];
+            $s['gross_sales_fils'] -= (int) $row['total'];
+            $s['discount_fils'] -= (int) $row['discount'];
+            $s['vat_fils'] -= (int) $row['vat'];
+            $s['voided_sales_fils'] += (int) $row['total'];
+            $s['voided_count'] += (int) $row['n'];
+            $last['refund'] = max($last['refund'], (int) $row['last_id']);
+        }
     }
     $statement = $db->prepare('SELECT kind, COUNT(*) AS n, COALESCE(SUM(amount_fils), 0) AS total, MAX(id) AS last_id
                                  FROM cash_register_movements WHERE session_id = :id GROUP BY kind');

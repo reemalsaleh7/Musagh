@@ -1,0 +1,11 @@
+﻿type,karat,weight_g,cost_bhd,description_ar,description_en,supplier,making_basis,making_value,fees_bhd
+ring,21,4.250,188.699,خاتم ذهب بفص زركون,Gold ring with a zircon stone,مجوهرات النور,,,
+ring,18,3.100,117.977,خاتم ناعم للخطوبة,Slim engagement band,Al Noor Gold,,,
+bracelet,22,15.600,725.619,إسوارة مشغولة يدويًا,Hand-engraved bangle,Al Noor Gold,per_gram,2.500,1.000
+bracelet,21,9.800,435.118,سوار سلسلة كارتير,Cartier link bracelet,Gulf Supplies,,,
+necklace,21,12.400,550.557,عقد بقلادة هلال,Crescent pendant necklace,Gulf Supplies,percent_gold,10,
+necklace,18,6.750,256.884,سلسلة رفيعة,Fine chain necklace,مجوهرات النور,,,
+earrings,22,5.300,246.524,حلق دائري,Hoop earrings,Al Noor Gold,,,
+earrings,18,2.450,93.240,حلق بحجر لؤلؤ,Pearl drop earrings,Gulf Supplies,per_item,15.000,
+خاتم,24,7.000,355.198,خاتم سبيكة ذهب,Gold bar ring,مجوهرات النور,,,
+عقد,22,18.900,879.116,عقد مرصع تقليدي,Traditional studded necklace,Gulf Supplies,,,2.000

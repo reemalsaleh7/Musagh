@@ -10,7 +10,11 @@
  *                   still pick a colour and tolerance and see a preview; "transparent" = nothing to remove.
  * logo_remove_background(): removes ONLY the background connected to the image edge (scan-line flood fill from the
  *                   border): enclosed areas of the same colour (inside letters, details) and similar colours elsewhere in
- *                   the artwork are kept. Edge pixels close to the background colour get a soft partial transparency.
+ *                   the artwork are kept. The edge of the artwork is "unmixed" from the background (colour decontamination):
+ *                   each edge pixel gets the transparency that explains its colour as a mix of the nearby artwork colour and
+ *                   the background, and its colour becomes the artwork colour - so no halo or rim of the old background is
+ *                   left, and anti-aliased lettering keeps its smooth edge. Details whose colour is close to the background
+ *                   stay fully opaque. Faint leftovers of the background are cleared.
  *                   Refused when it would remove almost nothing (< 1%) or almost everything (> 95%: it would damage the logo).
  */
 
@@ -21,6 +25,9 @@ const LOGO_BG_MAX_TOLERANCE = 120;
 const LOGO_BG_MIN_REMOVED = 0.01;
 const LOGO_BG_MAX_REMOVED = 0.95;
 const LOGO_PREVIEW_SIDE = 480;
+const LOGO_BG_MAX_SIDE_SPREAD = 14.0;   // colour distance between the average colours of the four image sides (a gradient is larger)
+const LOGO_EDGE_BAND = 2;               // pixels of artwork edge that are unmixed from the background
+const LOGO_EDGE_SAMPLE = 3;             // radius used to find the nearby artwork colour
 
 function logo_rgb_hex(int $rgb): string
 {
@@ -101,7 +108,37 @@ function logo_border_pixels(GdImage $image): array
     return $pixels;
 }
 
-/** ['state' => simple|complex|transparent, 'color' => '#rrggbb'|null, 'tolerance' => int, 'share' => border share]. */
+/** The largest colour distance between the average colours of the image's four sides (opaque pixels only). */
+function logo_border_side_spread(GdImage $image): float
+{
+    $w = imagesx($image);
+    $h = imagesy($image);
+    $sides = [];
+    foreach ([[true, 0], [true, $h - 1], [false, 0], [false, $w - 1]] as [$row, $at]) {
+        $len = $row ? $w : $h;
+        $step = max(1, (int) floor($len / 400));
+        $sum = [0, 0, 0]; $n = 0;
+        for ($i = 0; $i < $len; $i += $step) {
+            $c = $row ? imagecolorat($image, $i, $at) : imagecolorat($image, $at, $i);
+            if ((($c >> 24) & 127) > 100) {
+                continue;
+            }
+            $sum[0] += ($c >> 16) & 255; $sum[1] += ($c >> 8) & 255; $sum[2] += $c & 255; $n++;
+        }
+        if ($n > 0) {
+            $sides[] = ((int) round($sum[0] / $n) << 16) | ((int) round($sum[1] / $n) << 8) | (int) round($sum[2] / $n);
+        }
+    }
+    $spread = 0.0;
+    foreach ($sides as $i => $a) {
+        foreach (array_slice($sides, $i + 1) as $b) {
+            $spread = max($spread, logo_color_distance($a, $b));
+        }
+    }
+    return $spread;
+}
+
+/** ['state' => simple|complex|transparent, 'color' => '#rrggbb'|null, 'tolerance' => int, 'share' => border share, 'spread' => side spread]. */
 function logo_background_check(GdImage $image): array
 {
     $border = logo_border_pixels($image);
@@ -127,7 +164,11 @@ function logo_background_check(GdImage $image): array
     $colour = ((int) round($sum[0] / $n) << 16) | ((int) round($sum[1] / $n) << 8) | (int) round($sum[2] / $n);
     $close = count(array_filter($opaque, fn ($c) => logo_color_distance($c & 0xFFFFFF, $colour) <= LOGO_BG_DEFAULT_TOLERANCE));
     $share = $close / max(1, count($border));
-    return ['state' => $share >= 0.9 ? 'simple' : 'complex', 'color' => logo_rgb_hex($colour), 'tolerance' => LOGO_BG_DEFAULT_TOLERANCE, 'share' => round($share, 3)];
+    // A gradient (or a photo) can still look like "one colour" at the tolerance: the four sides must also agree
+    $spread = logo_border_side_spread($image);
+    $simple = $share >= 0.9 && $spread <= LOGO_BG_MAX_SIDE_SPREAD;
+    return ['state' => $simple ? 'simple' : 'complex', 'color' => logo_rgb_hex($colour), 'tolerance' => LOGO_BG_DEFAULT_TOLERANCE,
+        'share' => round($share, 3), 'spread' => round($spread, 1)];
 }
 
 /**
@@ -198,30 +239,116 @@ function logo_remove_background(GdImage $image, int $color, int $tolerance): arr
     imagealphablending($image, false);
     imagesavealpha($image, true);
     $clear = imagecolorallocatealpha($image, 0, 0, 0, 127);
-    $soft = [];
     for ($y = 0; $y < $h; $y++) {
         for ($x = 0; $x < $w; $x++) {
             if ($removed[$y * $w + $x] === "\1") {
                 imagesetpixel($image, $x, $y, $clear);
+            }
+        }
+    }
+    logo_unmix_edges($image, $removed, $w, $h, $color, $tolerance);
+    return ['image' => $image, 'removed' => round($share, 3)];
+}
+
+/**
+ * Colour decontamination of the artwork edge next to the removed background ($removed: one byte per pixel, "\1" = removed).
+ * For each edge pixel C (up to LOGO_EDGE_BAND px from the background), F = the average nearby artwork colour that is
+ * clearly not background, B = the background colour. Alpha = how much of F explains C on the line B -> F; the colour
+ * becomes (C - (1 - alpha) B) / alpha, i.e. the artwork colour without the background mixed in (no halo).
+ * When F is itself close to B (a detail in a colour like the background), the pixel is left fully opaque.
+ */
+function logo_unmix_edges(GdImage $image, string $removed, int $w, int $h, int $bg, int $tolerance): void
+{
+    $br = ($bg >> 16) & 255; $bgg = ($bg >> 8) & 255; $bb = $bg & 255;
+    // Pixels kept within LOGO_EDGE_BAND px of the removed background: the edge to unmix
+    $edge = str_repeat("\0", $w * $h);
+    for ($y = 0; $y < $h; $y++) {
+        for ($x = 0; $x < $w; $x++) {
+            if ($removed[$y * $w + $x] !== "\1") {
                 continue;
             }
-            // A soft edge: an artwork pixel next to the removed background, still close to its colour, fades a little
-            $next = ($x > 0 && $removed[$y * $w + $x - 1] === "\1") || ($x < $w - 1 && $removed[$y * $w + $x + 1] === "\1")
-                || ($y > 0 && $removed[($y - 1) * $w + $x] === "\1") || ($y < $h - 1 && $removed[($y + 1) * $w + $x] === "\1");
-            if ($next) {
-                $c = imagecolorat($image, $x, $y);
-                $d = logo_color_distance($c & 0xFFFFFF, $color);
-                if ($d < $tolerance * 2) {
-                    $soft[] = [$x, $y, $c, (int) round(127 * (1 - ($d - $tolerance) / $tolerance) * 0.6)];
+            for ($dy = -LOGO_EDGE_BAND; $dy <= LOGO_EDGE_BAND; $dy++) {
+                $ny = $y + $dy;
+                if ($ny < 0 || $ny >= $h) {
+                    continue;
+                }
+                for ($dx = -LOGO_EDGE_BAND; $dx <= LOGO_EDGE_BAND; $dx++) {
+                    $nx = $x + $dx;
+                    if ($nx >= 0 && $nx < $w && $removed[$ny * $w + $nx] !== "\1") {
+                        $edge[$ny * $w + $nx] = "\1";
+                    }
                 }
             }
         }
     }
-    foreach ($soft as [$x, $y, $c, $alpha]) {
-        $alpha = max(($c >> 24) & 127, min(110, $alpha));
-        imagesetpixel($image, $x, $y, imagecolorallocatealpha($image, ($c >> 16) & 255, ($c >> 8) & 255, $c & 255, $alpha));
+    $core_limit = (1.6 * $tolerance) ** 2;   // "clearly not background"
+    $changes = [];
+    for ($y = 0; $y < $h; $y++) {
+        for ($x = 0; $x < $w; $x++) {
+            if ($edge[$y * $w + $x] !== "\1") {
+                continue;
+            }
+            $c = imagecolorat($image, $x, $y);
+            $a0 = ($c >> 24) & 127;
+            if ($a0 >= 120) {
+                continue;
+            }
+            $cr = ($c >> 16) & 255; $cg = ($c >> 8) & 255; $cb = $c & 255;
+            // F: nearby artwork colour, clearly different from the background
+            $sum = [0, 0, 0]; $n = 0;
+            for ($dy = -LOGO_EDGE_SAMPLE; $dy <= LOGO_EDGE_SAMPLE; $dy++) {
+                $ny = $y + $dy;
+                if ($ny < 0 || $ny >= $h) {
+                    continue;
+                }
+                for ($dx = -LOGO_EDGE_SAMPLE; $dx <= LOGO_EDGE_SAMPLE; $dx++) {
+                    $nx = $x + $dx;
+                    if ($nx < 0 || $nx >= $w || $removed[$ny * $w + $nx] === "\1") {
+                        continue;
+                    }
+                    $q = imagecolorat($image, $nx, $ny);
+                    if ((($q >> 24) & 127) > 40) {
+                        continue;
+                    }
+                    $qr = ($q >> 16) & 255; $qg = ($q >> 8) & 255; $qb = $q & 255;
+                    if (($qr - $br) ** 2 + ($qg - $bgg) ** 2 + ($qb - $bb) ** 2 < $core_limit) {
+                        continue;
+                    }
+                    $sum[0] += $qr; $sum[1] += $qg; $sum[2] += $qb; $n++;
+                }
+            }
+            if ($n === 0) {
+                // No clear artwork nearby: a pixel close to the background is a leftover of it, otherwise it is artwork
+                if (($cr - $br) ** 2 + ($cg - $bgg) ** 2 + ($cb - $bb) ** 2 <= (1.25 * $tolerance) ** 2) {
+                    $changes[] = [$x, $y, 0, 0, 0, 127];
+                }
+                continue;
+            }
+            $fr = $sum[0] / $n; $fg = $sum[1] / $n; $fb = $sum[2] / $n;
+            $vr = $fr - $br; $vg = $fg - $bgg; $vb = $fb - $bb;
+            $len2 = $vr * $vr + $vg * $vg + $vb * $vb;
+            if ($len2 < $core_limit) {
+                continue;   // the artwork looks like the background here: never touched
+            }
+            $alpha = max(0.0, min(1.0, (($cr - $br) * $vr + ($cg - $bgg) * $vg + ($cb - $bb) * $vb) / $len2));
+            if ($alpha >= 0.97) {
+                continue;   // already pure artwork
+            }
+            if ($alpha < 0.08) {
+                $changes[] = [$x, $y, 0, 0, 0, 127];   // a faint leftover of the background
+                continue;
+            }
+            // The colour without the background mixed in (clamped); a very transparent pixel takes the artwork colour
+            $ur = $alpha < 0.2 ? $fr : ($cr - (1 - $alpha) * $br) / $alpha;
+            $ug = $alpha < 0.2 ? $fg : ($cg - (1 - $alpha) * $bgg) / $alpha;
+            $ub = $alpha < 0.2 ? $fb : ($cb - (1 - $alpha) * $bb) / $alpha;
+            $ga = max($a0, (int) round(127 * (1 - $alpha)));
+            $changes[] = [$x, $y, (int) max(0, min(255, round($ur))), (int) max(0, min(255, round($ug))), (int) max(0, min(255, round($ub))), $ga];
+        }
     }
-    return ['image' => $image, 'removed' => round($share, 3)];
+    foreach ($changes as [$x, $y, $r, $g, $b, $a]) {
+        imagesetpixel($image, $x, $y, imagecolorallocatealpha($image, $r, $g, $b, $a));
+    }
 }
 
 /** A small PNG preview (data URL) of a GD image, at most LOGO_PREVIEW_SIDE px on its longer side. */

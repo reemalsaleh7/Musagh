@@ -11,6 +11,19 @@
 
 require_once __DIR__ . '/components.php';
 
+/** Sale line ids of a sale whose record was cancelled (return_requests kind 'void', completed); [] before migration 017. */
+function invoice_voided_line_ids(int $sale_id): array
+{
+    $database = get_database_connection();
+    $ready = $database->query("SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'return_requests' AND column_name = 'kind')")->fetchColumn() === true;
+    if (!$ready) {
+        return [];
+    }
+    $statement = $database->prepare("SELECT sale_line_id FROM return_requests WHERE sale_id = :id AND kind = 'void' AND status = 'refunded'");
+    $statement->execute(['id' => $sale_id]);
+    return array_fill_keys(array_map('intval', $statement->fetchAll(PDO::FETCH_COLUMN)), true);
+}
+
 function render_invoice_sheet(array $sale, array $lines, array $options = []): void
 {
     $payment = match ($sale['payment_method']) { 'cash' => ['نقدًا', 'Cash'], 'card' => ['بطاقة', 'Card'], default => ['تحويل بنكي', 'Bank transfer'] };
@@ -18,6 +31,8 @@ function render_invoice_sheet(array $sale, array $lines, array $options = []): v
     $time = fn (string $value) => escape_html((new DateTimeImmutable($value))->setTimezone(new DateTimeZone('Asia/Bahrain'))->format('Y-m-d H:i'));
     $contact = array_filter([(string) $sale['shop_phone'], (string) $sale['shop_email']], fn ($v) => trim($v) !== '');
     $stamp = $options['stamp'] ?? 'none';
+    // Lines whose sale record was cancelled (an item marked sold by mistake, migration 017): kept, marked "cancelled"
+    $voided = invoice_voided_line_ids((int) $sale['id']);
     ?>
     <article class="panel invoice-document invoice-sheet" aria-label="<?= escape_html(tx('فاتورة ', 'Invoice ') . $sale['invoice_no']) ?>">
       <header class="inv-head">
@@ -71,9 +86,10 @@ function render_invoice_sheet(array $sale, array $lines, array $options = []): v
           </tr></thead>
           <tbody>
             <?php foreach ($lines as $i => $line): ?>
-              <tr>
+              <?php $is_voided = isset($voided[(int) $line['id']]); ?>
+              <tr<?= $is_voided ? ' class="inv-line-voided"' : '' ?>>
                 <td class="inv-num"><?= $i + 1 ?></td>
-                <td><span class="inv-item"><?= bilingual_field($line, 'description') ?></span>
+                <td><span class="inv-item"><?= bilingual_field($line, 'description') ?></span><?= $is_voided ? '<span class="inv-void-badge">' . bilingual('ملغاة', 'Cancelled') . '</span>' : '' ?>
                   <span class="inv-sub"><bdi dir="ltr"><?= escape_html($line['item_code']) ?></bdi> · <?= bilingual('سعر الذهب وقت البيع', 'Gold rate at sale') ?>: <?= escape_html($line['rate_source']) ?>, <bdi dir="ltr"><?= $time($line['rate_fetched_at']) ?></bdi></span></td>
                 <td class="inv-num"><bdi dir="ltr"><?= (int) $line['karat'] ?>K</bdi></td>
                 <td class="inv-num"><bdi dir="ltr" class="num"><?= escape_html(format_mg_as_grams((int) $line['weight_mg'])) ?></bdi></td>

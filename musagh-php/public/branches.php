@@ -228,4 +228,4 @@ render_page_header('الفروع والصلاحيات', 'Branches & Access',
 <?php require __DIR__ . '/../src/views/activation_link_dialog.php'; ?>
 
 <?php
-render_app_end(['/assets/js/password-toggle.js', '/assets/js/branches.js', '/assets/js/branding.js']);
+render_app_end(['/assets/js/password-toggle.js', '/assets/js/branches.js', '/assets/js/logo-editor.js', '/assets/js/branding.js']);

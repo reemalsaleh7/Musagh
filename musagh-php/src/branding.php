@@ -89,6 +89,19 @@ function write_logo_file(string $kind, int $id, string $bytes, string $ext): ?st
     return file_put_contents($folder . '/' . $file_name, $bytes, LOCK_EX) === false ? null : $file_name;
 }
 
+/** The display size chosen in the logo editor (%, 60..140; 100 = standard), from the logo's sidecar. */
+function logo_display_scale(string $file_name): int
+{
+    $scale = read_logo_meta($file_name)['scale'] ?? 100;
+    return is_numeric($scale) ? max(60, min(140, (int) round((float) $scale))) : 100;
+}
+
+/** The CSS custom properties of a resolved logo: its ratio and its display size. */
+function logo_style_css(?array $logo): string
+{
+    return '--logo-ratio: ' . logo_ratio_css($logo) . '; --logo-scale: ' . number_format(($logo['scale'] ?? 100) / 100, 2, '.', '');
+}
+
 /** width / height of a resolved logo for the CSS --logo-ratio (1 when unknown). */
 function logo_ratio_css(?array $logo): string
 {
@@ -109,10 +122,12 @@ function delete_logo_file(?string $file_name, string $kind, ?string $keep = null
         return;
     }
     $meta = read_logo_meta($file_name);
-    // The kept original of a processed logo goes with it (unless it becomes the logo again: "Restore original")
-    if (isset($meta['original']) && $meta['original'] !== $keep && is_logo_file_name($meta['original'], $kind)) {
-        @unlink(get_logo_folder() . '/' . $meta['original']);
-        @unlink(get_logo_folder() . '/' . $meta['original'] . '.json');
+    // The kept original (and an older processed source) of an edited logo go with it, unless one becomes the logo again
+    foreach (['original', 'source'] as $part) {
+        if (isset($meta[$part]) && $meta[$part] !== $keep && $meta[$part] !== $file_name && is_logo_file_name($meta[$part], $kind)) {
+            @unlink(get_logo_folder() . '/' . $meta[$part]);
+            @unlink(get_logo_folder() . '/' . $meta[$part] . '.json');
+        }
     }
     @unlink(get_logo_folder() . '/' . $file_name);
     @unlink(get_logo_folder() . '/' . $file_name . '.json');
@@ -208,7 +223,7 @@ function resolve_logo(int $shop_id, ?int $branch_id): ?array
         if ($branch && is_logo_file_name($branch['logo_path'], 'branch')) {
             return ['kind' => 'branch', 'id' => $branch_id, 'file' => $branch['logo_path'],
                 'url' => '/logo.php?branch=' . $branch_id . '&v=' . substr(md5((string) $branch['logo_path']), 0, 8),
-                'size' => logo_file_size($branch['logo_path'])];
+                'size' => logo_file_size($branch['logo_path']), 'scale' => logo_display_scale($branch['logo_path'])];
         }
     }
     $statement = $database->prepare('SELECT logo_path FROM shops WHERE id = :id');
@@ -216,7 +231,7 @@ function resolve_logo(int $shop_id, ?int $branch_id): ?array
     $path = $statement->fetchColumn();
     if (is_logo_file_name($path === false ? null : $path, 'shop')) {
         return ['kind' => 'shop', 'id' => $shop_id, 'file' => $path, 'url' => '/logo.php?shop=' . $shop_id . '&v=' . substr(md5((string) $path), 0, 8),
-            'size' => logo_file_size($path)];
+            'size' => logo_file_size($path), 'scale' => logo_display_scale($path)];
     }
     return null;
 }
