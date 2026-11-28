@@ -93,7 +93,7 @@ $musagh_tone = $dark_on_frame ? 'burgundy' : 'ivory';
       <div class="sidebar-logo<?= $sidebar_logo ? ' has-shop-logo' : '' ?>">
         <a href="<?= escape_html(get_home_path($account)) ?>" aria-label="<?= escape_html($sidebar_logo && $shop ? tx($shop['name_ar'], $shop['name_en']) : 'Musagh') ?>">
           <?php if ($sidebar_logo): ?>
-            <span class="shop-logo-box" data-logo-visibility style="--logo-ratio: <?= logo_ratio_css($sidebar_logo) ?>"><img src="<?= escape_html($sidebar_logo['url']) ?>" alt="<?= escape_html($shop ? tx($shop['name_ar'], $shop['name_en']) : '') ?>" draggable="false"></span>
+            <span class="shop-logo-box" data-logo-visibility style="<?= logo_style_css($sidebar_logo) ?>"><img src="<?= escape_html($sidebar_logo['url']) ?>" alt="<?= escape_html($shop ? tx($shop['name_ar'], $shop['name_en']) : '') ?>" draggable="false"></span>
           <?php else: ?>
             <img class="logo logo-full" src="/assets/img/brand/musagh-logo_<?= $musagh_tone ?>.png" alt="مُصاغ MUSAGH" draggable="false">
             <img class="logo-symbol" src="/assets/img/brand/musagh-symbol_<?= $musagh_tone ?>.png" alt="مُصاغ" draggable="false">

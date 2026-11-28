@@ -119,7 +119,7 @@ if (isset($_GET['session'])) {
       <section class="panel reg-card reg-wide no-print" aria-labelledby="reg-sales-list-title">
         <h2 class="reg-card-title" id="reg-sales-list-title"><?= icon('receipt-text') ?><?= bilingual('عمليات الوردية', 'Shift transactions') ?></h2>
         <?php if ($tx['refunds'] !== []): ?>
-          <h3 class="reg-sub-title"><?= bilingual('المرتجعات', 'Refunds') ?></h3>
+          <h3 class="reg-sub-title"><?= bilingual('المرتجعات والمبيعات الملغاة', 'Refunds and cancelled sales') ?></h3>
           <div class="table-wrapper"><table class="data-table reg-table">
             <thead><tr><th scope="col"><?= bilingual('الوقت', 'Time') ?></th><th scope="col"><?= bilingual('الفاتورة', 'Invoice') ?></th>
               <th scope="col"><?= bilingual('القطعة', 'Item') ?></th><th scope="col"><?= bilingual('الطريقة', 'Method') ?></th>
@@ -127,7 +127,8 @@ if (isset($_GET['session'])) {
             <tbody>
               <?php foreach ($tx['refunds'] as $r): ?>
                 <tr><td><?= reg_time($r['refunded_at']) ?></td><td class="ltr"><?= escape_html($r['invoice_no']) ?></td><td class="ltr"><?= escape_html($r['item_code']) ?></td>
-                  <td><?= translated('pay.' . $r['refund_method']) ?></td><td><?= reg_money((int) $r['refund_fils']) ?></td>
+                  <?php // A cancelled sale (no money received) is listed here but is not a payout: it is taken off this shift's sales ?>
+                  <td><?= $r['refund_method'] === null ? bilingual('إلغاء بيع (بدون صرف)', 'Sale cancelled (no payout)') : translated('pay.' . $r['refund_method']) ?></td><td><?= reg_money((int) $r['refund_fils']) ?></td>
                   <td class="reg-wrap"><span dir="auto"><?= escape_html($r['reason']) ?></span></td></tr>
               <?php endforeach; ?>
             </tbody>

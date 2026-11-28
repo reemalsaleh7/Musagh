@@ -1,0 +1,5 @@
+﻿type,karat,weight_g,cost_bhd,description_ar,description_en,supplier,making_basis,making_value,fees_bhd
+ساعة,21,5.000,221.999,ساعة يد ذهبية,Gold wrist watch,Al Noor Gold,,,
+ring,14,3.000,120.000,خاتم عيار 14,14K ring,Al Noor Gold,,,
+bracelet,21,-2.500,150.000,إسوارة بوزن سالب,Bracelet with a negative weight,Al Noor Gold,,,
+necklace,22,8.000,,عقد بدون تكلفة,Necklace without a cost,Gulf Supplies,,,

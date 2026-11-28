@@ -250,4 +250,4 @@ render_page_header('الإعدادات', 'Settings');
   </div>
 </div>
 <?php
-render_app_end(['/assets/js/gold-rate.js', '/assets/js/settings.js', '/assets/js/branding.js', '/assets/js/shop-theme.js', '/assets/js/stamp.js', '/assets/js/register-setting.js']);
+render_app_end(['/assets/js/gold-rate.js', '/assets/js/settings.js', '/assets/js/logo-editor.js', '/assets/js/branding.js', '/assets/js/shop-theme.js', '/assets/js/stamp.js', '/assets/js/register-setting.js']);

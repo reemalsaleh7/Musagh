@@ -306,6 +306,7 @@ window.MusaghLogo = (function () {
       dark = info.lums.reduce(function (a, b) { return a + b; }, 0) / info.lums.length < 0.4;
     }
     box.classList.toggle("needs-backing", needs);
+    box.classList.toggle("is-opaque", !info.transparent);   // its own background: shown as a card with soft corners (ui.css)
     if (needs) box.style.setProperty("--logo-backing", dark ? "#ffffff" : "#111827"); else box.style.removeProperty("--logo-backing");
   }
   function refresh() { document.querySelectorAll("[data-logo-visibility]").forEach(check); }

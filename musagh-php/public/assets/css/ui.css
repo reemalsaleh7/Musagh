@@ -564,10 +564,14 @@ body.app-body.sidebar-collapsed .sidebar-logo { padding: 0.5rem; }
    about 176 x 110 px. --logo-ratio (width / height) comes from the server, so the space is reserved before it loads.
    A soft backing hugs the image only when a transparent logo would not be visible on the frame (app-shell.js). */
 body.app-body .shop-logo-box { --logo-w: 176px; --logo-h: 110px; display: flex; align-items: center; justify-content: center; inline-size: 100%; min-inline-size: 0; }
-body.app-body .shop-logo-box img { display: block; inline-size: min(100%, var(--logo-w), calc(var(--logo-h) * var(--logo-ratio, 1))); block-size: auto;
-  aspect-ratio: var(--logo-ratio, auto); max-block-size: var(--logo-h); object-fit: contain; border-radius: 0; background: none; }
+/* --logo-scale: the display size chosen in the logo editor (0.6 - 1.4); width and height scale together (never stretched) */
+body.app-body .shop-logo-box img { display: block; inline-size: min(100%, calc(var(--logo-w) * var(--logo-scale, 1)), calc(var(--logo-h) * var(--logo-scale, 1) * var(--logo-ratio, 1)));
+  block-size: auto; aspect-ratio: var(--logo-ratio, auto); max-block-size: calc(var(--logo-h) * var(--logo-scale, 1)); object-fit: contain; border-radius: 0; background: none; }
 body.app-body .shop-logo-box.needs-backing img { padding: 6px 8px; border-radius: 10px; background-color: var(--logo-backing, #ffffff); box-shadow: 0 1px 3px rgb(17 24 39 / 0.18); }
-body.app-body .sidebar-logo.has-shop-logo { block-size: auto; height: auto; min-block-size: 92px; padding: 0.875rem 0.75rem; }
+/* A logo that keeps its own (opaque) background: shown as a card with soft, even corners instead of a sharp rectangle */
+body.app-body .shop-logo-box.is-opaque img { border-radius: 12px; box-shadow: 0 1px 2px rgb(17 24 39 / 0.12), 0 6px 16px -8px rgb(17 24 39 / 0.35); }
+body.app-body.sidebar-collapsed .shop-logo-box.is-opaque img { border-radius: 8px; }
+body.app-body .sidebar-logo.has-shop-logo { block-size: auto; height: auto; min-block-size: 92px; padding: 1rem 0.875rem; }
 body.app-body.sidebar-collapsed .sidebar-logo.has-shop-logo { min-block-size: 76px; padding: 0.5rem; }
 body.app-body.sidebar-collapsed .sidebar-logo .shop-logo-box { --logo-w: 52px; --logo-h: 52px; }
 body.app-body .logo-preview-strip .shop-logo-box { --logo-w: 176px; --logo-h: 96px; }
@@ -1810,3 +1814,72 @@ body.app-body .rr-notes { margin: 0.5rem 0 0; padding-inline-start: 1.25rem; dis
   body.app-body .rr-table th, body.app-body .rr-table td { padding: 0.25rem 0.375rem; font-size: 0.6875rem; }
   body.app-body #rr-notes summary { list-style: none; }
 }
+
+/* ---------- Logo editor (logo-editor.js): crop, zoom and display size, previewed on the shop colour ---------- */
+body.app-body dialog.logo-editor { inline-size: min(60rem, calc(100vw - 2rem)); max-block-size: calc(100dvh - 2rem); padding: 0; overflow: auto;
+  border: 1px solid var(--admin-line); border-radius: 16px; background-color: #ffffff; color: var(--admin-text); box-shadow: 0 30px 60px -30px rgb(17 24 39 / 0.45); }
+body.app-body dialog.logo-editor::backdrop { background-color: rgb(17 24 39 / 0.5); }
+body.app-body .logo-editor-head { padding: 1.125rem 1.25rem 0.5rem; }
+body.app-body .logo-editor-title { margin: 0; font-size: 1.125rem; font-weight: 700; }
+body.app-body .logo-editor-hint { margin: 0.25rem 0 0; font-size: 0.875rem; color: var(--admin-text-2); }
+body.app-body .logo-editor-body { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(16rem, 1fr); gap: 1.25rem; padding: 0.75rem 1.25rem; }
+/* The stage: the picture moves and zooms under a fixed-proportion frame; outside the frame is dimmed */
+body.app-body .logo-editor-stage { position: relative; block-size: min(26rem, 55dvh); border-radius: 12px; overflow: hidden; touch-action: none;
+  cursor: grab; outline-offset: 2px; user-select: none; }
+body.app-body .logo-editor-stage:active { cursor: grabbing; }
+body.app-body .logo-editor-stage:focus-visible { outline: 2px solid var(--brand, var(--admin-brand)); }
+body.app-body .logo-editor-image { position: absolute; inset-block-start: 0; inset-inline-start: 0; max-inline-size: none; transform-origin: 0 0; pointer-events: none; }
+[dir="rtl"] body.app-body .logo-editor-image, [dir="rtl"] body.app-body .logo-editor-frame { inset-inline-start: auto; left: 0; }
+body.app-body .logo-editor-frame { position: absolute; inset-block-start: 0; left: 0; box-shadow: 0 0 0 9999px rgb(17 24 39 / 0.45);
+  outline: 2px solid #ffffff; outline-offset: -1px; border-radius: 2px; pointer-events: none; }
+body.app-body .logo-editor-handle { position: absolute; inline-size: 16px; block-size: 16px; border-radius: 4px; background-color: #ffffff;
+  border: 2px solid var(--brand, var(--admin-brand)); pointer-events: auto; touch-action: none; }
+body.app-body .logo-editor-handle[data-le-handle="nw"] { top: -8px; left: -8px; cursor: nwse-resize; }
+body.app-body .logo-editor-handle[data-le-handle="ne"] { top: -8px; right: -8px; cursor: nesw-resize; }
+body.app-body .logo-editor-handle[data-le-handle="sw"] { bottom: -8px; left: -8px; cursor: nesw-resize; }
+body.app-body .logo-editor-handle[data-le-handle="se"] { bottom: -8px; right: -8px; cursor: nwse-resize; }
+body.app-body .logo-editor-side { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
+body.app-body .logo-editor-group { margin: 0; padding: 0.625rem 0.75rem; border: 1px solid var(--admin-line); border-radius: 12px; min-width: 0; }
+body.app-body .logo-editor-group legend, body.app-body .logo-editor-legend { padding: 0 0.25rem; margin: 0 0 0.25rem; font-size: 0.875rem; font-weight: 700; }
+body.app-body .logo-editor-shapes { display: flex; gap: 1rem; font-size: 0.9375rem; }
+body.app-body .logo-editor-shapes label { display: inline-flex; align-items: center; gap: 0.375rem; cursor: pointer; }
+body.app-body .logo-editor-size, body.app-body .logo-editor-note { margin: 0.375rem 0 0; font-size: 0.8125rem; color: var(--admin-text-2); }
+body.app-body .logo-editor-size[data-tone="warning"] { color: #b45309; }
+/* Sliders read left to right in both languages: - and smaller on the left, + and larger on the right */
+body.app-body .logo-editor-zoom { display: flex; align-items: center; gap: 0.5rem; direction: ltr; }
+body.app-body .logo-editor-zoom input[type="range"] { flex: 1; min-width: 0; accent-color: var(--brand, var(--admin-brand)); }
+body.app-body .logo-editor-zoom output { min-inline-size: 3.25rem; text-align: center; font-size: 0.875rem; }
+/* The preview: the shop colour, the same box and size rules as the sidebar */
+body.app-body .logo-editor-preview { display: flex; align-items: center; justify-content: center; min-block-size: 9.5rem; padding: 1rem 0.75rem;
+  border-radius: 12px; background-color: var(--brand, var(--admin-brand)); }
+body.app-body .logo-editor-preview .shop-logo-box { --logo-w: 176px; --logo-h: 110px; }
+body.app-body .logo-editor-message { margin: 0 1.25rem; }
+body.app-body .logo-editor-message:empty { display: none; }
+body.app-body .logo-editor-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0.75rem 1.25rem 1.125rem; }
+body.app-body .logo-editor-actions [data-le-restore] { margin-inline-start: auto; }
+@media (max-width: 760px) {
+  body.app-body .logo-editor-body { grid-template-columns: minmax(0, 1fr); }
+  body.app-body .logo-editor-stage { block-size: 18rem; }
+}
+
+/* Return to stock (manager, sold item: item.php) */
+body.app-body .item-return { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; margin-block-start: 1rem; }
+body.app-body .item-return-text { flex: 1; min-width: 16rem; display: grid; gap: 0.375rem; }
+body.app-body .item-return-text p { margin: 0; }
+body.app-body .item-return-kinds { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin: 0 0 0.75rem; padding: 0; border: 0; }
+body.app-body .item-return-kinds label { display: inline-flex; align-items: center; gap: 0.375rem; cursor: pointer; }
+
+/* A sold item (manager): two separate actions, one per row */
+body.app-body .item-return { display: grid; gap: 1rem; }
+body.app-body .item-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; }
+body.app-body .item-action + .item-action { padding-block-start: 1rem; border-block-start: 1px solid var(--admin-line); }
+body.app-body .item-correct-body { display: grid; gap: 0.75rem; }
+body.app-body .item-correct-change { margin: 0; font-weight: 600; }
+/* The linked sale: details read top to bottom */
+body.app-body .item-correct-sale { padding: 0.75rem 0.875rem; border: 1px solid #fcd34d; border-radius: 10px; background-color: #fffbeb; color: #78350f; font-size: 0.9375rem; line-height: 1.7; }
+body.app-body .item-correct-sale p { margin: 0 0 0.375rem; }
+body.app-body .item-correct-sale ul { margin: 0 0 0.5rem; padding-inline-start: 1.25rem; }
+body.app-body .item-correct-confirm { display: flex; align-items: flex-start; gap: 0.5rem; cursor: pointer; }
+body.app-body .inv-line-voided td { color: var(--admin-text-2); text-decoration: line-through; }
+body.app-body .inv-void-badge { display: inline-block; margin-inline-start: 0.375rem; padding: 0 0.375rem; border-radius: 6px; font-size: 0.75rem;
+  text-decoration: none; color: #9a3412; background-color: #ffedd5; }

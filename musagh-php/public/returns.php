@@ -32,6 +32,6 @@ render_page_header('طلبات الإرجاع', 'Return requests');
       <label><input type="checkbox" name="condition_confirmed" required><?= bilingual('أؤكد استلام القطعة والتحقق من حالتها وتوفرها.', 'I confirm physical receipt and verification of the item condition and availability.') ?></label>
       <?php employee_submit('تسجيل رد المبلغ الأصلي', 'Record original-price refund'); ?>
     </form>
-  <?php elseif ($request['status'] === 'refunded'): ?><?= employee_money($request['refund_fils']) ?> · <?= employee_time($request['refunded_at']) ?><?php endif; ?></td>
+  <?php elseif ($request['status'] === 'refunded'): ?><?= ($request['kind'] ?? 'return') === 'void' ? bilingual('أُلغي البيع (بدون صرف)', 'Sale cancelled (no payout)') . ' · ' : '' ?><?= employee_money($request['refund_fils']) ?> · <?= employee_time($request['refunded_at']) ?><?php endif; ?></td>
 </tr><?php endforeach; ?></tbody></table><?php employee_empty($list); employee_pagination($list); ?></section>
 <?php render_app_end(['/assets/js/employee-workflows.js']); ?>

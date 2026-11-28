@@ -14,6 +14,7 @@ require_once __DIR__ . '/../src/shop_settings.php';
 require_once __DIR__ . '/../src/gold_rates.php';
 require_once __DIR__ . '/../src/barcode.php';
 require_once __DIR__ . '/../src/item_price_estimate.php';
+require_once __DIR__ . '/../src/approvals.php';
 
 $account = require_capability_page('view_inventory');
 $item_id = inventory_read_id($_GET['id'] ?? null) ?? 0;
@@ -127,6 +128,110 @@ render_page_header($item['code'], $item['code'], '', '', $header_actions);
 
   <?php render_item_history($history); ?>
 </div>
+<?php
+// A sold item (manager): two separate actions, never mixed.
+//   Correct the item status  - the item is "sold" by mistake (no 72 hours, no refund): src/approvals.php correct_item_status
+//   Customer return          - a real sale the customer brings back (72 hours, refund at the branch): manager_start_return
+$is_sold_manager = $account['role'] === 'manager' && account_can($account, 'approve') && $item['status'] === 'sold';
+$sale_link = $is_sold_manager ? item_open_sale_line(get_database_connection(), (int) $account['shop_id'], (int) $item['id']) : null;
+$return_open = $is_sold_manager ? open_return_for_item((int) $account['shop_id'], (int) $item['id']) : null;
+if ($is_sold_manager): ?>
+<section class="panel item-return" id="item-sold-actions">
+  <div class="item-action">
+    <div class="item-return-text">
+      <h2 class="section-title"><?= bilingual('تصحيح حالة القطعة', 'Correct the item status') ?></h2>
+      <p class="muted-text"><?= bilingual('إذا سُجّلت القطعة «مباعة» بالغلط وهي موجودة في الفرع. ليس مرتجعًا: لا يُرد مبلغ لأحد ولا يوجد حد 72 ساعة.',
+        'If the item is marked "sold" by mistake and it is in the branch. Not a return: no money is paid back to anyone and there is no 72-hour limit.') ?></p>
+    </div>
+    <button type="button" class="button button-primary" id="item-correct-open"><?= icon('pencil') ?><?= bilingual('تصحيح حالة القطعة', 'Correct the item status') ?></button>
+  </div>
+  <?php if ($sale_link !== null): ?>
+  <div class="item-action">
+    <div class="item-return-text">
+      <h2 class="section-title"><?= bilingual('مرتجع من العميل', 'Customer return') ?></h2>
+      <?php if ($return_open !== null && $return_open['status'] === 'approved'): ?>
+        <p class="msg" data-tone="info"><?= bilingual('الإرجاع معتمد وبانتظار أن يُكمل الفرع رد المبلغ من صندوقه ويؤكد حالة القطعة.',
+          'The return is approved and waits for the branch to complete the refund from its register and confirm the item condition.') ?></p>
+      <?php elseif ($return_open !== null): ?>
+        <p class="msg" data-tone="warning"><?= bilingual('طلب الفرع لإرجاع هذه القطعة بانتظار قرارك.', 'The branch asked to return this item: it waits for your decision.') ?>
+          <a href="/approvals.php?type=return"><?= bilingual('قرّر في الموافقات', 'Decide in Approvals') ?></a></p>
+      <?php else: ?>
+        <p class="muted-text"><?= bilingual('بيع حقيقي أرجع العميل قطعته: يُعتمد الإرجاع باسمك، ثم يرد الفرع المبلغ الأصلي من صندوقه ويتحقق من القطعة. خلال 72 ساعة من البيع.',
+          'A real sale whose item the customer brings back: the return is approved in your name, then the branch refunds the original amount from its register and checks the item. Within 72 hours of the sale.') ?></p>
+      <?php endif; ?>
+    </div>
+    <?php if ($return_open === null): ?>
+      <button type="button" class="button button-outline" id="item-return-open"><?= icon('refresh-ccw') ?><?= bilingual('مرتجع من العميل', 'Customer return') ?></button>
+    <?php endif; ?>
+  </div>
+  <?php endif; ?>
+
+  <?php // ---------- Correct the item status ---------- ?>
+  <dialog class="dialog" id="item-correct-dialog" aria-labelledby="item-correct-title">
+    <form id="item-correct-form" data-item-id="<?= (int) $item['id'] ?>" <?= $sale_link !== null ? 'data-sale-line="' . (int) $sale_link['id'] . '"' : '' ?>>
+      <div class="dialog-header"><h2 id="item-correct-title"><?= bilingual('تصحيح حالة القطعة', 'Correct the item status') ?></h2></div>
+      <div class="dialog-body item-correct-body">
+        <p class="item-correct-change"><?= bilingual('الحالة الآن: مباعة ← بعد التصحيح: متاحة', 'Status now: sold → after the correction: available') ?></p>
+        <?php if ($sale_link === null): ?>
+          <p class="msg" data-tone="info"><?= bilingual('لا توجد عملية بيع مرتبطة بهذه القطعة (لا فاتورة). تعود «متاحة» فقط، بدون مرتجع ولا حركة صندوق.',
+            'No sale is linked to this item (no invoice). It only becomes available again: no return, no register movement.') ?></p>
+        <?php else: ?>
+          <div class="item-correct-sale" role="note">
+            <p><strong><?= bilingual('القطعة مرتبطة ببيع مسجّل:', 'The item is linked to a recorded sale:') ?></strong></p>
+            <ul>
+              <li><?= bilingual('الفاتورة: ', 'Invoice: ') ?><bdi dir="ltr"><?= escape_html($sale_link['invoice_no']) ?></bdi></li>
+              <li><?= bilingual('التاريخ: ', 'Date: ') ?><?= format_date_time($sale_link['sold_at']) ?> · <?= bilingual_field(['name_ar' => $sale_link['branch_name_ar'], 'name_en' => $sale_link['branch_name_en']], 'name') ?></li>
+              <li><?= bilingual('المبلغ: ', 'Amount: ') ?><bdi dir="ltr" class="num"><?= format_fils_as_bhd_display((int) $sale_link['total_fils']) ?></bdi> <?= tx('د.ب', 'BHD') ?> · <?= translated('pay.' . $sale_link['payment_method']) ?></li>
+            </ul>
+            <p><?= bilingual('التصحيح هنا يعني إلغاء تسجيل هذا البيع، وليس استردادًا: تبقى الفاتورة في السجل مع علامة «ملغاة»، ويُخصم مبلغها من المبيعات، ولا يُسجَّل أي صرف أو استرداد.',
+              'The correction here cancels this sale record; it is not a refund: the invoice stays in the history marked "cancelled", its amount comes off the sales, and no payout or refund is recorded.') ?></p>
+            <p><?php if ($sale_link['register_session_id'] !== null && $sale_link['shift_status'] === 'open'): ?>
+              <?= bilingual('الصندوق: وردية البيع ما زالت مفتوحة، فيُخصم المبلغ من مبيعاتها ويبقى النقد المتوقع صحيحًا.', 'Register: the sale\'s shift is still open, so the amount comes off its sales and the expected cash stays right.') ?>
+            <?php elseif ($sale_link['register_session_id'] !== null): ?>
+              <?= bilingual('الصندوق: وردية البيع مقفلة، فلا يتغيّر إقفالها (يظهر فرقها كما سُجّل في مراجعة الإقفال).', 'Register: the sale\'s shift is closed, so its closing does not change (its difference stays as recorded in the closing review).') ?>
+            <?php else: ?>
+              <?= bilingual('الصندوق: لم يُسجَّل البيع في وردية صندوق، فلا يتغيّر شيء فيه.', 'Register: the sale was not recorded in a register shift, so nothing changes there.') ?>
+            <?php endif; ?></p>
+            <p class="small-text"><?= bilingual('إذا كان البيع حقيقيًا وأرجع العميل القطعة، استخدم «مرتجع من العميل» بدلًا من التصحيح.',
+              'If the sale was real and the customer brought the item back, use "Customer return" instead.') ?></p>
+          </div>
+          <?php if (!sale_void_ready()): ?>
+            <p class="msg" data-tone="error"><?= bilingual('إلغاء تسجيل بيع غير مفعّل بعد على هذا الخادم (يحتاج تحديث قاعدة البيانات 017).', 'Cancelling a sale record is not enabled on this server yet (database update 017 is needed).') ?></p>
+          <?php elseif ($return_open !== null): ?>
+            <p class="msg" data-tone="error"><?= bilingual('لهذا البيع طلب إرجاع مفتوح: أنهِه أو ارفضه أولًا.', 'This sale has an open return request: finish or reject it first.') ?></p>
+          <?php endif; ?>
+        <?php endif; ?>
+        <label class="item-correct-confirm"><input type="checkbox" name="confirmed_present" required>
+          <?= bilingual('تأكدتُ أن القطعة موجودة فعليًا في ', 'I confirmed the item is physically in ') ?><strong><?= bilingual_field($item, 'branch_name') ?></strong></label>
+        <label class="form-label" for="item-correct-reason"><?= bilingual('السبب (اختياري)', 'Reason (optional)') ?></label>
+        <textarea class="input" id="item-correct-reason" name="reason" maxlength="500" rows="3"></textarea>
+      </div>
+      <p class="field-error" data-correct-error role="alert"></p>
+      <div class="dialog-footer"><button type="button" class="button button-outline" id="item-correct-cancel"><?= translated('common.cancel') ?></button>
+        <button type="submit" class="button button-primary" <?= $sale_link !== null && (!sale_void_ready() || $return_open !== null) ? 'disabled' : '' ?>>
+          <?= $sale_link === null ? bilingual('إرجاعها «متاحة»', 'Make it available') : bilingual('إلغاء تسجيل البيع وإرجاعها «متاحة»', 'Cancel the sale record and make it available') ?></button></div>
+    </form>
+  </dialog>
+
+  <?php // ---------- Customer return (a real sale) ---------- ?>
+  <?php if ($sale_link !== null && $return_open === null): ?>
+  <dialog class="dialog" id="item-return-dialog" aria-labelledby="item-return-title">
+    <form id="item-return-form" data-item-id="<?= (int) $item['id'] ?>">
+      <div class="dialog-header"><h2 id="item-return-title"><?= bilingual('مرتجع من العميل', 'Customer return') ?></h2></div>
+      <div class="dialog-body">
+        <p class="muted-text small-text"><?= bilingual('يرد الفرع المبلغ الأصلي للعميل من صندوقه ويتحقق من القطعة، فتعود متاحة (أو للفحص).',
+          'The branch refunds the original amount to the customer from its register and checks the item, which becomes available (or goes to inspection).') ?></p>
+        <label class="form-label" for="item-return-reason"><?= bilingual('سبب الإرجاع (مطلوب)', 'Return reason (required)') ?></label>
+        <textarea class="input" id="item-return-reason" name="reason" maxlength="500" rows="3" required></textarea>
+      </div>
+      <p class="field-error" data-return-error role="alert"></p>
+      <div class="dialog-footer"><button type="button" class="button button-outline" id="item-return-cancel"><?= translated('common.cancel') ?></button>
+        <button type="submit" class="button button-primary"><?= bilingual('اعتماد الإرجاع', 'Approve the return') ?></button></div>
+    </form>
+  </dialog>
+  <?php endif; ?>
+</section>
+<?php endif; ?>
 <?php if ($account['role'] === 'branch' && account_can($account, 'register_inventory') && in_array($item['status'], ['available', 'archived'], true)): ?>
 <section class="panel">
     <button type="button" class="button button-outline" id="item-archive-open"><?= $item['status'] === 'archived'

@@ -5,9 +5,12 @@
  * after the server saved it; the page then reloads so the sidebar shows the new logo. On an error nothing changes.
  * Empty margins: the server checks the stored logo (transparent margins, or a white page around it); when found, a
  * before / after preview is offered. Only "Remove the margins" changes the logo (the server computes the cut again).
+ * Choosing a file opens the logo editor first (logo-editor.js: crop, zoom, display size); nothing is uploaded before Save.
+ * "Edit logo" opens the kept original with the saved crop and size. The original is never replaced: crop and background
+ * removal are separate versions built from it, each can be undone ("Undo the background removal", "Restore the original logo").
  */
 (function () {
-  const TYPES = ["image/png", "image/jpeg", "image/webp"];
+  const TYPES = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
   const MAX_BYTES = 10 * 1024 * 1024;
   const FLASH_KEY = "musagh_logo_flash";
 
@@ -30,7 +33,10 @@
       NOTHING_TO_TRIM: ["لا توجد هوامش فارغة لإزالتها.", "There are no empty margins to remove."],
       NOTHING_TO_REMOVE: ["لا توجد خلفية متصلة بهذا اللون حول الشعار. اختر لونًا آخر أو زد درجة التسامح.", "No background of this colour around the logo. Pick another colour or raise the tolerance."],
       BACKGROUND_WOULD_DAMAGE: ["بهذا اللون والتسامح ستُزال معظم الصورة، فلم يُطبّق شيء حفاظًا على الشعار. خفّض درجة التسامح.", "With this colour and tolerance most of the picture would be removed, so nothing was applied to protect the logo. Lower the tolerance."],
-      NOTHING_TO_RESTORE: ["لا يوجد شعار أصلي محفوظ لاستعادته.", "There is no kept original logo to restore."],
+      NOTHING_TO_RESTORE: ["الشعار المعروض هو الأصل، لا يوجد ما يُستعاد.", "The logo shown is the original: there is nothing to restore."],
+      LOGO_CROP: ["إطار القص غير صالح. افتح المحرّر وحدّد جزءًا من الصورة.", "The crop frame is not valid. Open the editor and select a part of the picture."],
+      BACKGROUND_COMPLEX: ["خلفية الشعار متدرجة أو متعددة الألوان، ولا يمكن فصلها بدقة دون تشويه الحروف أو الزخارف. الأفضل رفع الشعار بصيغة PNG بخلفية شفافة أو SVG جاهز.",
+        "The logo background is a gradient or has several colours, so it cannot be separated precisely without spoiling the lettering or ornaments. Upload the logo as a PNG with a transparent background, or a ready SVG."],
     }[code] || [errorMessage(code), errorMessage(code)];
   }
   async function send(control, action, file, extra) {
@@ -56,8 +62,14 @@
                                              : ["أُزيل شعار المحل.", "The shop logo was removed."])
       : action === "trim" ? ["أُزيلت الهوامش الفارغة حول الشعار.", "The empty margins around the logo were removed."]
       : action === "bg_remove" ? ["حُفظت نسخة شفافة من الشعار. الأصل محفوظ ويمكن استعادته، وألوان المحل لم تتغير.", "A transparent version of the logo was saved. The original is kept and can be restored; the shop colours did not change."]
-      : action === "bg_restore" ? ["استُعيد الشعار الأصلي.", "The original logo was restored."]
-      : ["تم حفظ الشعار.", "The logo was saved."];
+      : action === "bg_restore" ? ["أُلغيت إزالة الخلفية، والقص كما هو.", "The background removal was undone; the crop stays."]
+      : action === "restore_original" ? ["استُعيد الشعار الأصلي كما رُفع.", "The original logo was restored as uploaded."]
+      : action === "edit" ? ["حُفظ القص وحجم الظهور. الأصل محفوظ ويمكن تعديله مرة أخرى.", "The crop and display size were saved. The original is kept and can be edited again."]
+      : ["تم حفظ الشعار. الأصل محفوظ ويمكن تعديله مرة أخرى.", "The logo was saved. The original is kept and can be edited again."];
+    if (result.data && result.data.crop_error) {
+      const [ar, en] = why(result.data.crop_error);
+      done[0] += " لم يُطبّق القص: " + ar; done[1] += " The crop was not applied: " + en;
+    }
     const image = result.data && result.data.image;
     if (image && image.resized) {
       done[0] += ` صُغّر تلقائيًا من ${image.original_width}×${image.original_height} إلى ${image.width}×${image.height} بكسل دون قص.`;
@@ -78,8 +90,22 @@
       if (!file) return;
       if (!TYPES.includes(file.type)) { const [ar, en] = why("LOGO_TYPE"); say(control, "error", ar, en); return; }
       if (file.size > MAX_BYTES) { const [ar, en] = why("LOGO_TOO_LARGE"); say(control, "error", ar, en); return; }
-      send(control, "upload", file);
+      // The editor first: nothing is uploaded until Save (an SVG is turned into a PNG there)
+      if (window.MusaghLogoEditor) {
+        window.MusaghLogoEditor.open({ file: file, onSave: function (edited, extra) { send(control, "upload", edited, extra); } });
+      } else if (file.type !== "image/svg+xml") {
+        send(control, "upload", file);
+      }
     });
+    const edit = control.querySelector("[data-logo-edit]");
+    if (edit) edit.addEventListener("click", async function () {
+      const info = await bgPost(control, "edit_info");
+      if (!info.ok || !window.MusaghLogoEditor) { const [ar, en] = why(info.data && info.data.error); say(control, "error", ar, en); return; }
+      window.MusaghLogoEditor.open({ url: info.data.original_url, crop: info.data.crop, scale: info.data.scale,
+        onSave: function (_file, extra) { send(control, "edit", null, extra); } });
+    });
+    const original = control.querySelector("[data-logo-original]");
+    if (original) original.addEventListener("click", function () { send(control, "restore_original", null); });
     control.querySelector("[data-logo-remove]").addEventListener("click", function () {
       send(control, "remove", null);
     });
@@ -161,6 +187,8 @@
       return;
     }
     after.src = result.data.preview;
+    const onBrand = box.querySelector("[data-bg-after-brand] img");
+    if (onBrand) onBrand.src = result.data.preview;
     const pct = Math.round(result.data.removed * 100);
     say(control, "info", "المعاينة: ستُزال " + pct + "% من الصورة (الخلفية المتصلة بالحواف فقط). لم يُحفظ شيء بعد.",
       "Preview: " + pct + "% of the picture would be removed (only the background connected to the edges). Nothing is saved yet.");
@@ -175,7 +203,8 @@
     if (!result.ok) return;
     const check = result.data.background;
     const open = control.querySelector("[data-bg-open]"), restore = control.querySelector("[data-bg-restore]");
-    restore.hidden = !result.data.can_restore;
+    restore.hidden = !result.data.removed;
+    if (result.data.removed) return;             // already removed: it can be undone, not offered again
     if (check.state === "transparent") return;   // nothing around the logo to remove
     box.querySelector("[data-bg-before] img").src = url;
     box.querySelector("[data-bg-color]").value = check.color;
@@ -191,10 +220,10 @@
       if (dismissed) { open.hidden = false; return; }
       show();
     } else {
-      bgText(box, "الخلفية ليست لونًا واحدًا (صورة أو تدرج)، فالإزالة التلقائية غير مناسبة. يمكنك اختيار لون الخلفية ودرجة التسامح ومعاينة النتيجة قبل الحفظ.",
-        "The background is not a single colour (a photo or a gradient), so automatic removal is not suitable. You can pick the background colour and tolerance and preview the result before saving.");
-      box.querySelector("[data-bg-controls]").hidden = false;
-      open.hidden = false;
+      // A gradient or a photo: never offer a distorted result; a transparent PNG or an SVG is the better upload
+      const [ar, en] = why("BACKGROUND_COMPLEX");
+      say(control, "info", ar, en);
+      open.hidden = true;
     }
   }
   document.querySelectorAll("[data-logo-control]").forEach(function (control) {
@@ -213,6 +242,12 @@
       try { localStorage.setItem(BG_DISMISS_KEY, control.querySelector("[data-logo-preview] img").getAttribute("src") || ""); } catch { /* asked again */ }
     });
     control.querySelector("[data-bg-restore]").addEventListener("click", () => send(control, "bg_restore", null));
+  });
+  // "Restore the original logo": only when the shown logo is an edited version of it
+  document.querySelectorAll("[data-logo-control][data-has-own='1']").forEach(async function (control) {
+    const info = await bgPost(control, "edit_info");
+    const button = control.querySelector("[data-logo-original]");
+    if (button && info.ok) button.hidden = !info.data.edited;
   });
   // Background check: the shop logo on Settings, and a branch logo right after it was uploaded
   document.querySelectorAll("[data-logo-control][data-has-own='1']").forEach(function (control) {

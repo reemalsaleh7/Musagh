@@ -552,6 +552,7 @@ function get_display_state(string $token, int $since): array
     $names = [
         'shop'   => ['name_ar' => $display['shop_name_ar'], 'name_en' => $display['shop_name_en']],
         'branch' => ['name_ar' => $display['branch_name_ar'], 'name_en' => $display['branch_name_en']],
+        'theme'  => customer_display_theme((int) $display['shop_id']),
     ];
     if ((float) $display['seconds_since_cashier'] > CASHIER_HEARTBEAT_TIMEOUT_SECONDS) {
         return ['status' => 'cashier_offline'] + $names;   // Never show an old quotation as current
@@ -635,6 +636,28 @@ function get_customer_display_photo(string $token, string $ref): ?array
     }
     $bytes = remove_image_metadata((string) file_get_contents($path), $type);
     return $bytes === null ? null : ['bytes' => $bytes, 'type' => $type];
+}
+
+/**
+ * The display's colours: the shop's saved theme (Settings -> Shop identity), else Musagh's. The same readable values the
+ * app itself uses (src/theme.php): brand, text on the brand, "ink" (the brand made readable on light backgrounds),
+ * a soft tint, and the accent (used for thin lines and ornaments only, never for text).
+ */
+function customer_display_theme(int $shop_id): array
+{
+    require_once __DIR__ . '/theme.php';
+    $theme = get_shop_theme($shop_id);
+    $tokens = $theme === null ? [] : theme_tokens($theme['primary'], $theme['accent']);
+    if ($tokens === []) {
+        $tokens = theme_tokens(MUSAGH_BRAND, MUSAGH_ACCENT);
+    }
+    return [
+        'brand'    => $tokens['--brand'] ?? MUSAGH_BRAND,
+        'on_brand' => $tokens['--on-brand'] ?? '#ffffff',
+        'ink'      => $tokens['--brand-ink'] ?? MUSAGH_BRAND,
+        'soft'     => $tokens['--brand-soft'] ?? '#f6eeee',
+        'accent'   => $tokens['--accent-color'] ?? MUSAGH_ACCENT,
+    ];
 }
 
 /**

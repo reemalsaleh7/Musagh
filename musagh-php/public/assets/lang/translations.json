@@ -1363,6 +1363,18 @@
         "رد مبلغ القطعة",
         "Item refunded"
     ],
+    "activity.sale_voided": [
+        "إلغاء تسجيل بيع بالخطأ",
+        "Sale recorded by mistake cancelled"
+    ],
+    "activity.item_status_corrected": [
+        "تصحيح حالة القطعة",
+        "Item status corrected"
+    ],
+    "err.VOID_UNAVAILABLE": [
+        "إلغاء البيع بدون رد مبلغ غير مفعّل بعد على هذا الخادم (يحتاج تحديث قاعدة البيانات 017).",
+        "Cancelling a sale without a refund is not enabled on this server yet (database update 017 is needed)."
+    ],
     "nav.plans": [
         "الباقات والأسعار",
         "Plans & prices"

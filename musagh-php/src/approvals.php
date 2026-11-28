@@ -26,6 +26,7 @@ require_once __DIR__ . '/notifications.php';
 require_once __DIR__ . '/database.php';
 require_once __DIR__ . '/activity.php';
 require_once __DIR__ . '/money.php';
+require_once __DIR__ . '/cash_register.php';   // sale_void_ready(), the shifts
 
 const APPROVAL_TYPES = ['discount', 'return', 'transfer', 'inspection'];
 const APPROVAL_STATUS_FILTERS = ['pending', 'decided', 'all'];
@@ -496,6 +497,181 @@ function release_inspected_item(array $manager, int $item_id, string $note): arr
         log_activity(['branch_id' => (int) $item['branch_id']] + $manager, 'item_released', 'item', (string) $item_id,
             $item['code'] . ' · ' . $note);
         return ['id' => $item_id, 'status' => 'available'];
+    });
+}
+
+/* ---------- Customer return, started by the manager from a sold item ---------- */
+
+/** The return request of the item's last sale that is still open (pending / approved), or null. */
+function open_return_for_item(int $shop_id, int $item_id): ?array
+{
+    $statement = get_database_connection()->prepare(
+        "SELECT r.id, r.status, r.reason, r.requested_at, r.decided_at, r.branch_id FROM return_requests r
+          WHERE r.shop_id = :shop AND r.item_id = :item AND r.status IN ('pending', 'approved') ORDER BY r.id DESC LIMIT 1");
+    $statement->execute(['shop' => $shop_id, 'item' => $item_id]);
+    return $statement->fetch() ?: null;
+}
+
+/**
+ * A CUSTOMER RETURN of a sold item, started by the manager through the existing return path: the customer brings the
+ * item back and the original amount is refunded (a real payout). The request is created already approved by this
+ * manager with the reason; the sale's branch completes it (returns.php: refund from its open register, item condition;
+ * a good item becomes available, any other goes to inspection). Same rules as a branch request: one open or completed
+ * return per sold line, within 72 hours of the sale, the branch active. Logged and notified to the branch.
+ * (An item marked sold BY MISTAKE is not a return: see "Correct the item status" below.)
+ */
+function manager_start_return(array $manager, int $item_id, string $reason): array
+{
+    if ($reason === '') {
+        throw new ApprovalError('REASON_REQUIRED', 422);
+    }
+    $result = run_approval_transaction(function (PDO $database) use ($manager, $item_id, $reason) {
+        $item = lock_shop_row($database, 'SELECT i.* FROM items i WHERE i.id = :id AND i.shop_id = :shop_id FOR UPDATE OF i', $item_id, (int) $manager['shop_id']);
+        if ($item['status'] !== 'sold') {
+            throw new ApprovalError('ITEM_NOT_SOLD', 409);
+        }
+        $line = item_open_sale_line($database, (int) $manager['shop_id'], $item_id, true);
+        if ($line === null) {
+            throw new ApprovalError('NO_SALE_LINKED', 409);   // nothing was sold: correct the status instead
+        }
+        $statement = $database->prepare("SELECT status FROM return_requests WHERE sale_line_id = :line AND status IN ('pending', 'approved', 'refunded')");
+        $statement->execute(['line' => $line['id']]);
+        $existing = $statement->fetchColumn();
+        if ($existing === 'pending') {
+            throw new ApprovalError('RETURN_PENDING', 409);     // the branch already asked: decide it in Approvals
+        }
+        if ($existing !== false) {
+            throw new ApprovalError('RETURN_EXISTS', 409);
+        }
+        if (!$line['in_window']) {
+            throw new ApprovalError('RETURN_WINDOW_EXPIRED', 409);
+        }
+        if (!$line['branch_is_active']) {
+            throw new ApprovalError('BRANCH_INACTIVE', 409);
+        }
+        $text = 'مرتجع من العميل / Customer return: ' . $reason;
+        $statement = $database->prepare(
+            "INSERT INTO return_requests (shop_id, branch_id, sale_id, sale_line_id, item_id, reason, paid_fils, status,
+                    requested_by, decided_by, decided_at, decision_reason)
+             VALUES (:shop, :branch, :sale, :line, :item, :reason, :paid, 'approved', :by, :by, now(), :decision) RETURNING id");
+        $statement->execute(['shop' => $manager['shop_id'], 'branch' => $line['branch_id'], 'sale' => $line['sale_id'], 'line' => $line['id'],
+            'item' => $item_id, 'reason' => $text, 'paid' => $line['total_fils'], 'by' => $manager['id'],
+            'decision' => 'بدأه المدير من تفاصيل القطعة / Started by the manager from the item details · ' . $reason]);
+        $request_id = (int) $statement->fetchColumn();
+        $context = ['branch_id' => (int) $line['branch_id']] + $manager;
+        log_activity($context, 'item_return_requested', 'item', (string) $item_id, $item['code']);   // the item's history
+        log_activity($context, 'return_requested', 'return', (string) $request_id, $line['invoice_no'] . ' · ' . $line['item_code'] . ' · ' . $text);
+        log_activity($context, 'return_approved', 'return', (string) $request_id, $line['invoice_no'] . ' · ' . $line['item_code'] . ' · ' . $reason);
+        return ['id' => $request_id, 'status' => 'approved', 'branch_id' => (int) $line['branch_id'],
+            'invoice_no' => $line['invoice_no'], 'item_code' => $line['item_code'], 'paid_fils' => (int) $line['total_fils']];
+    });
+    // The sale's branch completes it: its sellers are told (after the commit)
+    $sellers = get_database_connection()->prepare(
+        "SELECT id FROM accounts WHERE shop_id = :shop AND branch_id = :branch AND role = 'branch' AND status = 'active' AND can_sell");
+    $sellers->execute(['shop' => $manager['shop_id'], 'branch' => $result['branch_id']]);
+    foreach ($sellers->fetchAll(PDO::FETCH_COLUMN) as $seller) {
+        notify_account((int) $seller, (int) $manager['shop_id'], 'approval_decision', 'return', $result['id'],
+            ['إرجاع معتمد #' . $result['id'] . ': أكمل رد المبلغ', 'Approved return #' . $result['id'] . ': complete the refund'],
+            $result['invoice_no'] . ' · ' . $result['item_code'], '/returns.php#return-' . $result['id'], 'manager_return:' . $result['id']);
+    }
+    return $result;
+}
+
+/* ---------- Correct the item status: an item marked "sold" by mistake (not a customer return) ---------- */
+
+/**
+ * The item's last sale line that is still in force (no completed return or cancellation of it), with its sale, or null.
+ * in_window: within the 72 hours of the return policy (used by returns only, never by the status correction).
+ */
+function item_open_sale_line(PDO $database, int $shop_id, int $item_id, bool $lock = false): ?array
+{
+    $statement = $database->prepare(
+        "SELECT l.id, l.sale_id, l.total_fils, l.item_code, s.invoice_no, s.branch_id, s.created_at AS sold_at, s.payment_method,
+                s.register_session_id, b.is_active AS branch_is_active, b.name_ar AS branch_name_ar, b.name_en AS branch_name_en,
+                s.created_at + interval '72 hours' >= clock_timestamp() AS in_window,
+                rs.status AS shift_status
+           FROM sale_lines l JOIN sales s ON s.id = l.sale_id JOIN branches b ON b.id = s.branch_id
+           LEFT JOIN cash_register_sessions rs ON rs.id = s.register_session_id
+          WHERE l.item_id = :item AND s.shop_id = :shop
+            AND NOT EXISTS (SELECT 1 FROM return_requests r WHERE r.sale_line_id = l.id AND r.status = 'refunded')
+          ORDER BY s.created_at DESC, l.id DESC LIMIT 1" . ($lock ? ' FOR UPDATE OF l' : ''));
+    $statement->execute(['item' => $item_id, 'shop' => $shop_id]);
+    $line = $statement->fetch();
+    return $line ?: null;
+}
+
+/**
+ * Corrects an item that is "sold" by mistake (manager only, reason optional, no 72-hour limit), after the manager
+ * confirmed the item is physically in its branch. Two cases, never mixed:
+ *   - no sale in force for the item (it was never really sold): it becomes available again. Nothing else changes:
+ *     no return, no refund, no register movement.
+ *   - a sale (invoice) in force: only by cancelling that sale record (the line in $sale_line_id must be the one shown to
+ *     the manager). It is NOT a refund and no money is assumed to go back to anyone: a cancellation row (kind 'void',
+ *     migration 017) takes the line off the sales; the invoice stays in the history, marked as cancelled. Register:
+ *       sale in a shift that is still OPEN  -> taken off that shift's sales (expected cash right, no payout recorded);
+ *       sale in a CLOSED shift or no shift  -> the register is not touched (a closed shift's count and review stay as
+ *                                              recorded; its difference is explained in the closing review).
+ *     A return or cancellation already waiting for the line must be finished (or rejected) first.
+ * The old and new status, the reason (when given) and (for a sale) the invoice are written to the activity log.
+ */
+function correct_item_status(array $manager, int $item_id, string $reason, bool $confirmed_present, ?int $sale_line_id): array
+{
+    $note = $reason === '' ? '' : ' · ' . $reason;   // the reason is optional
+    if (!$confirmed_present) {
+        throw new ApprovalError('PRESENCE_NOT_CONFIRMED', 422);
+    }
+    return run_approval_transaction(function (PDO $database) use ($manager, $item_id, $reason, $note, $sale_line_id) {
+        $item = lock_shop_row($database,
+            'SELECT i.*, b.is_active AS branch_is_active FROM items i JOIN branches b ON b.id = i.branch_id
+              WHERE i.id = :id AND i.shop_id = :shop_id FOR UPDATE OF i', $item_id, (int) $manager['shop_id']);
+        if ($item['status'] !== 'sold') {
+            throw new ApprovalError('ITEM_NOT_SOLD', 409);
+        }
+        if (!$item['branch_is_active']) {
+            throw new ApprovalError('BRANCH_INACTIVE', 409);
+        }
+        $line = item_open_sale_line($database, (int) $manager['shop_id'], $item_id, true);
+        $context = ['branch_id' => (int) $item['branch_id']] + $manager;
+        if ($line === null) {
+            if ($sale_line_id !== null) {
+                throw new ApprovalError('SALE_CHANGED', 409);   // the page showed a sale that is no longer in force
+            }
+            update_exactly_one($database, "UPDATE items SET status = 'available' WHERE id = :id AND status = 'sold'", ['id' => $item_id]);
+            log_activity($context, 'item_status_corrected', 'item', (string) $item_id, $item['code'] . ' · sold → available' . $note);
+            return ['id' => $item_id, 'status' => 'available', 'sale_cancelled' => false];
+        }
+        // A sale in force: cancel that sale record (never just change the status)
+        if ($sale_line_id === null || $sale_line_id !== (int) $line['id']) {
+            throw new ApprovalError('SALE_LINKED', 409);
+        }
+        if (!sale_void_ready()) {
+            throw new ApprovalError('VOID_UNAVAILABLE', 503);   // migration 017 not applied yet
+        }
+        $statement = $database->prepare("SELECT status FROM return_requests WHERE sale_line_id = :line AND status IN ('pending', 'approved') FOR UPDATE");
+        $statement->execute(['line' => $line['id']]);
+        if ($statement->fetchColumn() !== false) {
+            throw new ApprovalError('RETURN_PENDING', 409);
+        }
+        $open_shift = $line['register_session_id'] !== null && $line['shift_status'] === 'open';
+        $text = 'تصحيح حالة القطعة: إلغاء تسجيل بيع بالخطأ / Item status correction: sale recorded by mistake cancelled' . ($reason === '' ? '' : ': ' . $reason);
+        $statement = $database->prepare(
+            "INSERT INTO return_requests (shop_id, branch_id, sale_id, sale_line_id, item_id, reason, paid_fils, status, kind,
+                    requested_by, decided_by, decided_at, decision_reason, refund_fils, refund_method, item_condition, restocked,
+                    refunded_by, refunded_at, register_session_id)
+             VALUES (:shop, :branch, :sale, :line, :item, :reason, :paid, 'refunded', 'void',
+                    :by, :by, now(), :decision, :paid, NULL, 'good', TRUE, :by, now(), :session) RETURNING id");
+        $statement->execute(['shop' => $manager['shop_id'], 'branch' => $line['branch_id'], 'sale' => $line['sale_id'], 'line' => $line['id'],
+            'item' => $item_id, 'reason' => $text, 'paid' => $line['total_fils'], 'by' => $manager['id'],
+            'decision' => 'تأكد المدير من وجود القطعة في الفرع / The manager confirmed the item is in the branch',
+            'session' => $open_shift ? (int) $line['register_session_id'] : null]);
+        $void_id = (int) $statement->fetchColumn();
+        update_exactly_one($database, "UPDATE items SET status = 'available' WHERE id = :id AND status = 'sold'", ['id' => $item_id]);
+        log_activity($context, 'item_status_corrected', 'item', (string) $item_id,
+            $item['code'] . ' · sold → available · ' . $line['invoice_no'] . $note);
+        log_activity(['branch_id' => (int) $line['branch_id']] + $manager, 'sale_voided', 'return', (string) $void_id,
+            $line['invoice_no'] . ' · ' . $line['item_code'] . ' · ' . ($open_shift ? 'open shift' : 'register not changed') . $note);
+        return ['id' => $item_id, 'status' => 'available', 'sale_cancelled' => true, 'invoice_no' => $line['invoice_no'],
+            'register' => $open_shift ? 'open_shift' : 'not_changed', 'cancelled_fils' => (int) $line['total_fils']];
     });
 }
 

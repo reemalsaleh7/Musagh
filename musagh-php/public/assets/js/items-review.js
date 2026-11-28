@@ -101,7 +101,12 @@ function createFieldCell(field, values) {
     control = createTypeSelect(values.type);
   } else if (field === "karat") {
     const options = reviewConfig.karats.map(function (karat) { return { value: String(karat), text: karat + "K" }; });
-    control = createSelect(field, options, values.karat ? String(values.karat).replace(/k$/i, "") : "", ["—", "—"]);
+    const given = values.karat ? String(values.karat).trim().replace(/k$/i, "") : "";
+    // A karat from the file that is not supported (e.g. 14) stays visible, marked, so the row says what is wrong with it
+    if (given !== "" && !options.some(function (option) { return option.value === given; })) {
+      options.push({ value: given, label: [given + "K — غير مدعوم", given + "K — not supported"] });
+    }
+    control = createSelect(field, options, given, ["—", "—"]);
   } else if (field === "making_basis") {
     const options = Object.keys(reviewConfig.bases).map(function (key) { return { value: key, label: reviewConfig.bases[key] }; });
     control = createSelect(field, options, values.making_basis, ["افتراضي المحل", "Shop default"]);
@@ -230,16 +235,26 @@ function showRowMessages(rowErrors, rowWarnings) {
     if (!row) return;
     row.classList.add("row-has-error");
     const fieldErrors = rowErrors[index];
+    // A karat that is not one of the supported ones gets its own message (not "choose a value" / "required")
+    const message = function (field) {
+      const control = row.querySelector("[name='" + field + "']");
+      if (field === "karat" && fieldErrors[field] === "invalid_choice" && control && control.value !== "") {
+        const list = reviewConfig.karats.join("، "), listEn = reviewConfig.karats.join(", ");
+        return tx("عيار غير مدعوم (" + control.value + "K). العيارات المقبولة: " + list + ".",
+          "Karat not supported (" + control.value + "K). Supported karats: " + listEn + ".");
+      }
+      return t("field." + fieldErrors[field]);
+    };
     Object.keys(fieldErrors).forEach(function (field) {
       const control = row.querySelector("[name='" + field + "']");
       if (control) {
         control.setAttribute("aria-invalid", "true");
-        control.title = t("field." + fieldErrors[field]);
+        control.title = message(field);
       }
     });
     addRowMessageLine(row, Object.keys(fieldErrors).map(function (field) {
       const name = FIELD_NAMES[field] || [field, field];
-      return tx(name[0], name[1]) + ": " + t("field." + fieldErrors[field]);
+      return tx(name[0], name[1]) + ": " + message(field);
     }).join(" · "), "row-errors-line");
   });
   Object.keys(rowWarnings || {}).forEach(function (index) {

@@ -95,6 +95,24 @@ function setText(id, text) {
   document.getElementById(id).textContent = text;
 }
 
+/** Arabic into #id and English into #id-en; a missing or identical English line is hidden (never an empty gap). */
+function setBoth(id, arabic, english) {
+  const ar = (arabic || "").trim(), en = (english || "").trim();
+  setText(id, ar || en);
+  const second = document.getElementById(id + "-en");
+  second.textContent = ar && en && en !== ar ? en : "";
+  second.hidden = second.textContent === "";
+}
+
+/** A small element with the Arabic text and the English below it (built from text only, never HTML). */
+function pair(arabic, english, className) {
+  const holder = element("span", "cd-bi" + (className ? " " + className : ""));
+  const ar = element("span", "cd-ar", arabic); ar.lang = "ar"; ar.dir = "rtl";
+  holder.append(ar);
+  if (english && english !== arabic) { const en = element("span", "cd-en", english); en.lang = "en"; en.dir = "ltr"; holder.append(en); }
+  return holder;
+}
+
 /* ---------- Screens ---------- */
 
 function showScreen(name) {
@@ -104,31 +122,124 @@ function showScreen(name) {
   });
 }
 
+/* ---------- Identity: the shop's colours and the branch logo (else the shop's) ---------- */
+
+const HEX = /^#[0-9a-f]{6}$/i;
+const SURFACE = "#fbf8f2";   // The ivory of the display (body.customer-display --cd-ivory)
+let appliedTheme = "";
+let currentTheme = { brand: "#591a23" };
+let logoProbe = null;          // The loaded logo, kept to re-check its plates when the colours change
+/** The shop theme from the server (already checked for readability there); only plain #rrggbb values are used. */
+function applyTheme(theme) {
+  if (!theme) return;
+  const key = JSON.stringify(theme);
+  if (key === appliedTheme) return;
+  appliedTheme = key;
+  const names = { brand: "--cd-brand", on_brand: "--cd-on-brand", ink: "--cd-ink", soft: "--cd-soft", accent: "--cd-accent" };
+  Object.keys(names).forEach(function (field) {
+    if (HEX.test(theme[field] || "")) document.body.style.setProperty(names[field], theme[field]);
+  });
+  // Welcome panel text: ivory on a dark brand colour; on a light one, the dark text colour the app itself uses there
+  if (HEX.test(theme.on_brand || "")) {
+    document.body.style.setProperty("--cd-panel-text", theme.on_brand.toLowerCase() === "#ffffff" ? "#f8f1e4" : theme.on_brand);
+  }
+  if (HEX.test(theme.brand || "")) currentTheme = theme;
+  if (logoProbe) placeLogoPlates();
+}
+
+function hexToRgb(hex) { return [1, 3, 5].map(function (i) { return parseInt(hex.slice(i, i + 2), 16); }); }
+function relativeLuminance(rgb) {
+  const c = rgb.map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+
+/**
+ * Share of the logo's visible pixels that stand out from a background colour (contrast 1.8:1 or more).
+ * A logo with its own solid background (hardly any transparency) counts as fully visible.
+ */
+function visibleShare(image, backgroundHex) {
+  try {
+    const size = 64;
+    const canvas = document.createElement("canvas");
+    canvas.width = size; canvas.height = size;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    context.drawImage(image, 0, 0, size, size);
+    const pixels = context.getImageData(0, 0, size, size).data;
+    const background = relativeLuminance(hexToRgb(backgroundHex));
+    let opaque = 0, visible = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 3] < 128) continue;
+      opaque++;
+      const own = relativeLuminance([pixels[i], pixels[i + 1], pixels[i + 2]]);
+      const contrast = (Math.max(own, background) + 0.05) / (Math.min(own, background) + 0.05);
+      if (contrast >= 1.8) visible++;
+    }
+    if (opaque === 0 || opaque > (pixels.length / 4) * 0.9) return 1;
+    return visible / opaque;
+  } catch {
+    return 1;
+  }
+}
+
+/**
+ * Where each logo sits: straight on its background when most of it stands out (75 %), otherwise on a plate.
+ * The plate colours are tried in order of preference for that place (on ivory: the shop colour first, as the app's
+ * sidebar shows it; on the brand-coloured header: ivory, then white); a dark plate only when nothing else shows the logo.
+ */
+function bestPlate(baseHex, preferred) {
+  const base = visibleShare(logoProbe, baseHex);
+  if (base >= 0.75) return null;
+  for (const hex of preferred) {
+    if (hex.toLowerCase() !== baseHex.toLowerCase() && visibleShare(logoProbe, hex) >= Math.max(0.6, base + 0.1)) return hex;
+  }
+  return visibleShare(logoProbe, "#1f1b18") >= base + 0.1 ? "#1f1b18" : null;
+}
+
+function placeLogoPlates() {
+  const plates = { brand: bestPlate(currentTheme.brand, [SURFACE, "#ffffff"]), surface: bestPlate(SURFACE, [currentTheme.brand, "#ffffff"]) };
+  document.querySelectorAll("[data-brand-logo]").forEach(function (holder) {
+    const plate = holder.dataset.on === "panel" ? null : plates[holder.dataset.on === "brand" ? "brand" : "surface"];
+    holder.classList.toggle("has-plate", plate !== null);
+    if (plate) holder.style.setProperty("--cd-plate", plate); else holder.style.removeProperty("--cd-plate");
+  });
+}
+
 let shopLogoRequested = false;
-/** The shop / branch logo (if one is set) replaces the Musagh logo; fetched once with the token in a header. */
+/** The branch logo (else the shop's), fetched once with the token in a header; without one, the names and a mark in the brand colour. */
 async function loadShopLogo() {
   shopLogoRequested = true;
   try {
     const response = await fetch("/api/customer-display/logo.php", {
       headers: { "X-Display-Token": displayToken }, credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer",
     });
-    if (!response.ok) return;   // No logo: the Musagh logo stays
-    const holder = document.getElementById("cd-shop-logo");
-    holder.querySelector("img").src = URL.createObjectURL(await response.blob());
-    holder.querySelector("img").alt = lastNames ? tx(lastNames.shop.name_ar, lastNames.shop.name_en) : "";
-    holder.hidden = false;
-    document.getElementById("cd-musagh-logo").hidden = true;
+    if (!response.ok) return;   // No logo: names and the brand-coloured mark stay
+    const url = URL.createObjectURL(await response.blob());
+    const probe = new Image();
+    probe.onload = function () {
+      logoProbe = probe;
+      document.querySelectorAll("[data-brand-logo]").forEach(function (holder) {
+        const image = holder.querySelector("img");
+        image.src = url;
+        image.alt = lastNames ? (lastNames.shop.name_ar || lastNames.shop.name_en || "") : "";
+        holder.hidden = false;
+      });
+      placeLogoPlates();
+      document.body.classList.add("has-brand-logo");
+    };
+    probe.src = url;
   } catch {
-    // Network problem: the Musagh logo stays
+    // Network problem: names and the brand-coloured mark stay
   }
 }
 
 function showNames(data) {
   if (!data.shop) return;
   lastNames = data;
+  applyTheme(data.theme);
   if (!shopLogoRequested && displayToken) loadShopLogo();
-  setText("cd-shop-name", tx(data.shop.name_ar, data.shop.name_en));
-  setText("cd-branch-name", tx(data.branch.name_ar, data.branch.name_en));
+  setBoth("cd-branch-name", data.branch.name_ar, data.branch.name_en);
+  const shop = data.shop.name_ar || data.shop.name_en || "";
+  document.querySelectorAll("[data-brand-logo] img").forEach(function (image) { if (image.src) image.alt = shop; });
 }
 
 /* ---------- Item pictures ---------- */
@@ -209,7 +320,7 @@ function element(tag, className, text) {
 
 function money(fils) {
   const wrapper = element("span", "cd-money");
-  wrapper.append(element("span", "cd-amount", formatFils(fils)), " ", element("span", "cd-unit", tx("د.ب", "BHD")));
+  wrapper.append(element("span", "cd-amount", formatFils(fils)), pair("د.ب", "BHD", "cd-unit"));
   return wrapper;
 }
 
@@ -221,13 +332,9 @@ function itemMedia(line, className) {
 }
 
 function grams(line) {
-  return formatGrams(line.weight_mg) + " " + tx("غ", "g");
+  return formatGrams(line.weight_mg);   // the unit is in the label: الوزن (غ) / Weight (g)
 }
 
-/** Reference gold price per gram for this item's karat, from the same server pricing as the item's price. */
-function gramRate(line) {
-  return formatFils(line.karat_rate_fils) + " " + tx("د.ب/غ", "BHD/g");
-}
 
 /** The item being looked at: its price, what it is made of, and (if any) its approved or allowed discount. */
 function renderItem(line, quotation) {
@@ -238,8 +345,8 @@ function renderItem(line, quotation) {
   card.dataset.ref = line.ref;
   fillMedia(media, line.ref, line);
   if (line.has_photo && !photoUrls.has(line.ref)) loadPhoto(line.ref);
-  setText("cd-item-type", tx(line.type_ar, line.type_en));
-  setText("cd-item-name", tx(line.description_ar, line.description_en));
+  setBoth("cd-item-type", line.type_ar, line.type_en);
+  setBoth("cd-item-name", line.description_ar, line.description_en);
   setText("cd-item-code", line.code || "");
   setText("cd-item-karat", line.karat + "K");
   setText("cd-item-weight", grams(line));
@@ -247,10 +354,11 @@ function renderItem(line, quotation) {
   // Price: with a discount the original price is crossed out, then the discount, then the final price
   const discounted = line.discount_fils > 0;
   document.getElementById("cd-was").hidden = !discounted;
-  setText("cd-was-price", formatFils(line.list_total_fils) + " " + tx("د.ب", "BHD"));
-  setText("cd-saving", tx("خصم ", "Discount ") + formatFils(line.discount_fils) + " " + tx("د.ب", "BHD"));
+  setText("cd-was-price", formatFils(line.list_total_fils));
+  setText("cd-saving", formatFils(line.discount_fils));
   setText("cd-price", formatFils(line.total_fils));
-  setText("cd-price-note", quotation.tax.enabled ? tx("شامل الضريبة والرسوم", "Including VAT and fees") : tx("شامل الرسوم", "Including fees"));
+  if (quotation.tax.enabled) setBoth("cd-price-note", "شامل الضريبة والرسوم", "Including VAT and fees");
+  else setBoth("cd-price-note", "شامل الرسوم", "Including fees");
 
   setText("cd-item-gold", formatFils(line.gold_fils));
   setText("cd-item-making", formatFils(line.making_fils));
@@ -258,10 +366,12 @@ function renderItem(line, quotation) {
   document.getElementById("cd-item-discount-row").hidden = !discounted;
   setText("cd-item-discount", "-" + formatFils(line.discount_fils));
   const vatPercent = (quotation.tax.rate_bp / 100).toString();
-  setText("cd-vat-label", quotation.tax.enabled ? tx("ضريبة القيمة المضافة " + vatPercent + "٪", "VAT " + vatPercent + "%") : tx("الضريبة", "VAT"));
+  if (quotation.tax.enabled) setBoth("cd-vat-label", "ضريبة القيمة المضافة " + vatPercent + "٪", "VAT " + vatPercent + "%");
+  else setBoth("cd-vat-label", "الضريبة", "VAT");
   setText("cd-item-vat", formatFils(line.vat_fils));
-  const gram = document.getElementById("cd-gram");
-  gram.replaceChildren(tx("سعر غرام الذهب عيار " + line.karat + ": ", "Gold price per gram, " + line.karat + "K: "), element("bdi", "", gramRate(line)));
+  // Reference gold price per gram for this karat (same server pricing as the item's price); the unit is in each label
+  setBoth("cd-gram", "سعر غرام الذهب عيار " + line.karat + " (د.ب/غ)", "Gold price per gram, " + line.karat + "K (BHD/g)");
+  setText("cd-gram-value", formatFils(line.karat_rate_fils));
 
   if (line.ref !== shownRef) restartAnimation(card);
   shownRef = line.ref;
@@ -275,7 +385,7 @@ function renderViewed(lines) {
     const card = element("article", "cd-mini");
     card.dataset.ref = line.ref;
     const text = element("div", "cd-mini-body");
-    text.append(element("p", "cd-mini-name", tx(line.description_ar, line.description_en)));
+    text.append(pair(line.description_ar || line.description_en, line.description_ar ? line.description_en : "", "cd-mini-name"));
     const meta = element("p", "cd-mini-meta");
     meta.append(element("bdi", "", line.karat + "K"), " · ", element("bdi", "", grams(line)));
     text.append(meta);
@@ -312,9 +422,8 @@ function showQuotation(quotation) {
   // The last item of the cart is the one scanned (or rescanned) last: the one the customer is looking at
   renderItem(lines[lines.length - 1], quotation);
   renderViewed(lines.slice(0, -1));
-  const updated = new Date(quotation.priced_at).toLocaleTimeString(getLanguage() === "ar" ? "ar-BH-u-nu-latn" : "en-GB", { hour: "2-digit", minute: "2-digit" });
-  const stamp = document.getElementById("cd-updated");
-  stamp.replaceChildren(tx("آخر تحديث للسعر ", "Price updated "), element("bdi", "", updated));
+  // The time once (24-hour, Latin digits), next to its label in both languages
+  setText("cd-updated", new Date(quotation.priced_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bahrain" }));
   showScreen("quotation");
   fitPrice();
 }
@@ -397,7 +506,7 @@ function checkStale() {
   }
 }
 
-/* ---------- Full screen and language ---------- */
+/* ---------- Full screen ---------- */
 
 // Safari on iPad uses the webkit names; where full screen is not available (iPhone) the button is hidden
 const fullscreenButton = document.getElementById("cd-fullscreen");
@@ -412,10 +521,7 @@ fullscreenButton.addEventListener("click", function () {
   }
 });
 
-document.addEventListener("languagechange", function () {
-  if (lastNames) showNames(lastNames);
-  if (currentScreen === "quotation" && lastState) showQuotation(lastState.quotation);
-});
+// No language switch here: the display always shows Arabic and English together
 
 window.addEventListener("resize", function () {
   if (currentScreen === "quotation") fitPrice();
