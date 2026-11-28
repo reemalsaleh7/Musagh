@@ -80,9 +80,9 @@ render_page_header($item['code'], $item['code'], '', '', $header_actions);
       <div><dt><?= translated('item.karat') ?></dt><dd class="num"><?= (int) $item['karat'] ?>K</dd></div>
       <div><dt><?= translated('item.weight') ?></dt><dd class="num ltr"><?= format_mg_as_grams((int) $item['weight_mg']) ?> <?= tx('غ', 'g') ?></dd></div>
       <div><dt><?= translated('item.making') ?></dt><dd class="ltr-numbers"><?= escape_html(describe_making($item)) ?></dd></div>
-      <div><dt><?= translated('item.fees') ?></dt><dd class="num ltr"><?= format_fils_as_bhd((int) $item['fees_fils']) ?> <?= tx('د.ب', 'BHD') ?></dd></div>
+      <div><dt><?= translated('item.fees') ?></dt><dd class="num ltr"><?= format_fils_as_bhd_display((int) $item['fees_fils']) ?> <?= tx('د.ب', 'BHD') ?></dd></div>
       <?php if (account_can($account, 'view_cost')): ?>
-        <div><dt><?= bilingual('تكلفة شراء القطعة', 'Purchase cost per item') ?></dt><dd class="num ltr"><?= format_fils_as_bhd((int) $item['cost_fils']) ?> <?= tx('د.ب', 'BHD') ?></dd></div>
+        <div><dt><?= bilingual('تكلفة شراء القطعة', 'Purchase cost per item') ?></dt><dd class="num ltr"><?= format_fils_as_bhd_display((int) $item['cost_fils']) ?> <?= tx('د.ب', 'BHD') ?></dd></div>
       <?php endif; ?>
       <div><dt><?= translated('item.supplier') ?></dt><dd><?= escape_html($item['supplier'] !== '' ? $item['supplier'] : '—') ?></dd></div>
       <div><dt><?= translated('common.branch') ?></dt><dd><?= bilingual_field($item, 'branch_name') ?></dd></div>
@@ -110,14 +110,14 @@ render_page_header($item['code'], $item['code'], '', '', $header_actions);
       </div>
     <?php else: ?>
       <dl class="price-breakdown">
-        <div><dt><?= translated('price.gold') ?> (<?= (int) $item['karat'] ?>K)</dt><dd class="num ltr"><?= format_fils_as_bhd($estimate['gold_fils']) ?></dd></div>
-        <div><dt><?= translated('price.making') ?></dt><dd class="num ltr"><?= format_fils_as_bhd($estimate['making_fils']) ?></dd></div>
-        <div><dt><?= translated('price.fees') ?></dt><dd class="num ltr"><?= format_fils_as_bhd($estimate['fees_fils']) ?></dd></div>
-        <div><dt><?= translated('price.vat') ?></dt><dd class="num ltr"><?= format_fils_as_bhd($estimate['vat_fils']) ?></dd></div>
-        <div class="price-total"><dt><?= translated('price.total') ?></dt><dd class="num ltr"><?= format_fils_as_bhd($estimate['total_fils']) ?> <?= tx('د.ب', 'BHD') ?></dd></div>
+        <div><dt><?= translated('price.gold') ?> (<?= (int) $item['karat'] ?>K)</dt><dd class="num ltr"><?= format_fils_as_bhd_display($estimate['gold_fils']) ?></dd></div>
+        <div><dt><?= translated('price.making') ?></dt><dd class="num ltr"><?= format_fils_as_bhd_display($estimate['making_fils']) ?></dd></div>
+        <div><dt><?= translated('price.fees') ?></dt><dd class="num ltr"><?= format_fils_as_bhd_display($estimate['fees_fils']) ?></dd></div>
+        <div><dt><?= translated('price.vat') ?></dt><dd class="num ltr"><?= format_fils_as_bhd_display($estimate['vat_fils']) ?></dd></div>
+        <div class="price-total"><dt><?= translated('price.total') ?></dt><dd class="num ltr"><?= format_fils_as_bhd_display($estimate['total_fils']) ?> <?= tx('د.ب', 'BHD') ?></dd></div>
       </dl>
       <p class="muted-text small-text">
-        <?= bilingual('سعر 24K: ', '24K rate: ') ?><span class="num ltr"><?= format_fils_as_bhd((int) $rate['price_per_unit_fils']) ?></span>
+        <?= bilingual('سعر 24K: ', '24K rate: ') ?><span class="num ltr"><?= format_fils_as_bhd_display((int) $rate['price_per_unit_fils']) ?></span>
         <?= tx('د.ب/غ', 'BHD/g') ?> · <?= translated('rate.source') ?>: <?= escape_html($rate['source']) ?>
         · <?= bilingual('آخر تحديث: ', 'Last update: ') ?><span class="num ltr"><?= escape_html(date('Y-m-d H:i', strtotime($rate['provider_updated_at'] ?? $rate['fetched_at']))) ?></span>
       </p>

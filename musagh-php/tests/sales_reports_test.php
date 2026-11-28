@@ -238,14 +238,19 @@ try {
 
     echo "\nFilters, periods and isolation\n";
     check('branch A: 1 invoice', stat_value($get($march . '&branch=' . $main['branches']['A']), 'sales-invoices') === '1');
-    check('payment card: 1 invoice (100.000)', str_starts_with(stat_value($get($march . '&payment=card'), 'sales-total'), '100.000'));
-    check('seller B: 1 invoice', stat_value($get($march . '&seller=' . $main['accounts']['sellerB']), 'sales-invoices') === '1');
-    check('invoice number search', stat_value($get($march . '&q=' . urlencode(substr($s1['invoice'], -6))), 'sales-invoices') === '1');
-    check('"%" is searched as a character', stat_value($get($march . '&q=%25'), 'sales-invoices') === '0');
-    check('this year (2026): 4 invoices, per month', stat_value($get('period=this_year'), 'sales-invoices') === '4'
-        && str_contains($get('period=this_year'), 'Sales per month'));
-    $none = $get('period=custom&from=2025-01-01&to=2025-01-31');
+    // The branch choice is saved (top-bar scope) until "all" is chosen; the checks after it are about every branch
+    check('the chosen branch is saved: the next visit without ?branch= still shows branch A (1 invoice)', stat_value($get($march), 'sales-invoices') === '1');
+    $all = $march . '&branch=all';
+    check('branch=all brings back every branch (2 invoices)', stat_value($get($all), 'sales-invoices') === '2');
+    check('payment card: 1 invoice (100.000)', str_starts_with(stat_value($get($all . '&payment=card'), 'sales-total'), '100.000'));
+    check('seller B: 1 invoice', stat_value($get($all . '&seller=' . $main['accounts']['sellerB']), 'sales-invoices') === '1');
+    check('invoice number search', stat_value($get($all . '&q=' . urlencode(substr($s1['invoice'], -6))), 'sales-invoices') === '1');
+    check('"%" is searched as a character', stat_value($get($all . '&q=%25'), 'sales-invoices') === '0');
+    check('this year (2026): 4 invoices, per month', stat_value($get('period=this_year&branch=all'), 'sales-invoices') === '4'
+        && str_contains($get('period=this_year&branch=all'), 'Sales per month'));
+    $none = $get('period=custom&from=2025-01-01&to=2025-01-31&branch=all');
     check('a period without invoices says so (true zero: the shop does record sales)', stat_value($none, 'sales-invoices') === '0' && str_contains($none, 'id="sales-empty"'));
+    $get($all);   // every branch first: a foreign ?branch= is ignored and the saved choice (all) stays
     $foreign = $get($march . '&branch=' . $other['branches']['X'] . '&seller=' . $other['accounts']['sellerX']);
     check("another shop's branch and seller are ignored", stat_value($foreign, 'sales-invoices') === '2');
     check("the other shop's sale (999.999) never appears", !str_contains($body . $foreign, '999.999') && !str_contains($body . $foreign, $sx['invoice']));
@@ -257,13 +262,13 @@ try {
         && !str_contains($empty_body, 'id="sales-total"') && !str_contains($empty_body, 'id="sales-vat"'));
 
     echo "\nCSV files and languages\n";
-    $csv = download_csv($manager, 'section=invoices&' . $march);
+    $csv = download_csv($manager, 'section=invoices&' . $all);
     check('invoices CSV: named after the period, UTF-8 with BOM, 2 invoices', $csv['status'] === 200 && $csv['bom']
         && str_contains($csv['disposition'], 'musagh-sales-invoices-2026-03-01_2026-03-31.csv') && count($csv['rows']) === 3);
     check('a seller name starting with "=" is written as text', in_array("'=HACK()", array_column($csv['rows'], 3), true));
-    $csv = download_csv($manager, 'section=vat&' . $march);
+    $csv = download_csv($manager, 'section=vat&' . $all);
     check('VAT CSV: two rules and a total row (taxable 50.000, VAT 5.000)', count($csv['rows']) === 4 && end($csv['rows'])[4] === '50.000' && end($csv['rows'])[5] === '5.000');
-    $csv = download_csv($manager, 'section=branch&' . $march);
+    $csv = download_csv($manager, 'section=branch&' . $all);
     check('branch CSV matches the page, with a total row (295.000)', ($csv['rows'][1][2] ?? '') === '195.000' && end($csv['rows'])[2] === '295.000');
     check('an unknown section is refused (404)', download_csv($manager, 'section=nonsense')['status'] === 404);
     check('the profit CSV is offered to the manager (200)', download_csv($manager, 'section=profit')['status'] === 200);

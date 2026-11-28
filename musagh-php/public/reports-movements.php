@@ -86,7 +86,7 @@ function render_registration_table(string $id, array $name_label, array $rows, i
               <td class="num"><?= $totals['count'] ?></td>
               <td class="num ltr"><?= format_mg_as_grams($totals['weight_mg']) ?></td>
               <td class="num ltr"><?= share_text($totals['weight_mg'], $whole_weight) ?>%</td>
-              <?php if ($can_view_cost): ?><td class="num ltr"><?= format_fils_as_bhd($totals['cost_fils']) ?></td><?php endif; ?>
+              <?php if ($can_view_cost): ?><td class="num ltr"><?= format_fils_as_bhd_display($totals['cost_fils']) ?></td><?php endif; ?>
             </tr>
           <?php endforeach; ?>
         </tbody>
@@ -297,7 +297,7 @@ render_page_header('حركة المخزون', 'Inventory movements',
       bilingual('بالوزن الحالي للقطع', 'Using the items\' current weight'), '', 'movement-weight');
   if ($can_view_cost) {
       render_stat_card('receipt-text', 'تكلفة القطع المسجّلة', 'Cost of items registered',
-          '<span class="ltr num">' . format_fils_as_bhd($summary['cost_fils']) . '</span>' . bilingual('د.ب', 'BHD', 'span', 'stat-card-unit'),
+          '<span class="ltr num">' . format_fils_as_bhd_display($summary['cost_fils']) . '</span>' . bilingual('د.ب', 'BHD', 'span', 'stat-card-unit'),
           bilingual('سعر الشراء', 'Purchase cost'), '', 'movement-cost');
   }
   ?>

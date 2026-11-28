@@ -37,7 +37,7 @@ $shop = get_account_shop($manager);
 
 function rr_money(int $fils): string
 {
-    return '<span class="ltr num">' . format_fils_as_bhd($fils) . '</span>';
+    return '<span class="ltr num">' . format_fils_as_bhd_display($fils) . '</span>';
 }
 
 function rr_option(string $value, bool $selected, array $label): string

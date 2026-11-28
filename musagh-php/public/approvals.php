@@ -43,7 +43,7 @@ function person_html(array $row, string $prefix): string
 
 function money_text(int $fils): string
 {
-    return '<span class="ltr num">' . format_fils_as_bhd($fils) . '</span> ' . bilingual('د.ب', 'BHD');
+    return '<span class="ltr num">' . format_fils_as_bhd_display($fils) . '</span> ' . bilingual('د.ب', 'BHD');
 }
 
 function grams_text(int $mg): string

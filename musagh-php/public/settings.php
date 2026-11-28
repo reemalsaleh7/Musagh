@@ -227,11 +227,11 @@ render_page_header('الإعدادات', 'Settings');
         <?= bilingual('يظهر المثال عندما يتوفر سعر ذهب حقيقي ومحدّث.', 'The example appears when a real, up-to-date gold price is available.', 'p', 'muted-text small-text') ?>
       <?php else: ?>
         <dl class="price-breakdown">
-          <div><dt><?= translated('price.gold') ?></dt><dd class="num ltr"><?= format_fils_as_bhd($example['gold_fils']) ?></dd></div>
-          <div><dt><?= translated('price.making') ?></dt><dd class="num ltr"><?= format_fils_as_bhd($example['making_fils']) ?></dd></div>
-          <div><dt><?= translated('price.fees') ?></dt><dd class="num ltr"><?= format_fils_as_bhd($example['fees_fils']) ?></dd></div>
-          <div><dt><?= translated('price.vat') ?></dt><dd class="num ltr"><?= format_fils_as_bhd($example['vat_fils']) ?></dd></div>
-          <div class="price-total"><dt><?= translated('price.total') ?></dt><dd class="num ltr"><?= format_fils_as_bhd($example['total_fils']) ?> <?= tx('د.ب', 'BHD') ?></dd></div>
+          <div><dt><?= translated('price.gold') ?></dt><dd class="num ltr"><?= format_fils_as_bhd_display($example['gold_fils']) ?></dd></div>
+          <div><dt><?= translated('price.making') ?></dt><dd class="num ltr"><?= format_fils_as_bhd_display($example['making_fils']) ?></dd></div>
+          <div><dt><?= translated('price.fees') ?></dt><dd class="num ltr"><?= format_fils_as_bhd_display($example['fees_fils']) ?></dd></div>
+          <div><dt><?= translated('price.vat') ?></dt><dd class="num ltr"><?= format_fils_as_bhd_display($example['vat_fils']) ?></dd></div>
+          <div class="price-total"><dt><?= translated('price.total') ?></dt><dd class="num ltr"><?= format_fils_as_bhd_display($example['total_fils']) ?> <?= tx('د.ب', 'BHD') ?></dd></div>
         </dl>
         <?= bilingual('تقدير للتوضيح فقط؛ سعر البيع يُحسب عند المسح بأحدث سعر.', 'For illustration only; the sale price is calculated at scan time with the latest rate.', 'p', 'muted-text small-text') ?>
       <?php endif; ?>

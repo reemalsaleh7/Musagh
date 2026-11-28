@@ -147,7 +147,7 @@ if (scanForm) {
   let lastCheckout = null;
   try { lastCheckout = JSON.parse(sessionStorage.getItem(checkoutSlot)); } catch {}
   retryButton.hidden = !lastCheckout;
-  const money = fils => (Number(fils) / 1000).toFixed(3) + " " + tx("د.ب", "BHD");
+  const money = fils => (Number(fils) / 1000).toFixed(3).replace(/\B(?=(\d{3})+(?!\d))/g, ",") + " " + tx("د.ب", "BHD");
   const validAmount = text => /^(?:\d{1,9}(\.\d{1,3})?)?$/.test(text.trim());
   const request = () => ({
     item_ids: Array.from(cart.keys()),

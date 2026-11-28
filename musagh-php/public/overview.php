@@ -35,7 +35,7 @@ $comparison = $branch_id === null && count($branches) > 1 ? get_branch_sales_com
 
 function money_html(int $fils): string
 {
-    return '<span class="ltr">' . format_fils_as_bhd($fils) . '</span>' . bilingual('د.ب', 'BHD', 'span', 'stat-card-unit');
+    return '<span class="ltr">' . format_fils_as_bhd_display($fils) . '</span>' . bilingual('د.ب', 'BHD', 'span', 'stat-card-unit');
 }
 
 function weight_html(int $mg): string
@@ -167,7 +167,8 @@ render_page_header('لوحة المدير', 'Manager dashboard', '', '', $header
     <?php else: ?>
       <span><?= bilingual('الذهب', 'Gold') ?>
         <?php foreach ([24, 21] as $karat): ?>
-          <span class="nowrap"><span class="gold-line-karat"><?= $karat ?>K</span> <bdi dir="ltr" class="num"><?= format_fils_as_bhd((int) $gold_info['rate']['display_fils_per_gram'][(string) $karat]) ?></bdi></span>
+          <?php // One isolated left-to-right unit per karat ("24K 44.124"): without it the Arabic line merges the pairs and puts each price beside the wrong karat ?>
+          <bdi dir="ltr" class="nowrap gold-line-pair"><span class="gold-line-karat"><?= $karat ?>K</span> <span class="num"><?= format_fils_as_bhd_display((int) $gold_info['rate']['display_fils_per_gram'][(string) $karat]) ?></span></bdi>
         <?php endforeach; ?>
         <?= bilingual('د.ب/غ', 'BHD/g') ?></span>
       <span class="muted-text"><?= bilingual('آخر تحديث', 'Updated') ?> <?= format_date_time($gold_info['rate']['fetched_at']) ?></span>
@@ -318,8 +319,8 @@ $trend_has_data = array_filter($trend['points'], fn ($p) => $p['gross'] !== 0 ||
           <tbody>
             <?php foreach ($trend['points'] as $p): ?>
               <?php if ($p['gross'] === 0 && $p['refunds'] === 0) continue; ?>
-              <tr><th scope="row" class="num ltr"><?= escape_html($p['key']) ?></th><td class="num ltr"><?= format_fils_as_bhd($p['gross']) ?></td>
-                <td class="num ltr"><?= format_fils_as_bhd($p['refunds']) ?></td><td class="num ltr"><?= format_fils_as_bhd($p['net']) ?></td><td class="num"><?= $p['invoices'] ?></td></tr>
+              <tr><th scope="row" class="num ltr"><?= escape_html($p['key']) ?></th><td class="num ltr"><?= format_fils_as_bhd_display($p['gross']) ?></td>
+                <td class="num ltr"><?= format_fils_as_bhd_display($p['refunds']) ?></td><td class="num ltr"><?= format_fils_as_bhd_display($p['net']) ?></td><td class="num"><?= $p['invoices'] ?></td></tr>
             <?php endforeach; ?>
           </tbody>
         </table></div>
@@ -340,11 +341,11 @@ $trend_has_data = array_filter($trend['points'], fn ($p) => $p['gross'] !== 0 ||
         <?php foreach ($comparison as $row): ?>
           <?php $share = $row['net_fils'] > 0 ? round($row['net_fils'] * 100 / $max, 1) : 0; ?>
           <li><a class="hbar" href="/overview.php?<?= escape_html(http_build_query(['branch' => (int) $row['branch']['id']] + period_query($period))) ?>"
-                 data-tip="<?= escape_html(tx($row['branch']['name_ar'], $row['branch']['name_en']) . ' — ' . tx('الإجمالي ', 'Gross ') . format_fils_as_bhd($row['gross_fils'])
-                     . ' · ' . tx('المستردات ', 'Refunds ') . format_fils_as_bhd($row['refund_fils']) . ' · ' . $row['invoices'] . ' ' . tx('فاتورة', 'invoices')) ?>">
+                 data-tip="<?= escape_html(tx($row['branch']['name_ar'], $row['branch']['name_en']) . ' — ' . tx('الإجمالي ', 'Gross ') . format_fils_as_bhd_display($row['gross_fils'])
+                     . ' · ' . tx('المستردات ', 'Refunds ') . format_fils_as_bhd_display($row['refund_fils']) . ' · ' . $row['invoices'] . ' ' . tx('فاتورة', 'invoices')) ?>">
             <span class="hbar-label"><?= bilingual_field($row['branch'], 'name') ?></span>
             <span class="hbar-track"><span class="hbar-fill" style="--w: <?= $share ?>%"></span></span>
-            <span class="hbar-value"><bdi dir="ltr" class="num"><?= format_fils_as_bhd($row['net_fils']) ?></bdi> <?= bilingual('د.ب', 'BHD') ?></span>
+            <span class="hbar-value"><bdi dir="ltr" class="num"><?= format_fils_as_bhd_display($row['net_fils']) ?></bdi> <?= bilingual('د.ب', 'BHD') ?></span>
           </a></li>
         <?php endforeach; ?>
       </ul>
@@ -473,14 +474,14 @@ $trend_has_data = array_filter($trend['points'], fn ($p) => $p['gross'] !== 0 ||
               <td><a class="code-text ltr" href="/invoice.php?id=<?= (int) $sale['id'] ?>" data-drawer=".invoice-document" data-drawer-title="<?= escape_html($sale['invoice_no']) ?>"><?= escape_html($sale['invoice_no']) ?></a></td>
               <td><?= bilingual_field($sale, 'branch_name') ?></td>
               <td><?= format_date_time($sale['created_at']) ?></td>
-              <td class="num-col"><bdi dir="ltr" class="num"><?= format_fils_as_bhd((int) $sale['total_fils']) ?></bdi> <?= bilingual('د.ب', 'BHD') ?></td>
+              <td class="num-col"><bdi dir="ltr" class="num"><?= format_fils_as_bhd_display((int) $sale['total_fils']) ?></bdi> <?= bilingual('د.ب', 'BHD') ?></td>
             </tr>
           <?php endforeach; ?>
         </tbody>
       </table>
     </div>
     <p class="summary-line"><span><?= bilingual('هذا الشهر:', 'This month:') ?> <?= count_html($sales['month_count'], 'فاتورة', 'invoices') ?> ·
-      <span class="nowrap"><span class="num ltr"><?= format_fils_as_bhd($sales['month_total_fils']) ?></span> <?= bilingual('د.ب', 'BHD') ?></span></span></p>
+      <span class="nowrap"><span class="num ltr"><?= format_fils_as_bhd_display($sales['month_total_fils']) ?></span> <?= bilingual('د.ب', 'BHD') ?></span></span></p>
   <?php endif; ?>
 </section>
 

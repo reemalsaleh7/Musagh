@@ -248,7 +248,11 @@ function test_registrations(array $main, array $other, array $data): void
     echo "\n4. Filters and shop isolation\n";
     check('karat 21 in March: 1 item', stat_value($get('period=custom&from=2026-03-01&to=2026-03-31&karat=21'), 'movement-items') === '1');
     check('branch B in March: 2 items', stat_value($get('period=custom&from=2026-03-01&to=2026-03-31&branch=' . $main['branches']['B']), 'movement-items') === '2');
-    check("the shop's own type in March: 1 item", stat_value($get('period=custom&from=2026-03-01&to=2026-03-31&type=' . $data['custom_type']), 'movement-items') === '1');
+    check('the chosen branch is saved: the next visit without ?branch= still shows branch B (2 items)',
+        stat_value($get('period=custom&from=2026-03-01&to=2026-03-31'), 'movement-items') === '2');
+    check('branch=all brings back every branch (5 items)', stat_value($get('period=custom&from=2026-03-01&to=2026-03-31&branch=all'), 'movement-items') === '5');
+    check("the shop's own type in March: 1 item", stat_value($get('period=custom&from=2026-03-01&to=2026-03-31&branch=all&type=' . $data['custom_type']), 'movement-items') === '1');
+    // A foreign ?branch= is ignored and the saved choice (all branches, chosen just above) stays
     $foreign = $get('period=custom&from=2026-03-01&to=2026-03-31&branch=' . $other['branches']['X']);
     check("another shop's branch is ignored, and its 999 g item never appears", stat_value($foreign, 'movement-items') === '5'
         && !str_contains($foreign, '999.000') && !str_contains($foreign, 'Branch X'));
@@ -470,21 +474,22 @@ function test_all_movements(array $main, array $other, array $data): void
     $kinds = movement_kinds($get($may . '&branch=' . $main['branches']['B']));
     check('branch B: dispatched 1, received 1, nothing sold', ($kinds['dispatched'][0] ?? '') === '1' && ($kinds['received'][0] ?? '') === '1'
         && ($kinds['sold'][0] ?? '') === '0');
+    $get($may . '&branch=all');   // every branch first: the foreign ?branch= below is ignored and this choice stays
     $kinds = movement_kinds($get($may . '&branch=' . $other['branches']['X']));
     check("another shop's branch is ignored (all of this shop's branches)", ($kinds['sold'][0] ?? '') === '3' && ($kinds['received'][0] ?? '') === '3');
     $other_manager = signed_in($other, 'manager', 'musagh_lang=en');
     $kinds = movement_kinds(http_request($other_manager, 'GET', '/reports-movements.php?' . $may, null, false)['body']);
     check("the other shop's manager sees only their own sale", ($kinds['sold'] ?? []) === ['1', '999.000'] && ($kinds['received'][0] ?? '') === '0');
-    $april = movement_kinds($get('period=custom&from=2026-04-01&to=2026-04-30'));
+    $april = movement_kinds($get('period=custom&from=2026-04-01&to=2026-04-30&branch=all'));
     check('April: only the 30 April dispatch (its receipt is in May)', ($april['dispatched'][0] ?? '') === '1' && ($april['received'][0] ?? '') === '0');
 
-    $csv = download_csv($manager, 'section=events&' . $may);
+    $csv = download_csv($manager, 'section=events&branch=all&' . $may);
     check('events CSV: 12 movements in May (3 sold + 3 dispatched + 3 received + 1 returned + 2 refunds), oldest first',
         $csv['status'] === 200 && str_contains($csv['disposition'], 'musagh-movements-events-2026-05-01_2026-05-31.csv')
         && count($csv['rows']) === 13 && ($csv['rows'][1][0] ?? '') === '2026-05-01 00:10' && ($csv['rows'][1][1] ?? '') === 'Transfers received');
     check('events CSV says what happened after each refund', in_array('Back in stock', array_column($csv['rows'], 7), true)
         && in_array('To inspection', array_column($csv['rows'], 7), true));
-    $csv = download_csv($manager, 'section=movements&' . $may);
+    $csv = download_csv($manager, 'section=movements&branch=all&' . $may);
     check('movements CSV matches the page (sold 3, 6.000 g; refunds 2 with 1 / 1)', ($csv['rows'][2] ?? []) === ['Sold', '3', '6.000', '', '']
         && ($csv['rows'][6] ?? []) === ['Refunds completed', '2', '5.000', '1', '1']);
     $csv = download_csv($other_manager, 'section=events&' . $may);

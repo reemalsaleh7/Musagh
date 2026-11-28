@@ -213,8 +213,8 @@ function test_dashboard_numbers(PDO $database, array $main, array $other, array 
             + round_div(17250 * karat_rate_from_24k($rate_24k, 21), 1000)              // 21K: 10.000 + 7.250 g
             + round_div(3000 * karat_rate_from_24k($rate_24k, 22), 1000)               // 22K: 3.000 g
             + round_div(5500 * karat_rate_from_24k($rate_24k, 18), 1000);              // 18K: 5.500 g
-        check('estimated gold value = weight x (24K x karat / 24) at the saved rate = ' . format_fils_as_bhd($expected) . ' BHD',
-            str_starts_with(stat_value($body, 'stat-gold-value'), format_fils_as_bhd($expected)));
+        check('estimated gold value = weight x (24K x karat / 24) at the saved rate = ' . format_fils_as_bhd_display($expected) . ' BHD (shown with a thousands separator)',
+            shown_amount_equals(stat_value($body, 'stat-gold-value'), $expected));
         check('the estimated value says it is raw gold only (or that the rate is old)',
             str_contains(stat_hint($body, 'stat-gold-value'), 'Raw gold') || str_contains(stat_hint($body, 'stat-gold-value'), 'الذهب الخام')
             || str_contains(stat_hint($body, 'stat-gold-value'), 'قديم') || str_contains(stat_hint($body, 'stat-gold-value'), 'out of date'));
@@ -340,26 +340,32 @@ function test_activity_log(PDO $database, array $main, array $other): void
     $body = http_request($manager, 'GET', '/activity.php?branch=' . $main['branches']['A'], null, false)['body'];
     check('branch filter', activity_total($body) === count_activity($database, 'shop_id = :shop AND branch_id = :branch',
         ['shop' => $main['id'], 'branch' => $main['branches']['A']]));
-    $body = http_request($manager, 'GET', '/activity.php?account=' . $main['accounts']['seller'], null, false)['body'];
+    // The branch choice is saved (top-bar scope) until "all" is chosen; the checks after it are about every branch
+    $body = http_request($manager, 'GET', '/activity.php', null, false)['body'];
+    check('the chosen branch is saved: the next visit without ?branch= still shows branch A only', activity_total($body) === count_activity($database,
+        'shop_id = :shop AND branch_id = :branch', ['shop' => $main['id'], 'branch' => $main['branches']['A']]));
+    $body = http_request($manager, 'GET', '/activity.php?branch=all', null, false)['body'];
+    check('branch=all brings back every branch', activity_total($body) === $all);
+    $body = http_request($manager, 'GET', '/activity.php?branch=all&account=' . $main['accounts']['seller'], null, false)['body'];
     check('user filter', activity_total($body) === count_activity($database, 'shop_id = :shop AND account_id = :account',
         ['shop' => $main['id'], 'account' => $main['accounts']['seller']]));
-    $body = http_request($manager, 'GET', '/activity.php?from=2026-01-15&to=2026-01-15', null, false)['body'];
+    $body = http_request($manager, 'GET', '/activity.php?branch=all&from=2026-01-15&to=2026-01-15', null, false)['body'];
     check('date filter: one day (Bahrain time) finds the January event only', activity_total($body) === 1 && str_contains($body, 'JANUARY-EVENT'));
-    $body = http_request($manager, 'GET', '/activity.php?from=2026-01-16&to=2026-01-14', null, false)['body'];
+    $body = http_request($manager, 'GET', '/activity.php?branch=all&from=2026-01-16&to=2026-01-14', null, false)['body'];
     check('dates given in the wrong order are swapped (14-16 January finds the January event)', activity_total($body) === 1);
-    $body = http_request($manager, 'GET', '/activity.php?from=2026-02-31&action=nonsense', null, false)['body'];
+    $body = http_request($manager, 'GET', '/activity.php?branch=all&from=2026-02-31&action=nonsense', null, false)['body'];
     check('an impossible date and an unknown event type are ignored', activity_total($body) === $all);
     $body = http_request($manager, 'GET', '/activity.php?q=MAIN-EVENT-' . $main['suffix'] . '&action=item_registered&branch=' . $main['branches']['A'], null, false)['body'];
     check('filters combine, and "Clear filters" appears', activity_total($body) === 1 && str_contains($body, 'id="activity-clear"'));
-    $body = http_request($manager, 'GET', '/activity.php?q=no-such-text-anywhere', null, false)['body'];
+    $body = http_request($manager, 'GET', '/activity.php?branch=all&q=no-such-text-anywhere', null, false)['body'];
     check('no match shows a clear empty state', str_contains($body, 'id="activity-empty"') && str_contains($body, 'No events match the search'));
-    $body = http_request($manager, 'GET', '/activity.php?action=item_registered&page=1', null, false)['body'];
+    $body = http_request($manager, 'GET', '/activity.php?branch=all&action=item_registered&page=1', null, false)['body'];
     check('page links keep the filters', !str_contains($body, 'rel="next"') || str_contains($body, 'action=item_registered'));
 
     echo "\nActivity log: isolation and safety\n";
-    $body = http_request($manager, 'GET', '/activity.php', null, false)['body'] . $page2;
+    $body = http_request($manager, 'GET', '/activity.php?branch=all', null, false)['body'] . $page2;
     check("the other shop's events never appear", !str_contains($body, 'OTHER-SECRET-' . $other['suffix']));
-    $body = http_request($manager, 'GET', '/activity.php?account=' . $other['accounts']['manager'], null, false)['body'];
+    $body = http_request($manager, 'GET', '/activity.php?branch=all&account=' . $other['accounts']['manager'], null, false)['body'];
     check("another shop's user in ?account= is ignored (no data from that shop)", activity_total($body) === $all && !str_contains($body, 'OTHER-SECRET'));
     $body = http_request($manager, 'GET', '/activity.php?branch=' . $other['branches']['X'], null, false)['body'];
     check("another shop's branch in ?branch= is ignored", activity_total($body) === $all);
@@ -370,7 +376,7 @@ check("the user filter lists only this shop's accounts",
     $account_options !== ''
     && !str_contains($account_options, 'User manager-OTHER')
     && !str_contains($account_options, 'value="' . $other['accounts']['manager'] . '"'));
-    $body = http_request($manager, 'GET', '/activity.php?q=' . urlencode('<script>'), null, false)['body'];
+    $body = http_request($manager, 'GET', '/activity.php?branch=all&q=' . urlencode('<script>'), null, false)['body'];
     check('details are escaped (a stored <script> is shown as text)', !str_contains($body, '<script>alert(1)</script>')
         && str_contains($body, '&lt;script&gt;alert(1)&lt;/script&gt;'));
     check('the search text is escaped in the form', str_contains($body, 'value="&lt;script&gt;"'));

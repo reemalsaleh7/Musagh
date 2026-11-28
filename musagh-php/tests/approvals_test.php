@@ -210,12 +210,16 @@ function test_page(array $main, array $other, array $data): void
         && str_contains($returns, 'Wrong size'));
     $branch_b = http_request($manager, 'GET', '/approvals.php?type=transfer&branch=' . $main['branches']['B'], null, false)['body'];
     check('branch filter: transfers to or from branch B', substr_count($branch_b, 'data-request="transfer-') === 2);
-    $history = http_request($manager, 'GET', '/approvals.php?status=decided', null, false)['body'];
+    // The branch choice is saved (top-bar scope) until "all" is chosen; the checks after it are about every branch
+    $saved = http_request($manager, 'GET', '/approvals.php?type=transfer', null, false)['body'];
+    check('the chosen branch is saved: the next visit without ?branch= still shows branch B transfers only', substr_count($saved, 'data-request="transfer-') === 2);
+    $history = http_request($manager, 'GET', '/approvals.php?branch=all&status=decided', null, false)['body'];
     check('the decision history is empty before any decision', !str_contains($history, 'data-request="discount-'));
+    // (the saved choice is "all" again, from the request above): a foreign ?branch= is ignored and that choice stays
     $foreign = http_request($manager, 'GET', '/approvals.php?branch=' . $other['branches']['X'], null, false)['body'];
     check("another shop's branch in the link is ignored", stat_value($foreign, 'pending-discount') === '5' && !str_contains($foreign, 'Branch X'));
 
-    $dashboard = http_request($manager, 'GET', '/overview.php', null, false)['body'];
+    $dashboard = http_request($manager, 'GET', '/overview.php?branch=all', null, false)['body'];
     preg_match('/id="stat-pending".*?class="stat-card-value num">(.*?)<\/div>.*?class="stat-card-hint[^"]*">(.*?)<\/div>/s', $dashboard, $pending);
     check('dashboard: 13 waiting, including transfer issues and inspection, with a link', trim(strip_tags($pending[1] ?? '')) === '13'
         && str_contains($pending[2] ?? '', 'href="/approvals.php"') && str_contains($pending[2] ?? '', 'transfer issues') && str_contains($pending[2] ?? '', 'awaiting inspection'));

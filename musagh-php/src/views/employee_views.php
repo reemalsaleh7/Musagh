@@ -23,7 +23,7 @@ function employee_page(string $capability, string $path, string $title_key): arr
 
 function employee_money($fils): string
 {
-    return '<span class="num ltr">' . escape_html(format_fils_as_bhd((int) $fils)) . '</span> ' . tx('د.ب', 'BHD');
+    return '<span class="num ltr">' . escape_html(format_fils_as_bhd_display((int) $fils)) . '</span> ' . tx('د.ب', 'BHD');
 }
 
 function employee_time(string $time): string

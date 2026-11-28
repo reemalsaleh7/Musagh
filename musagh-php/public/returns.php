@@ -15,7 +15,7 @@ render_page_header('طلبات الإرجاع', 'Return requests');
     'Submit within 72 hours of sale. Manager approval is required before recording a refund, using the original amount paid for the item.', 'p') ?>
 <form class="employee-operation" data-operation="return_request">
   <label class="form-label"><?= bilingual('القطعة والفاتورة الأصلية', 'Item and original invoice') ?><select class="form-input" name="sale_line_id" required>
-    <option value="">—</option><?php foreach ($eligible as $line): ?><option value="<?= (int) $line['id'] ?>"><?= escape_html($line['invoice_no'] . ' · ' . $line['item_code'] . ' · ' . format_fils_as_bhd((int) $line['total_fils'])) ?></option><?php endforeach; ?>
+    <option value="">—</option><?php foreach ($eligible as $line): ?><option value="<?= (int) $line['id'] ?>"><?= escape_html($line['invoice_no'] . ' · ' . $line['item_code'] . ' · ' . format_fils_as_bhd_display((int) $line['total_fils'])) ?></option><?php endforeach; ?>
   </select></label>
   <?php employee_input('reason', 'سبب الإرجاع', 'Return reason', 'text', true); employee_submit('إرسال طلب للمدير', 'Submit request to manager'); ?>
 </form></section>

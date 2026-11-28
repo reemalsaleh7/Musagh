@@ -21,6 +21,8 @@
     const abs = Math.abs(fils);
     return sign + Math.floor(abs / 1000) + "." + String(abs % 1000).padStart(3, "0");
   }
+  // For amounts read on the page only ("1,234.500"); form values keep formatFils, which the server parses
+  const showFils = fils => formatFils(fils).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
   /* ---------- Requests with a retained idempotency key ---------- */
   const pending = new Map();
@@ -143,14 +145,14 @@
       diff: close.querySelector("[data-close-diff]"), result: close.querySelector("[data-close-result]"),
       error: close.querySelector("[data-close-error]"),
     };
-    const money = fils => '<span class="ltr num">' + formatFils(fils) + "</span>";
+    const money = fils => '<span class="ltr num">' + showFils(fils) + "</span>";
 
     function denominationTotal() {
       let total = 0, any = false;
       denomInputs.forEach(input => {
         const pieces = Math.max(0, Math.floor(Number(input.value) || 0));
         const sum = pieces * Number(input.dataset.denom);
-        input.closest(".reg-denom").querySelector("[data-denom-sum]").textContent = formatFils(sum);
+        input.closest(".reg-denom").querySelector("[data-denom-sum]").textContent = showFils(sum);
         input.closest(".reg-denom").classList.toggle("has-value", pieces > 0);
         if (pieces > 0) any = true;
         total += sum;
@@ -178,7 +180,7 @@
       }
       const diff = fils - expected;
       out.counted.innerHTML = money(fils);
-      out.diff.innerHTML = '<span class="ltr num">' + (diff > 0 ? "+" : "") + formatFils(diff) + "</span>";
+      out.diff.innerHTML = '<span class="ltr num">' + (diff > 0 ? "+" : "") + showFils(diff) + "</span>";
       const kind = diff === 0 ? "balanced" : (diff < 0 ? "shortage" : "surplus");
       row.classList.add("is-" + kind);
       out.result.textContent = { balanced: tx("مطابق", "Balanced"), shortage: tx("عجز", "Shortage"), surplus: tx("زيادة", "Surplus") }[kind];
@@ -241,7 +243,7 @@
     s.refunds_all_fils = s.cash_refunds_fils + s.card_refunds_fils + s.bank_refunds_fils;
     document.querySelectorAll("[data-fig]").forEach(el => {
       const key = el.dataset.fig.replace(/_2$/, "");
-      if (key in s) el.innerHTML = '<span class="ltr num">' + formatFils(s[key]) + "</span>";
+      if (key in s) el.innerHTML = '<span class="ltr num">' + showFils(s[key]) + "</span>";
     });
     document.querySelectorAll("[data-fig-count]").forEach(el => {
       const key = el.dataset.figCount.replace(/_2$/, "");

@@ -329,7 +329,12 @@ function test_branch_management(PDO $database, array &$state, string $suffix): v
     check("manager cannot select another shop's branch (404)", $response['status'] === 404);
 
     $page = http_request($manager, 'GET', '/branches.php', null, false);
-    check('the branch selector shows both branches', substr_count($page['body'], '<option value=') === 2);
+    // The top-bar branch scope: "All branches" plus both branches of this shop (no other shop's branch)
+    preg_match('/<select data-action="choose-branch"[^>]*>(.*?)<\/select>/s', $page['body'], $select);
+    preg_match_all('/<option value="([^"]+)"/', $select[1] ?? '', $values);
+    check('the branch selector shows "All branches" and both branches', $values[1] === ['all', (string) $state['branch_id'], (string) $state['second_branch_id']]);
+    check('the chosen branch is saved: the selector keeps the second branch selected on the next page',
+        preg_match('/<option value="' . $state['second_branch_id'] . '"\s+selected/', $select[1] ?? '') === 1);
 }
 
 function test_branch_accounts(PDO $database, array &$state, string $suffix): void

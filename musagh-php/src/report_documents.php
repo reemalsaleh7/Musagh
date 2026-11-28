@@ -87,7 +87,7 @@ function sales_report_document(array $account, array $query): array
     $filters = read_sales_filters($query, $branches, $sellers);
     $report = build_sales_report($shop_id, $filters, $branches);
     $summary = $report['summary'];
-    $money = fn (int $fils) => format_fils_as_bhd($fils);
+    $money = fn (int $fils) => format_fils_as_bhd_display($fils);
     $bhd = tx(' د.ب', ' BHD');
     $comparison = plan_module_enabled($shop_id, 'branch_comparison');
     $payment = fn (string $method) => tx(...(get_translations()['pay.' . $method] ?? [$method, $method]));
@@ -205,7 +205,7 @@ function inventory_report_document(array $account, array $query): array
     $report = build_inventory_reports($shop_id, $filters, $choices);
     $summary = $report['summary'];
     $grams = fn (int $mg) => format_mg_as_grams($mg);
-    $money = fn (?int $fils) => $fils === null ? '—' : format_fils_as_bhd($fils);
+    $money = fn (?int $fils) => $fils === null ? '—' : format_fils_as_bhd_display($fils);
     $comparison = plan_module_enabled($shop_id, 'branch_comparison');
     $type_name = fn (string $key) => tx(...get_item_type_names($choices['types'], $key));
     $statuses = report_statuses($filters);
@@ -336,7 +336,7 @@ function movement_report_document(array $account, array $query): array
         $kpis[] = [$kind_name($kind), (string) $t['count'], $grams($t['weight_mg']) . tx(' غ', ' g')];
     }
     if ($can_cost) {
-        $kpis[] = [tx('تكلفة القطع المسجّلة', 'Cost of items registered'), format_fils_as_bhd($registered['summary']['cost_fils']) . tx(' د.ب', ' BHD'), tx('سعر الشراء', 'Purchase cost')];
+        $kpis[] = [tx('تكلفة القطع المسجّلة', 'Cost of items registered'), format_fils_as_bhd_display($registered['summary']['cost_fils']) . tx(' د.ب', ' BHD'), tx('سعر الشراء', 'Purchase cost')];
     }
     $charts = [['key' => 'kinds', 'title' => tx('عدد الحركات حسب النوع', 'Movements by kind'),
         'rows' => array_map(fn ($k) => [$kind_name($k), $movements['totals'][$k]['count'], (string) $movements['totals'][$k]['count']], MOVEMENT_KINDS)]];
@@ -381,7 +381,7 @@ function register_report_document(array $account, array $query): array
     // Gross profit: purchase costs, so only for accounts allowed to see them (checked here, on the server)
     $report = register_report_build($shop_id, $filters, sales_profit_allowed($account));
     $t = $report['totals'];
-    $money = fn (int $fils) => format_fils_as_bhd($fils);
+    $money = fn (int $fils) => format_fils_as_bhd_display($fils);
     $bhd = tx(' د.ب', ' BHD');
 
     $kpis = [
