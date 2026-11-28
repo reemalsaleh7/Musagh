@@ -9,7 +9,7 @@ require_once __DIR__ . '/../cash_register.php';
 
 function reg_money(int $fils, bool $signed = false): string
 {
-    $text = format_fils_as_bhd($fils);
+    $text = format_fils_as_bhd_display($fils);
     if ($signed && $fils > 0) {
         $text = '+' . $text;
     }

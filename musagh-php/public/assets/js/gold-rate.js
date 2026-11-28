@@ -16,7 +16,7 @@ let goldRateData = null;
 let goldRateLoading = false;
 
 function formatBhd(fils) {
-  return (fils / 1000).toFixed(3);
+  return (fils / 1000).toFixed(3).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
 function formatBahrainTime(isoText) {

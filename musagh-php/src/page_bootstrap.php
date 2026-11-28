@@ -8,6 +8,13 @@
 ini_set('display_errors', '0');
 date_default_timezone_set('Asia/Bahrain');   // Times are shown in Bahrain time
 
+// Clickjacking: no other site may show these pages inside a frame. Same-origin framing stays allowed (nothing in the app
+// frames itself today; printing, PDFs and new tabs are not frames). The customer display sets the stricter 'none'.
+if (!headers_sent()) {
+    header('X-Frame-Options: SAMEORIGIN');
+    header("Content-Security-Policy: frame-ancestors 'self'");
+}
+
 set_exception_handler(function (Throwable $error) {
     error_log('Musagh page error: ' . $error->getMessage() . ' in ' . $error->getFile() . ':' . $error->getLine());
     http_response_code(500);

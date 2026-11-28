@@ -329,8 +329,8 @@ render_app_start($account, '/admin-shops.php', 'Shops');
           <select class="form-input" id="reg-plan" name="plan_version_id" required>
             <?php foreach ($billing_plans as $plan): ?>
               <option value="<?= (int) $plan['version_id'] ?>"><?= escape_html(tx($plan['name_ar'], $plan['name_en'])) ?> (v<?= (int) $plan['version'] ?>) ·
-                <?= escape_html(tx('شهري', 'monthly')) ?> <?= $plan['monthly_price_fils'] === null ? escape_html(tx('غير مُعدّ', 'not configured')) : format_fils_as_bhd($plan['monthly_price_fils']) ?> ·
-                <?= escape_html(tx('سنوي', 'annual')) ?> <?= $plan['annual_price_fils'] === null ? escape_html(tx('غير مُعدّ', 'not configured')) : format_fils_as_bhd($plan['annual_price_fils']) ?></option>
+                <?= escape_html(tx('شهري', 'monthly')) ?> <?= $plan['monthly_price_fils'] === null ? escape_html(tx('غير مُعدّ', 'not configured')) : format_fils_as_bhd_display($plan['monthly_price_fils']) ?> ·
+                <?= escape_html(tx('سنوي', 'annual')) ?> <?= $plan['annual_price_fils'] === null ? escape_html(tx('غير مُعدّ', 'not configured')) : format_fils_as_bhd_display($plan['annual_price_fils']) ?></option>
             <?php endforeach; ?>
           </select><p class="field-error" data-error-for="plan_version_id"></p></div>
         <div class="form-field"><label class="form-label" for="reg-cycle"><?= bilingual('دورة الفوترة', 'Billing cycle') ?></label>

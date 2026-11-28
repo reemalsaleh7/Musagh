@@ -203,8 +203,8 @@ function test_default_report(array $main, array $other, array $data): void
         $r = (int) $rate['price_per_unit_fils'];
         $value = round_div(2000 * $r, 1000) + round_div(3000 * karat_rate_from_24k($r, 22), 1000)
             + round_div(17250 * karat_rate_from_24k($r, 21), 1000) + round_div(6500 * karat_rate_from_24k($r, 18), 1000);
-        check('estimated gold value = weight x (24K x karat / 24) = ' . format_fils_as_bhd($value) . ' BHD',
-            str_starts_with(stat_value($body, 'report-value'), format_fils_as_bhd($value)));
+        check('estimated gold value = weight x (24K x karat / 24) = ' . format_fils_as_bhd_display($value) . ' BHD (shown with a thousands separator)',
+            shown_amount_equals(stat_value($body, 'report-value'), $value));
     }
 
     $branch = table_rows($body, 'table-branch');
@@ -256,30 +256,37 @@ function test_filters(array $main, array $data): void
     $body = $get('branch=' . $main['branches']['A']);
     check('branch A: 3 items, 17.500 g, only branch A in the table', stat_value($body, 'report-items') === '3'
         && str_starts_with(stat_value($body, 'report-weight'), '17.500') && count(table_rows($body, 'table-branch')) === 2);
-    $body = $get('karat=21');
+    // The branch choice is saved (top-bar scope): a later visit without ?branch= stays on branch A until "all" is chosen
+    $body = $get('');
+    check('the chosen branch is saved: the next visit without ?branch= still shows branch A only', stat_value($body, 'report-items') === '3'
+        && count(table_rows($body, 'table-branch')) === 2);
+    $body = $get('branch=all');
+    check('branch=all brings back every branch (6 items)', stat_value($body, 'report-items') === '6');
+    // The filters below are about every branch, so each request names branch=all explicitly
+    $body = $get('branch=all&karat=21');
     check('karat 21: 2 items, 17.250 g, only 21K in the karat table', stat_value($body, 'report-items') === '2'
         && array_column(table_rows($body, 'table-karat'), 0) === ['21K']);
-    $body = $get('type=' . $data['custom_type']);
+    $body = $get('branch=all&type=' . $data['custom_type']);
     check("the shop's own type: 1 item (7.250 g)", stat_value($body, 'report-items') === '1' && str_starts_with(stat_value($body, 'report-weight'), '7.250'));
-    $body = $get('status=available');
+    $body = $get('branch=all&status=available');
     check('status available: 4 items', stat_value($body, 'report-items') === '4');
-    $body = $get('status=in_transit');
+    $body = $get('branch=all&status=in_transit');
     check('status in transit: 1 item', stat_value($body, 'report-items') === '1');
-    $body = $get('status=sold');
+    $body = $get('branch=all&status=sold');
     check('status sold: 1 item; no gold value; stock age explained instead of shown', stat_value($body, 'report-items') === '1'
         && stat_value($body, 'report-value') === '—' && str_contains($body, 'Stock age covers unsold items only') && !str_contains($body, 'id="table-oldest"'));
-    $body = $get('status=all');
+    $body = $get('branch=all&status=all');
     check('all statuses: 7 items, 32.750 g, with a Sold column; no gold value', stat_value($body, 'report-items') === '7'
         && str_starts_with(stat_value($body, 'report-weight'), '32.750') && count(table_rows($body, 'table-branch')[0]) === 1 + 4 + 4
         && stat_value($body, 'report-value') === '—');
     $body = $get('branch=' . $main['branches']['B'] . '&karat=21&status=stock');
     check('filters combine: branch B + 21K = 1 item', stat_value($body, 'report-items') === '1' && str_contains($body, 'id="report-clear"'));
-    $body = $get('karat=14&status=bogus&type=' . urlencode('<script>alert(1)</script>'));
+    $body = $get('branch=all&karat=14&status=bogus&type=' . urlencode('<script>alert(1)</script>'));
     check('unknown values (14K, a made-up status or type) are ignored: default report, no active filters',
         stat_value($body, 'report-items') === '6' && !str_contains($body, 'id="report-clear"') && !str_contains($body, 'alert(1)'));
     $body = $get('branch=' . $main['branches']['C']);
     check('a filter with no items shows a clear empty state', str_contains($body, 'id="report-empty"') && str_contains($body, 'No items match the filters'));
-    $body = $get('karat=18');
+    $body = $get('branch=all&karat=18');
     check('the selected filter stays selected, and the scope line names it', preg_match('/value="18" selected/', $body) === 1
         && preg_match('/id="report-scope".*?18K/s', $body) === 1);
 }

@@ -206,7 +206,7 @@ $metrics = [
   <?php endforeach; ?>
   <a class="subs-metric subs-metric-money" href="/admin-renewals.php?payment=outstanding&amp;sort=balance&amp;direction=desc" data-metric="outstanding" data-tone="<?= $cards['outstanding_fils'] > 0 ? 'warning' : 'neutral' ?>">
     <span class="subs-metric-label"><?= icon('receipt-text') ?><?= bilingual('أرصدة فواتير غير مدفوعة', 'Unpaid invoice balances') ?></span>
-    <span class="subs-metric-value"><span class="num ltr" data-count="<?= (int) $cards['outstanding_fils'] ?>" data-money="1"><?= escape_html(format_fils_as_bhd($cards['outstanding_fils'])) ?></span>
+    <span class="subs-metric-value"><span class="num ltr" data-count="<?= (int) $cards['outstanding_fils'] ?>" data-money="1"><?= escape_html(format_fils_as_bhd_display($cards['outstanding_fils'])) ?></span>
       <?= bilingual('د.ب', 'BHD', 'span', 'subs-metric-unit') ?></span>
     <span class="subs-metric-sub"><?= bilingual($cards['outstanding_shops'] . ' محل · لا تشمل الفترات القديمة غير المعروفة', $cards['outstanding_shops'] . ' shops · older unknown periods not included') ?></span>
   </a>

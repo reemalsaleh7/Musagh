@@ -231,7 +231,7 @@ function register_report_notes(array $report): array
     }
     if ($report['outside']['invoices'] > 0) {
         $notes[] = tx('فواتير الفترة المسجّلة خارج أي وردية صندوق (لا تدخل هنا وتظهر في تقرير المبيعات): ', 'Invoices of the period recorded outside any register shift (not included here; they are in the sales report): ')
-            . $report['outside']['invoices'] . ' · ' . format_fils_as_bhd($report['outside']['total_fils']) . tx(' د.ب', ' BHD');
+            . $report['outside']['invoices'] . ' · ' . format_fils_as_bhd_display($report['outside']['total_fils']) . tx(' د.ب', ' BHD');
     }
     return $notes;
 }
@@ -280,9 +280,9 @@ function register_report_cell(string $key, array $row, bool $foot): string|array
     $shift = $row['shift'] ?? null;
     if (str_ends_with($key, '_fils')) {
         if (in_array($key, ['opening_cash_fils', 'expected_cash_fils', 'counted_cash_fils'], true)) {   // balances: per shift only
-            return $foot || $shift === null ? '' : format_fils_as_bhd($shift[$key]);
+            return $foot || $shift === null ? '' : format_fils_as_bhd_display($shift[$key]);
         }
-        return format_fils_as_bhd($row[$key]);
+        return format_fils_as_bhd_display($row[$key]);
     }
     $time = fn (?string $t) => $t === null ? '' : (new DateTimeImmutable($t))->setTimezone(report_timezone())->format('H:i');
     return match ($key) {

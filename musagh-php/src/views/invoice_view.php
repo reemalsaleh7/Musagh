@@ -14,7 +14,7 @@ require_once __DIR__ . '/components.php';
 function render_invoice_sheet(array $sale, array $lines, array $options = []): void
 {
     $payment = match ($sale['payment_method']) { 'cash' => ['نقدًا', 'Cash'], 'card' => ['بطاقة', 'Card'], default => ['تحويل بنكي', 'Bank transfer'] };
-    $bhd = fn ($fils) => '<bdi dir="ltr" class="num">' . escape_html(format_fils_as_bhd((int) $fils)) . '</bdi>';
+    $bhd = fn ($fils) => '<bdi dir="ltr" class="num">' . escape_html(format_fils_as_bhd_display((int) $fils)) . '</bdi>';
     $time = fn (string $value) => escape_html((new DateTimeImmutable($value))->setTimezone(new DateTimeZone('Asia/Bahrain'))->format('Y-m-d H:i'));
     $contact = array_filter([(string) $sale['shop_phone'], (string) $sale['shop_email']], fn ($v) => trim($v) !== '');
     $stamp = $options['stamp'] ?? 'none';

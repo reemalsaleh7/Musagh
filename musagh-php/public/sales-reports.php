@@ -52,7 +52,7 @@ const TAX_BASE_LABELS = [
 
 function sales_money(int $fils): string
 {
-    return '<span class="ltr num">' . format_fils_as_bhd($fils) . '</span>';
+    return '<span class="ltr num">' . format_fils_as_bhd_display($fils) . '</span>';
 }
 
 function sales_option(string $value, bool $selected, string $label_ar, string $label_en): string
@@ -265,7 +265,7 @@ render_page_header('المبيعات والفواتير', 'Sales & invoices', ''
   render_bar_chart('chart-sales-branch', 'إجمالي المبيعات حسب الفرع (د.ب)', 'Total sales by branch (BHD)', array_map(fn ($row) => [
       'label' => bilingual_field($row['branch'], 'name'), 'value' => $row['total_fils'],
       'value_html' => sales_money($row['total_fils']),
-      'tooltip' => tx($row['branch']['name_ar'], $row['branch']['name_en']) . ': ' . $row['invoices'] . ' · ' . format_fils_as_bhd($row['total_fils']) . ' ' . tx('د.ب', 'BHD'),
+      'tooltip' => tx($row['branch']['name_ar'], $row['branch']['name_en']) . ': ' . $row['invoices'] . ' · ' . format_fils_as_bhd_display($row['total_fils']) . ' ' . tx('د.ب', 'BHD'),
   ], array_values($report['by_branch'])));
   ?>
   <details class="report-details report-table"><summary><?= bilingual('عرض البيانات', 'Show the data') ?></summary>
@@ -295,7 +295,7 @@ render_page_header('المبيعات والفواتير', 'Sales & invoices', ''
     <?php
     render_bar_chart('chart-sales-payment', 'المبيعات حسب طريقة الدفع (د.ب)', 'Sales by payment method (BHD)', array_map(fn ($method, $row) => [
         'label' => payment_label($method), 'value' => $row['total_fils'], 'value_html' => sales_money($row['total_fils']),
-        'tooltip' => tx(...(get_translations()['pay.' . $method] ?? [$method, $method])) . ': ' . $row['invoices'] . ' ' . tx('فاتورة', 'invoices') . ' · ' . format_fils_as_bhd($row['total_fils']) . ' ' . tx('د.ب', 'BHD'),
+        'tooltip' => tx(...(get_translations()['pay.' . $method] ?? [$method, $method])) . ': ' . $row['invoices'] . ' ' . tx('فاتورة', 'invoices') . ' · ' . format_fils_as_bhd_display($row['total_fils']) . ' ' . tx('د.ب', 'BHD'),
     ], array_keys($report['by_payment']), array_values($report['by_payment'])));
     ?>
     <details class="report-details report-table"><summary><?= bilingual('عرض البيانات', 'Show the data') ?></summary>
@@ -321,7 +321,7 @@ render_page_header('المبيعات والفواتير', 'Sales & invoices', ''
     render_bar_chart('chart-sales-karat', 'الوزن المباع حسب العيار (غ)', 'Weight sold by karat (g)', array_map(fn ($karat, $row) => [
         'label' => '<span class="num">' . $karat . 'K</span>', 'value' => $row['weight_mg'],
         'value_html' => '<span class="ltr num">' . format_mg_as_grams($row['weight_mg']) . '</span> ' . bilingual('غ', 'g'),
-        'tooltip' => $karat . 'K: ' . $row['lines'] . ' ' . tx('قطعة', 'items') . ' · ' . format_mg_as_grams($row['weight_mg']) . ' ' . tx('غ', 'g') . ' · ' . format_fils_as_bhd($row['gold_fils']) . ' ' . tx('د.ب', 'BHD'),
+        'tooltip' => $karat . 'K: ' . $row['lines'] . ' ' . tx('قطعة', 'items') . ' · ' . format_mg_as_grams($row['weight_mg']) . ' ' . tx('غ', 'g') . ' · ' . format_fils_as_bhd_display($row['gold_fils']) . ' ' . tx('د.ب', 'BHD'),
     ], array_keys($report['by_karat']), array_values($report['by_karat'])));
     ?>
     <details class="report-details report-table"><summary><?= bilingual('عرض البيانات', 'Show the data') ?></summary>
@@ -391,8 +391,8 @@ render_page_header('المبيعات والفواتير', 'Sales & invoices', ''
   </div>
   <?php
   render_value_columns('chart-sales-timeline', 'إجمالي المبيعات (د.ب)', 'Total sales (BHD)', array_map(fn ($bucket, $row) => [
-      (string) $bucket, $row['total_fils'], format_fils_as_bhd($row['total_fils']),
-      $bucket . ': ' . format_fils_as_bhd($row['total_fils']) . ' ' . tx('د.ب', 'BHD') . ' · ' . $row['invoices'] . ' ' . tx('فاتورة', 'invoices'),
+      (string) $bucket, $row['total_fils'], format_fils_as_bhd_display($row['total_fils']),
+      $bucket . ': ' . format_fils_as_bhd_display($row['total_fils']) . ' ' . tx('د.ب', 'BHD') . ' · ' . $row['invoices'] . ' ' . tx('فاتورة', 'invoices'),
   ], array_keys($report['timeline']), array_values($report['timeline'])), 'د.ب', 'BHD');
   ?>
   <details class="report-details">

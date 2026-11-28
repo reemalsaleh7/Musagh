@@ -133,7 +133,7 @@ function money_cell(?int $fils, string $missing = 'unknown'): string
             ? bilingual('غير مُعدّ', 'Not configured', 'span', 'badge badge-warning')
             : bilingual('غير معروف', 'Unknown', 'span', 'muted-text');
     }
-    return '<span class="ltr num">' . escape_html(format_fils_as_bhd($fils)) . '</span> ' . bilingual('د.ب', 'BHD', 'span', 'muted-text');
+    return '<span class="ltr num">' . escape_html(format_fils_as_bhd_display($fils)) . '</span> ' . bilingual('د.ب', 'BHD', 'span', 'muted-text');
 }
 
 function remaining_days_text(?int $days, string $status): string

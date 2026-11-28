@@ -27,6 +27,19 @@ function check(string $description, bool $condition): void
     }
 }
 
+/**
+ * A page amount as it must be READ: thousands separator (format_fils_as_bhd_display) AND, once the separator is removed,
+ * exactly the expected fils (the arithmetic is still checked, not only the look). $shown may end with a unit ("د.ب").
+ */
+function shown_amount_equals(string $shown, int $expected_fils): bool
+{
+    require_once __DIR__ . '/../src/money.php';
+    if (preg_match('/^-?\d{1,3}(?:,\d{3})*\.\d{3}/', trim($shown), $m) !== 1) {
+        return false;
+    }
+    return $m[0] === format_fils_as_bhd_display($expected_fils) && str_replace(',', '', $m[0]) === format_fils_as_bhd($expected_fils);
+}
+
 function print_summary_and_exit(): void
 {
     global $passed, $failed;
@@ -128,7 +141,8 @@ function http_get_with_type(array &$browser, string $path): array
         CURLOPT_COOKIEJAR      => $browser['cookie_file'],
     ]);
     $body = (string) curl_exec($curl);
-    $result = ['status' => curl_getinfo($curl, CURLINFO_RESPONSE_CODE), 'type' => (string) curl_getinfo($curl, CURLINFO_CONTENT_TYPE), 'body' => $body];
+    $result = ['status' => curl_getinfo($curl, CURLINFO_RESPONSE_CODE), 'type' => (string) curl_getinfo($curl, CURLINFO_CONTENT_TYPE), 'body' => $body,
+        'location' => (string) curl_getinfo($curl, CURLINFO_REDIRECT_URL)];
     curl_close($curl);
     return $result;
 }

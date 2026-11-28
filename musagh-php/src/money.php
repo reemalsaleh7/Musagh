@@ -58,6 +58,17 @@ function format_fils_as_bhd(int $fils): string
     return $sign . intdiv($fils, 1000) . '.' . str_pad((string) ($fils % 1000), 3, '0', STR_PAD_LEFT);
 }
 
+/**
+ * 1234567 fils -> "1,234.567": for amounts READ on a page or PDF only (thousands separator, whole numbers, no rounding).
+ * Form values, data attributes, JSON (API) and CSV keep format_fils_as_bhd(), which parse_bhd_to_fils() accepts.
+ */
+function format_fils_as_bhd_display(int $fils): string
+{
+    $sign = $fils < 0 ? '-' : '';
+    $fils = abs($fils);
+    return $sign . number_format(intdiv($fils, 1000), 0, '.', ',') . '.' . str_pad((string) ($fils % 1000), 3, '0', STR_PAD_LEFT);
+}
+
 /** 5250 mg -> "5.250" */
 function format_mg_as_grams(int $mg): string
 {

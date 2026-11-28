@@ -29,7 +29,7 @@
   const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const roundDiv = (n, d) => Math.sign(n) * Math.floor((2 * Math.abs(n) + d) / (2 * d));
-  const bhd = fils => (fils / 1000).toFixed(3);
+  const bhd = fils => (fils / 1000).toFixed(3).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   const el = (name, attrs) => { const e = document.createElementNS(SVG, name); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
   const timeLabel = (iso, withDate) => {
     const d = new Date(iso);

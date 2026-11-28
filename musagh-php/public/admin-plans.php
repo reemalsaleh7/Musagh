@@ -129,7 +129,7 @@ function render_plan_card(array $plan, array $premium, array $version_usage): vo
     $features = $plan['features'];
     $first = array_slice($features, 0, 6);
     $more = array_slice($features, 6);
-    $price = fn (?int $fils) => $fils === null ? '' : format_fils_as_bhd($fils);
+    $price = fn (?int $fils) => $fils === null ? '' : format_fils_as_bhd_display($fils);
     $is_premium = (int) $plan['id'] === $premium['monthly'];
     // The "demo" label once: a badge only when the name itself does not already say it
     $demo_badge = plan_is_demo($plan) && stripos((string) $plan['name_en'], 'demo') === false;
@@ -153,11 +153,11 @@ function render_plan_card(array $plan, array $premium, array $version_usage): vo
 
       <div class="plan-row plan-key">
         <div class="plan-price" data-price-monthly="<?= escape_html($price($plan['monthly_price_fils'])) ?>" data-price-annual="<?= escape_html($price($plan['annual_price_fils'])) ?>"
-             <?= $saving ? 'data-saving="' . escape_html(format_fils_as_bhd($saving['fils'])) . '" data-saving-percent="' . $saving['percent'] . '"' : '' ?>>
+             <?= $saving ? 'data-saving="' . escape_html(format_fils_as_bhd_display($saving['fils'])) . '" data-saving-percent="' . $saving['percent'] . '"' : '' ?>>
           <?php if ($plan['monthly_price_fils'] === null): ?>
             <span class="plan-price-missing"><?= bilingual('السعر غير مُعدّ', 'Price not configured') ?></span>
           <?php else: ?>
-            <span class="plan-price-amount num"><?= format_fils_as_bhd($plan['monthly_price_fils']) ?></span>
+            <span class="plan-price-amount num"><?= format_fils_as_bhd_display($plan['monthly_price_fils']) ?></span>
             <span class="plan-price-unit"><?= bilingual('د.ب', 'BHD') ?> <?= bilingual('/ شهريًا', '/ month', 'span', 'plan-price-period') ?></span>
           <?php endif; ?>
         </div>

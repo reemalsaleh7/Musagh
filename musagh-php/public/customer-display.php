@@ -19,6 +19,7 @@ require_once __DIR__ . '/../src/app_version.php';
 header('Referrer-Policy: no-referrer');
 header('Cache-Control: no-store');
 header('X-Frame-Options: DENY');   // Cannot be shown inside another site's frame
+header("Content-Security-Policy: frame-ancestors 'none'");   // Replaces the 'self' rule from page_bootstrap.php
 ?>
 <!doctype html>
 <?= html_open_tag() ?>

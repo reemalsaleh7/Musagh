@@ -37,7 +37,7 @@ const JOURNEY_CONDITIONS = ['good' => ['حالة القطعة: سليمة', 'Ite
 /** An amount with its unit; the number is isolated left-to-right and never separated from the unit. */
 function journey_bhd(?int $fils): string
 {
-    return $fils === null ? '—' : '<span class="nowrap"><bdi dir="ltr" class="num">' . escape_html(format_fils_as_bhd($fils)) . '</bdi> ' . bilingual('د.ب', 'BHD') . '</span>';
+    return $fils === null ? '—' : '<span class="nowrap"><bdi dir="ltr" class="num">' . escape_html(format_fils_as_bhd_display($fils)) . '</bdi> ' . bilingual('د.ب', 'BHD') . '</span>';
 }
 
 /** Date and time (Bahrain), isolated left-to-right. */
@@ -173,6 +173,6 @@ function journey_making(array $item): string
     if ($item['making_basis'] === 'percent_gold') {
         return '<span class="nowrap"><bdi dir="ltr" class="num">' . escape_html(format_bp_as_percent($value)) . '%</bdi></span> ' . bilingual('من قيمة الذهب', 'of gold value');
     }
-    return '<span class="nowrap"><bdi dir="ltr" class="num">' . escape_html(format_fils_as_bhd($value)) . '</bdi> '
+    return '<span class="nowrap"><bdi dir="ltr" class="num">' . escape_html(format_fils_as_bhd_display($value)) . '</bdi> '
         . ($item['making_basis'] === 'per_gram' ? bilingual('د.ب / غ', 'BHD / g') : bilingual('د.ب للقطعة', 'BHD per item')) . '</span>';
 }

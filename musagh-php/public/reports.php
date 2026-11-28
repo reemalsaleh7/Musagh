@@ -56,7 +56,7 @@ function grams_html(int $mg): string
 
 function bhd_html(?int $fils): string
 {
-    return $fils === null ? '—' : '<span class="ltr num">' . format_fils_as_bhd($fils) . '</span>';
+    return $fils === null ? '—' : '<span class="ltr num">' . format_fils_as_bhd_display($fils) . '</span>';
 }
 
 /** Table cells shared by the branch / karat / type / age tables. */
@@ -165,7 +165,7 @@ $shop = get_account_shop($account);
   ?>
   · <?= bilingual('حتى', 'As of') ?> <?= format_date_time(date('c')) ?>
   <?php if ($report['rate'] !== null): ?>
-    · <?= bilingual('سعر 24K:', '24K rate:') ?> <span class="ltr num"><?= format_fils_as_bhd((int) $report['rate']['price_per_unit_fils']) ?></span> <?= bilingual('د.ب/غ', 'BHD/g') ?>
+    · <?= bilingual('سعر 24K:', '24K rate:') ?> <span class="ltr num"><?= format_fils_as_bhd_display((int) $report['rate']['price_per_unit_fils']) ?></span> <?= bilingual('د.ب/غ', 'BHD/g') ?>
     (<?= format_date_time($report['rate']['fetched_at']) ?>)
   <?php endif; ?>
 </p>

@@ -18,7 +18,7 @@ function requestKey() {
 }
 
 function money(fils) {
-  return (Number(fils) / 1000).toFixed(3) + " " + tx("د.ب", "BHD");
+  return (Number(fils) / 1000).toFixed(3).replace(/\B(?=(\d{3})+(?!\d))/g, ",") + " " + tx("د.ب", "BHD");
 }
 
 /** A date kept left-to-right inside Arabic text (otherwise 2026-12-10 can show as 10-12-2026). */

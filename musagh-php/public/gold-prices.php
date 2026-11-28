@@ -121,8 +121,8 @@ render_app_start($account, '/gold-prices.php', 'Gold Prices');
     <p class="field-error" id="gold-calc-error" role="alert"><?= $input['submitted'] && $input['weight_mg'] === null ? escape_html(tx('أدخل وزنًا صحيحًا بالغرام (حتى 3 أرقام عشرية).', 'Enter a valid weight in grams (up to 3 decimals).')) : '' ?></p>
     <div class="gold-calc-result" id="gold-calc-result" aria-live="polite">
       <span class="gold-calc-label"><?= bilingual('قيمة الذهب الخام', 'Raw gold value') ?></span>
-      <span class="gold-calc-value"><bdi dir="ltr" class="num" id="gold-calc-value"><?= $estimate !== null ? format_fils_as_bhd($estimate['totals']['gold_fils']) : '—' ?></bdi> <?= bilingual('د.ب', 'BHD', 'span', 'gold-calc-unit') ?></span>
-      <span class="gold-calc-detail muted-text small-text" id="gold-calc-detail"><?= $estimate !== null ? escape_html(tx('سعر الغرام ', 'Rate per gram ') . $input['karat'] . 'K: ' . format_fils_as_bhd($estimate['karat_rate_fils'])) : '' ?></span>
+      <span class="gold-calc-value"><bdi dir="ltr" class="num" id="gold-calc-value"><?= $estimate !== null ? format_fils_as_bhd_display($estimate['totals']['gold_fils']) : '—' ?></bdi> <?= bilingual('د.ب', 'BHD', 'span', 'gold-calc-unit') ?></span>
+      <span class="gold-calc-detail muted-text small-text" id="gold-calc-detail"><?= $estimate !== null ? escape_html(tx('سعر الغرام ', 'Rate per gram ') . $input['karat'] . 'K: ' . format_fils_as_bhd_display($estimate['karat_rate_fils'])) : '' ?></span>
     </div>
     <p class="muted-text small-text" id="gold-calc-unavailable"<?= $input['submitted'] && $input['weight_mg'] !== null && $estimate === null ? '' : ' hidden' ?>><?= bilingual('يظهر الحساب عندما يتوفر سعر ذهب حقيقي ومحدّث.', 'The calculation appears when a real, up-to-date gold price is available.') ?></p>
     <?php if ($estimate !== null): ?>
@@ -131,12 +131,12 @@ render_app_start($account, '/gold-prices.php', 'Gold Prices');
       <details class="gold-calc-more">
         <summary><?= bilingual('تقدير السعر مع المصنعية والرسوم والضريبة', 'Estimate with making charges, fees and VAT') ?></summary>
         <dl class="price-breakdown" id="gold-estimate">
-          <div><dt><?= bilingual('سعر الغرام المستخدم', 'Rate used per gram') ?> (<?= $input['karat'] ?>K)</dt><dd class="num ltr"><?= format_fils_as_bhd($estimate['karat_rate_fils']) ?></dd></div>
-          <div><dt><?= bilingual('قيمة الذهب الخام', 'Raw gold value') ?> (<?= format_mg_as_grams($input['weight_mg']) ?> <?= tx('غ', 'g') ?>)</dt><dd class="num ltr"><?= format_fils_as_bhd($totals['gold_fils']) ?></dd></div>
-          <div><dt><?= translated('price.making') ?></dt><dd class="num ltr"><?= format_fils_as_bhd($totals['making_fils']) ?></dd></div>
-          <div><dt><?= translated('price.fees') ?></dt><dd class="num ltr"><?= format_fils_as_bhd($totals['fees_fils']) ?></dd></div>
-          <div><dt><?= translated('price.vat') ?></dt><dd class="num ltr"><?= format_fils_as_bhd($totals['vat_fils']) ?></dd></div>
-          <div class="price-total"><dt><?= translated('price.total') ?></dt><dd class="num ltr"><?= format_fils_as_bhd($totals['total_fils']) ?> <?= tx('د.ب', 'BHD') ?></dd></div>
+          <div><dt><?= bilingual('سعر الغرام المستخدم', 'Rate used per gram') ?> (<?= $input['karat'] ?>K)</dt><dd class="num ltr"><?= format_fils_as_bhd_display($estimate['karat_rate_fils']) ?></dd></div>
+          <div><dt><?= bilingual('قيمة الذهب الخام', 'Raw gold value') ?> (<?= format_mg_as_grams($input['weight_mg']) ?> <?= tx('غ', 'g') ?>)</dt><dd class="num ltr"><?= format_fils_as_bhd_display($totals['gold_fils']) ?></dd></div>
+          <div><dt><?= translated('price.making') ?></dt><dd class="num ltr"><?= format_fils_as_bhd_display($totals['making_fils']) ?></dd></div>
+          <div><dt><?= translated('price.fees') ?></dt><dd class="num ltr"><?= format_fils_as_bhd_display($totals['fees_fils']) ?></dd></div>
+          <div><dt><?= translated('price.vat') ?></dt><dd class="num ltr"><?= format_fils_as_bhd_display($totals['vat_fils']) ?></dd></div>
+          <div class="price-total"><dt><?= translated('price.total') ?></dt><dd class="num ltr"><?= format_fils_as_bhd_display($totals['total_fils']) ?> <?= tx('د.ب', 'BHD') ?></dd></div>
         </dl>
         <?= bilingual('من إعدادات المحل الافتراضية، للتوضيح فقط؛ سعر البيع يُحسب عند المسح بأحدث سعر وبإعدادات القطعة.',
             'From the shop\'s default settings, for illustration only; the sale price is calculated at scan time with the latest rate and the item\'s own settings.',

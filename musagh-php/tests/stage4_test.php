@@ -346,8 +346,10 @@ function test_listing_and_privacy(PDO $database, array $shop, array $other): voi
     check('filtering by karat 22 shows only the bracelet', substr_count($page['body'], 'class="item-checkbox"') === 1);
     $page = http_request($manager, 'GET', '/inventory.php?q=' . urlencode($shop['items'][2]['code']), null, false);
     check('searching by code finds that item', substr_count($page['body'], 'class="item-checkbox"') === 1);
+    // A foreign ?branch= is ignored (src/branch_scope.php): the page stays on the saved choice, every branch of THIS shop
     $page = http_request($manager, 'GET', '/inventory.php?branch=' . $other['branch_a'], null, false);
-    check("filtering by another shop's branch shows nothing", substr_count($page['body'], 'class="item-checkbox"') === 0);
+    check("another shop's branch in ?branch= is ignored: only this shop's four items are listed", substr_count($page['body'], 'class="item-checkbox"') === 4
+        && str_contains($page['body'], $shop['branch_b_item']['code']) && !str_contains($page['body'], 'value="' . $other['branch_a'] . '"'));
 
     $first_id = $shop['items'][0]['id'];
     check('the branch opens its own item page', http_request($seller, 'GET', '/item.php?id=' . $first_id, null, false)['status'] === 200);
@@ -386,7 +388,11 @@ function test_photos(PDO $database, array $shop, array $other): void
     $other_manager = signed_in($other, 'manager');
     check("another shop cannot load the photo (404)", http_get_with_type($other_manager, '/photo.php?item=' . $item_id)['status'] === 404);
     $visitor = new_browser();
-    check('visitors cannot load the photo (404)', http_get_with_type($visitor, '/photo.php?item=' . $item_id)['status'] === 404);
+    // Like every signed-in page, a visitor is sent to the sign-in page; the photo itself is never sent
+    $visitor_photo = http_get_with_type($visitor, '/photo.php?item=' . $item_id);
+    check('visitors cannot load the photo (sent to sign-in, no image)', $visitor_photo['status'] === 302
+        && str_ends_with((string) parse_url($visitor_photo['location'], PHP_URL_PATH), '/index.php')
+        && !str_starts_with($visitor_photo['type'], 'image/') && !str_contains($visitor_photo['body'], "PNG"));
     check('photos are stored outside the public folder', !is_dir(__DIR__ . '/../public/uploads')
         && count_items($database, $shop['id'], 'AND id = :id AND photo_path IS NOT NULL', ['id' => $item_id]) === 1);
 

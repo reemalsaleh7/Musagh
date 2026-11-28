@@ -132,7 +132,7 @@ function showRegistrationQuote(quote) {
   const box = document.getElementById("reg-quote");
   const list = document.createElement("dl");
   list.className = "details-list";
-  const money = fils => (fils / 1000).toFixed(3) + " " + tx("د.ب", "BHD");
+  const money = fils => (fils / 1000).toFixed(3).replace(/\B(?=(\d{3})+(?!\d))/g, ",") + " " + tx("د.ب", "BHD");
   const ltr = text => "\u2066" + text + "\u2069";
   list.append(
     quoteLine(tx("الباقة", "Plan"), tx(quote.plan.name_ar, quote.plan.name_en) + " (v" + quote.plan.version + ")"),

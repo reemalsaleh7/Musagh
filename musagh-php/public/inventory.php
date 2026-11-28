@@ -103,7 +103,7 @@ function render_inventory_results(array $account, array $result, array $filters,
                 <?php // Numbers are isolated left-to-right inside the cell; the cell itself keeps the table's direction and aligns with its heading ?>
                 <td class="num-col"><bdi dir="ltr" class="num"><?= (int) $item['karat'] ?>K</bdi></td>
                 <td class="num-col"><bdi dir="ltr" class="num"><?= format_mg_as_grams((int) $item['weight_mg']) ?></bdi> <?= tx('غ', 'g') ?></td>
-                <?php if ($can_view_cost): ?><td class="num-col"><bdi dir="ltr" class="num"><?= format_fils_as_bhd((int) $item['cost_fils']) ?></bdi></td><?php endif; ?>
+                <?php if ($can_view_cost): ?><td class="num-col"><bdi dir="ltr" class="num"><?= format_fils_as_bhd_display((int) $item['cost_fils']) ?></bdi></td><?php endif; ?>
                 <td><?= status_badge('status', $item['status']) ?></td>
                 <?php if ($is_manager): ?><td><?= bilingual_field($item, 'branch_name') ?></td><?php endif; ?>
                 <?php if ($can_register): ?>
