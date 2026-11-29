@@ -1,0 +1,5 @@
+# Files copied to the Linux server must keep Unix line endings (cron and sh reject CRLF)
+*.sh          text eol=lf
+cron-musagh   text eol=lf
+*.conf        text eol=lf
+*.ini         text eol=lf

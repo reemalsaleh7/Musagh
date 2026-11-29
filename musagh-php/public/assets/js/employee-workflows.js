@@ -440,8 +440,8 @@ if (scanForm) {
       waiting: s => tx("بانتظار الجهاز… الرابط صالح لمدة ", "Waiting for the device… The link works for ") + s,
       ready: () => tx("تم ربط الجهاز. يجب أن تظهر على الآيباد شاشة الترحيب.", "Device linked. The iPad should now show the welcome screen."),
       expired: () => tx("انتهت صلاحية الرابط دون استخدامه. أنشئ رابطًا جديدًا.", "The link expired without being used. Create a new link."),
-      lan: () => tx("ربط جهاز آخر يحتاج تشغيل البرنامج بوضع الشبكة المحلية: أغلق الخادم وشغّل scripts\\start-app-lan.cmd.",
-        "Linking another device needs the local network mode: stop the server and run scripts\\start-app-lan.cmd."),
+      lan: () => tx("ربط جهاز آخر يحتاج أحد أمرين: على هذا الجهاز تشغيل البرنامج بوضع الشبكة المحلية (أغلق الخادم وشغّل scripts\\start-app-lan.cmd)، أو على خادم الموقع عنوانًا يبدأ بـ https في الإعدادات (app_url).",
+        "Linking another device needs either the local network mode on this computer (stop the server and run scripts\\start-app-lan.cmd) or, on the website's server, an https address in the settings (app_url)."),
     };
     function showDevicePhase(phase) {
       device.phase = phase;

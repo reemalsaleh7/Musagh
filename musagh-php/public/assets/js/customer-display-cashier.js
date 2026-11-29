@@ -236,9 +236,10 @@ const CustomerDisplay = (function () {
   };
 
   /**
-   * The display of this tab runs on ANOTHER device (iPad) on the shop's Wi-Fi. The server returns a link with a
-   * one-time pairing code (never the display token) for a QR code. Like open(), it replaces this tab's previous
-   * display only. Fails with LAN_NOT_ENABLED when the server was not started with start-app-lan.cmd.
+   * The display of this tab runs on ANOTHER device (iPad): on the shop's Wi-Fi (start-app-lan.cmd) or, on a hosted
+   * server, over the site's HTTPS address (config app_url). The server returns a link with a one-time pairing code
+   * (never the display token) for a QR code. Like open(), it replaces this tab's previous display only.
+   * Fails with LAN_NOT_ENABLED when neither is available.
    */
   api.openOnDevice = async function () {
     await ready;

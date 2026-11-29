@@ -149,6 +149,20 @@ mpp\php\php.exe" -Protocol TCP -LocalPort 8000 -Profile Private -RemoteAddress L
 If Windows shows its own "allow access" window when the server starts, tick **Private networks** only. To remove the rule:
 `Remove-NetFirewallRule -DisplayName "Musagh customer display (private Wi-Fi only)"`.
 
+## Customer display on another device over the internet (hosted server, HTTPS)
+
+When Musagh runs on a hosted server (see `deploy/README.md`), the cashier and the iPad both open the site's own address,
+so no Wi-Fi mode is needed. The link origin is chosen by `display_link_origin()` (`src/customer_display.php`):
+
+1. `MUSAGH_LAN_ORIGIN` (Wi-Fi mode, private addresses only) when it is set: a laptop in the shop, unchanged.
+2. Otherwise config `app_url`, **only when it is `https://` on a real domain name** (`public_display_origin()`):
+   plain `http`, `localhost`, `127.x`, a bare IP address, or an address with a path, query or user name are refused.
+3. Otherwise `LAN_NOT_ENABLED` (a laptop run for itself only), as before.
+
+The pairing is the same as on the Wi-Fi (one-time code in the URL fragment, 3 minutes, used once; the display token is
+sent only in a header), and the whole link is encrypted by HTTPS. The display page calls `/api/customer-display/...`
+with relative paths, so it works on any address. Tests: `tests/customer_display_origin_test.php` (every origin case).
+
 ## One independent display per cashier tab
 
 Several cashiers may share one branch account, and several cashier tabs may share one browser (one PHP
