@@ -278,6 +278,38 @@ function lan_display_origin(): ?string
 }
 
 /**
+ * The site's own public address for a display on another device (an iPad) over the internet: config 'app_url' when it
+ * is HTTPS on a real host (e.g. https://musagh.example). Plain http, localhost, 127.x and addresses with a path are
+ * refused, so a pairing link never travels unencrypted over the internet. Null when the site is not set up that way.
+ */
+function public_display_origin(): ?string
+{
+    $url = trim((string) ((load_config() ?? [])['app_url'] ?? ''));
+    $part = parse_url(rtrim($url, '/'));
+    if (!is_array($part) || ($part['scheme'] ?? '') !== 'https' || !isset($part['host'])
+        || isset($part['path']) || isset($part['query']) || isset($part['fragment']) || isset($part['user'])) {
+        return null;
+    }
+    $host = strtolower($part['host']);
+    if ($host === 'localhost' || str_ends_with($host, '.localhost') || preg_match('/^127\./', $host) === 1 || $host === '[::1]') {
+        return null;
+    }
+    if (preg_match('/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $host) !== 1) {
+        return null;   // a real domain name only (no bare IP address over the internet)
+    }
+    return 'https://' . $host . (isset($part['port']) ? ':' . (int) $part['port'] : '');
+}
+
+/**
+ * Where a display on another device opens its pairing link. The shop's Wi-Fi first (scripts/start-app-lan.cmd, when the
+ * cashier runs Musagh on a laptop), otherwise the site's HTTPS address (a hosted server). Null: neither is available.
+ */
+function display_link_origin(): ?string
+{
+    return lan_display_origin() ?? public_display_origin();
+}
+
+/**
  * A tab loaded (first load, refresh, or a duplicate that kept a copied context): the server gives that tab a
  * NEW nonce. Any other tab still holding the old nonce is rejected from now on (CONTEXT_MOVED).
  * $next: the new nonce proposed by the tab (64 hex characters). The tab saves it BEFORE sending, so if the page

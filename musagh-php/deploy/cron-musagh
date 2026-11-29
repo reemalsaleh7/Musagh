@@ -1,0 +1,14 @@
+# Musagh - scheduled tasks. Install:   sudo cp deploy/cron-musagh /etc/cron.d/musagh && sudo chmod 644 /etc/cron.d/musagh
+# Logs: sudo mkdir -p /var/log/musagh && sudo chown www-data:www-data /var/log/musagh
+# Times are the server's clock (UTC on a new VPS): 23:30 UTC = 02:30 Bahrain, 03:15 UTC = 06:15 Bahrain.
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# Gold price every 10 minutes (sales are refused when the saved price is too old)
+*/10 * * * * www-data php /var/www/musagh/musagh-php/scripts/refresh-gold-price.php >> /var/log/musagh/gold-price.log 2>&1
+
+# In-app subscription reminders, once a day
+15 3 * * * www-data php /var/www/musagh/musagh-php/scripts/subscription-reminders.php >> /var/log/musagh/reminders.log 2>&1
+
+# Daily backup of the database and the uploaded files (keeps 14 days on the server; copy them OFF the server too)
+30 23 * * * root /var/www/musagh/musagh-php/deploy/backup-musagh.sh >> /var/log/musagh/backup.log 2>&1

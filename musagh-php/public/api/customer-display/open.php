@@ -8,9 +8,10 @@
  * The same tab reopening replaces only its own display. A copied context with the wrong nonce
  * (e.g. a duplicated tab) is refused with CONTEXT_IN_USE.
  *
- * Body {"device": "other"}: the display will run on another device on the shop's Wi-Fi (an iPad scanning a QR code).
+ * Body {"device": "other"}: the display will run on another device (an iPad scanning a QR code).
  * Then no token is returned, only a link with a one-time pairing code valid for a few minutes, on the laptop's
- * local network address (set by scripts/start-app-lan.cmd). LAN_NOT_ENABLED when the server runs for this computer only.
+ * local network address (scripts/start-app-lan.cmd) or, on a hosted server, the site's HTTPS address (config
+ * 'app_url'; see display_link_origin()). LAN_NOT_ENABLED when neither is available (a laptop run for itself only).
  */
 
 require_once __DIR__ . '/../../../src/api_bootstrap.php';
@@ -27,7 +28,7 @@ if ($branch === null) {
 }
 
 $other_device = (read_json_body()['device'] ?? '') === 'other';
-$origin = lan_display_origin();
+$origin = display_link_origin();
 if ($other_device && $origin === null) {
     send_json(['error' => 'LAN_NOT_ENABLED'], 409);
 }
