@@ -12,7 +12,7 @@
 
 function get_page_language(): string
 {
-    return ($_COOKIE['musagh_lang'] ?? 'ar') === 'en' ? 'en' : 'ar';
+    return ($_COOKIE['musagh_lang'] ?? 'en') === 'ar' ? 'ar' : 'en';
 }
 
 function get_translations(): array
