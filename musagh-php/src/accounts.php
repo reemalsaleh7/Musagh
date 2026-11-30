@@ -56,8 +56,19 @@ function resend_activation(array $actor, array $target): ?string
         throw $error;
     }
 
-    send_activation_email($target['email'], $target['display_name_ar'], $token);
+    try {
+        send_activation_email($target['email'], $target['display_name_ar'], $token);
+    } catch (Throwable $error) {
+        // The new link is saved; only the email failed. Logged on the server (no password), reported clearly.
+        error_log('Musagh: activation email to account ' . (int) $target['id'] . ' failed: ' . $error->getMessage());
+        throw new ActivationEmailError('INVITE_EMAIL_FAILED', 0, $error);
+    }
     return $token;
+}
+
+/** The activation email could not be sent (the account and its new link are saved). */
+class ActivationEmailError extends RuntimeException
+{
 }
 
 /** True when the account's shop is suspended or its registration was cancelled (no new activation links). */

@@ -1503,6 +1503,10 @@
         "أُرسل هذا الطلب من قبل وحُفظ. حدّث الصفحة.",
         "This request was already sent and saved. Refresh the page."
     ],
+    "err.INVITE_EMAIL_FAILED": [
+        "حُفظ رابط تفعيل جديد، لكن تعذّر إرسال البريد. راجع إعدادات البريد (SMTP) على الخادم ثم أعد المحاولة.",
+        "A new activation link was saved, but the email could not be sent. Check the server's email (SMTP) settings, then try again."
+    ],
     "field.not_billing_cycle": [
         "ليست أشهرًا أو سنوات كاملة",
         "Not whole months or years"

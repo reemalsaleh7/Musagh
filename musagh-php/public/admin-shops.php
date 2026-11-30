@@ -379,6 +379,9 @@ render_app_start($account, '/admin-shops.php', 'Shops');
       </div>
     </div>
 
+    <?php // Errors of the registration (duplicate CR / email, billing settings, server) shown INSIDE the form; filled by admin-shops.js ?>
+    <p class="admin-msg register-shop-error" data-tone="error" id="register-shop-error" role="alert" tabindex="-1" hidden></p>
+
     <div class="dialog-footer">
       <button type="button" class="button button-outline" data-action="close-dialog"><?= translated('common.cancel') ?></button>
       <button type="submit" class="button button-primary" id="register-shop-submit"><?= $billing_ready

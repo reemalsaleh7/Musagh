@@ -68,10 +68,22 @@ function get_admin_overview_counts(): array
  * Registers a shop with its subscription, default settings and an invited manager.
  * All rows are saved in one transaction. Returns the new IDs and the activation token.
  * $input has already been validated by the API endpoint.
+ *
+ * The registration and the invitation email are two separate results:
+ *   - the shop is registered once its transaction is committed, whatever happens to the email afterwards;
+ *   - 'invitation_sent' says whether the activation email went out (false: the administrator resends it later
+ *     with "Resend activation"; the activation link stays valid and the account stays invited).
+ * The same request sent again (same request_key: a double click, a timeout, a retry after an error) returns the first
+ * registration with 'duplicate' => true: no second shop, subscription, invoice or email.
  */
 function register_shop(array $admin, array $input): array
 {
     $database = get_database_connection();
+    $request_key = isset($input['period']) ? (string) ($input['request_key'] ?? '') : '';
+    $earlier = registration_by_request_key($database, $request_key);
+    if ($earlier !== null) {
+        return $earlier;
+    }
     $database->beginTransaction();
 
     $subscription = null;
@@ -102,12 +114,64 @@ function register_shop(array $admin, array $input): array
         $database->commit();
     } catch (Throwable $error) {
         $database->rollBack();
+        // Two presses at the same moment: the other request saved this registration first (its CR number, email or
+        // key now exist). Answer with that registration instead of an error.
+        $earlier = $error instanceof PDOException ? registration_by_request_key($database, $request_key) : null;
+        if ($earlier !== null) {
+            return $earlier;
+        }
         throw $error;
     }
 
-    send_activation_email($input['manager_email'], $input['manager_name']['ar'], $token);
+    $sent = send_registration_invitation($shop_id, $input['manager_email'], $input['manager_name']['ar'], $token);
 
-    return ['shop_id' => $shop_id, 'manager_id' => $manager_id, 'activation_token' => $token, 'subscription' => $subscription];
+    return ['shop_id' => $shop_id, 'manager_id' => $manager_id, 'activation_token' => $token, 'subscription' => $subscription,
+            'invitation_sent' => $sent, 'duplicate' => false];
+}
+
+/**
+ * Sends the manager's activation email AFTER the registration was saved. A mail failure (SMTP not configured,
+ * PHPMailer missing, the mail server refusing) never undoes or hides the registration: it is written to the server's
+ * error log (no password: PHPMailer's messages do not contain it) and reported as false.
+ */
+function send_registration_invitation(int $shop_id, string $email, string $name, string $token): bool
+{
+    try {
+        send_activation_email($email, $name, $token);
+        return true;
+    } catch (Throwable $error) {
+        error_log('Musagh: shop ' . $shop_id . ' was registered, but the activation email failed: ' . $error->getMessage());
+        return false;
+    }
+}
+
+/**
+ * The registration already saved for this request key (billing mode: the key is stored on the first subscription
+ * period), or null. Nothing is sent again: 'invitation_sent' is null ("not attempted by this request").
+ */
+function registration_by_request_key(PDO $database, string $request_key): ?array
+{
+    if ($request_key === '') {
+        return null;
+    }
+    $statement = $database->prepare(
+        "SELECT x.id AS subscription_id, x.shop_id, x.start_date, x.end_date, x.is_complimentary,
+                i.id AS invoice_id, i.invoice_number,
+                (SELECT a.id FROM accounts a WHERE a.shop_id = x.shop_id AND a.role = 'manager' ORDER BY a.id LIMIT 1) AS manager_id
+           FROM subscriptions x LEFT JOIN subscription_invoices i ON i.subscription_id = x.id
+          WHERE x.renewal_key = :key AND x.source = 'new'"
+    );
+    $statement->execute(['key' => $request_key]);
+    $row = $statement->fetch();
+    if ($row === false) {
+        return null;
+    }
+    return ['shop_id' => (int) $row['shop_id'], 'manager_id' => $row['manager_id'] === null ? null : (int) $row['manager_id'],
+            'activation_token' => null, 'invitation_sent' => null, 'duplicate' => true,
+            'subscription' => ['subscription_id' => (int) $row['subscription_id'],
+                               'invoice_id' => $row['invoice_id'] === null ? null : (int) $row['invoice_id'],
+                               'invoice_number' => $row['invoice_number'], 'complimentary' => (bool) $row['is_complimentary'],
+                               'start_date' => $row['start_date'], 'end_date' => $row['end_date']]];
 }
 
 function insert_shop(PDO $database, array $input): int
