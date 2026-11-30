@@ -220,7 +220,7 @@ $suites = [
     ['sales_reports_test.php', HTTP_DB], ['reports_test.php', HTTP_DB], ['inventory_movement_test.php', HTTP_DB],
     ['customer_display_test.php', HTTP_DB], ['customer_display_origin_test.php', 'Unit'], ['cash_register_test.php', 'Integration (DB)'],
     ['cash_register_review_test.php', 'Integration (DB)'], ['cash_register_reports_test.php', 'Integration (DB)'], ['item_status_correction_test.php', 'Integration (DB)'],
-    ['subscriptions_test.php', HTTP_DB], ['admin_shops_test.php', HTTP_DB], ['admin_support_test.php', HTTP_DB],
+    ['subscriptions_test.php', HTTP_DB], ['shop_registration_test.php', 'Integration (DB)'], ['admin_shops_test.php', HTTP_DB], ['admin_support_test.php', HTTP_DB],
     ['assistant_test.php', HTTP_DB], ['assistant_data_test.php', HTTP_DB],
     // Last: written for a throwaway database, it keeps its shops and accounts (no clean-up), which would make the
     // "all test data was removed" checks of other suites fail if it ran before them. The next run starts a new database.

@@ -13,6 +13,10 @@
  * There is no period without a price that is not an explicit free period.
  *
  * Before migration 009 is applied (no billing tables), the earlier form is kept: plan, start_date, end_date.
+ *
+ * request_key (the page sends one per previewed registration): the same key again returns the first registration
+ * (duplicate = true) instead of "already used" errors. The invitation email is sent after the registration is saved;
+ * its result is invitation_sent (src/shops.php register_shop).
  */
 
 require_once __DIR__ . '/../../../src/api_bootstrap.php';
@@ -84,8 +88,14 @@ try {
     throw $error;
 }
 
+// The shop is registered (HTTP 200) even when the invitation email could not be sent: invitation_sent = false tells the
+// page to say so (the administrator resends it with "Resend activation"). duplicate = true: this request was already
+// saved earlier (same request_key), nothing new was created and no email was sent again (invitation_sent = null).
+$invitation_sent = $result['invitation_sent'];   // true | false | null (duplicate: not attempted again)
 send_json([
     'shop_id'                      => $result['shop_id'],
     'subscription'                 => $result['subscription'] ?? null,
-    'development_activation_link'  => get_development_activation_link($result['activation_token']),
+    'invitation_sent'              => $invitation_sent,
+    'duplicate'                    => $result['duplicate'],
+    'development_activation_link'  => $invitation_sent === true ? get_development_activation_link($result['activation_token']) : null,
 ]);

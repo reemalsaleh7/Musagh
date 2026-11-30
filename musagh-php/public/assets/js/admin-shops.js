@@ -16,14 +16,14 @@ function showShopsMessage(tone, ar, en) {
   box.replaceChildren(span);
   box.hidden = false;
 }
-function reloadWithMessage(ar, en) {
-  try { sessionStorage.setItem(FLASH_KEY, JSON.stringify({ ar: ar, en: en })); } catch (error) { /* message not kept */ }
+function reloadWithMessage(ar, en, tone) {
+  try { sessionStorage.setItem(FLASH_KEY, JSON.stringify({ ar: ar, en: en, tone: tone || "success" })); } catch (error) { /* message not kept */ }
   window.location.reload();
 }
 try {
   const flash = JSON.parse(sessionStorage.getItem(FLASH_KEY) || "null");
   sessionStorage.removeItem(FLASH_KEY);
-  if (flash) showShopsMessage("success", flash.ar, flash.en);
+  if (flash) showShopsMessage(["success", "warning", "info"].includes(flash.tone) ? flash.tone : "success", flash.ar, flash.en);
 } catch (error) { /* nothing to show */ }
 
 /* ---------- Instant filters: selects at once, search after 300 ms; only the table is replaced ---------- */
@@ -155,6 +155,8 @@ function showRegistrationQuote(quote) {
 
 function openRegisterShopDialog() {
   registerShopForm.reset();
+  hideRegisterError();
+  clearFieldErrors(registerShopForm);
   if (billingRegistration) {
     registrationPreview = null;
     setRegisterButton(false);
@@ -191,8 +193,68 @@ function missingRegistrationFields(form) {
   return missing;
 }
 
+/* ---------- Registration result and errors, shown INSIDE the form (the entered data is always kept) ---------- */
+const registerError = document.getElementById("register-shop-error");
+
+function showRegisterError(ar, en) {
+  const span = document.createElement("span");
+  span.dataset.ar = ar; span.dataset.en = en; span.textContent = tx(ar, en);
+  registerError.replaceChildren(span);
+  registerError.hidden = false;
+  registerError.focus({ preventScroll: true });
+}
+
+function hideRegisterError() {
+  registerError.hidden = true;
+  registerError.replaceChildren();
+}
+
+/** One clear message per failure; the field errors are also marked next to their fields. */
+function explainRegistrationError(result) {
+  const code = result.data && result.data.error;
+  if (result.data && result.data.fields) showFieldErrors(registerShopForm, result.data.fields);
+  if (code === "CR_TAKEN") {
+    showRegisterError("رقم السجل التجاري هذا مسجّل لمحل آخر. تحقق من قائمة المحلات أولًا: إذا كان هو نفس المحل فهو مسجّل بالفعل، فلا تسجّله مرة أخرى برقم مختلف.",
+      "This CR number is already registered for another shop. Check the shops list first: if it is the same shop, it is already registered, so do not register it again with a different number.");
+  } else if (code === "EMAIL_TAKEN") {
+    showRegisterError("بريد المدير مستخدم في حساب آخر. إذا كان هذا المحل قد سُجّل من قبل فتحقق من قائمة المحلات، وإلا فاستخدم بريدًا آخر للمدير.",
+      "The manager's email is used by another account. If this shop was registered before, check the shops list; otherwise use another email for the manager.");
+  } else if (code === "NETWORK" || result.status >= 500 || !code) {
+    // The answer was lost or the server failed: the shop may or may not be saved. The same key makes a retry safe.
+    showRegisterError("تعذّر التأكد من نتيجة التسجيل. اضغط «تأكيد التسجيل» مرة أخرى دون تعديل البيانات: إذا كان المحل قد حُفظ فلن يُسجَّل مرة ثانية.",
+      "The registration result could not be confirmed. Press \"Confirm registration\" again without changing the details: if the shop was saved, it will not be registered twice.");
+  } else {
+    // Validation, billing settings not finished (BILLING_NOT_CONFIGURED, PRICE_NOT_CONFIGURED, PLAN_NOT_CONFIGURED), ...
+    const message = errorMessage(code);
+    showRegisterError(message, message);
+  }
+}
+
+function setRegisterBusy(busy) {
+  registerButton.disabled = busy;
+  registerShopForm.setAttribute("aria-busy", busy ? "true" : "false");
+  if (busy) registerButton.textContent = tx("جارٍ الإرسال…", "Sending…");
+  else if (billingRegistration) setRegisterButton(registrationPreview !== null);
+}
+
+/** Registered: close the form and refresh the list, with the invitation's own result. */
+function finishRegistration(data) {
+  document.getElementById("register-shop-dialog").close();
+  if (data.duplicate) {
+    reloadWithMessage("هذا التسجيل محفوظ من قبل، ولم يُنشأ محل جديد. إذا لم تصل دعوة التفعيل للمدير فاستخدم «إعادة إرسال التفعيل» من قائمة المحل.",
+      "This registration was already saved; no new shop was created. If the manager did not receive the activation invitation, use \"Resend activation\" from the shop's menu.", "info");
+  } else if (data.invitation_sent === false) {
+    reloadWithMessage("تم تسجيل المحل، لكن تعذّر إرسال دعوة التفعيل. أعد إرسالها لاحقًا من قائمة المحل: «إعادة إرسال التفعيل».",
+      "The shop was registered, but the activation invitation could not be sent. Resend it later from the shop's menu: \"Resend activation\".", "warning");
+  } else {
+    showActivationResult(data.development_activation_link);   // its "Done" reloads the list
+  }
+}
+
 registerShopForm.addEventListener("submit", async function (event) {
   event.preventDefault();
+  if (registerButton.disabled) return;   // a request is already being processed (double click, Enter key)
+  hideRegisterError();
   const missing = missingRegistrationFields(registerShopForm);
   if (Object.keys(missing).length > 0) {
     showFieldErrors(registerShopForm, missing);
@@ -200,39 +262,31 @@ registerShopForm.addEventListener("submit", async function (event) {
     if (first) first.focus();
     return;
   }
+  clearFieldErrors(registerShopForm);   // Errors of an earlier attempt must not stay on screen
+  setRegisterBusy(true);
   if (!billingRegistration) {
-    submitForm(registerShopForm, "/api/admin/register-shop.php", {}, function (data) {
-      document.getElementById("register-shop-dialog").close();
-      showActivationResult(data.development_activation_link);
-    });
+    const result = await postJson("/api/admin/register-shop.php", readForm(registerShopForm));
+    setRegisterBusy(false);
+    if (result.ok) finishRegistration(result.data); else explainRegistrationError(result);
     return;
   }
-  if (registerButton.disabled) return;
-  registerButton.disabled = true;
-  clearFieldErrors(registerShopForm);   // Errors of an earlier attempt must not stay on screen
   const values = registrationValues();
   if (!registrationPreview) {
     const result = await postJson("/api/admin/register-shop.php", Object.assign({ preview: true }, values));
-    registerButton.disabled = false;
     if (!result.ok) {
-      if (result.data.fields) showFieldErrors(registerShopForm, result.data.fields);
-      showToast(errorMessage(result.data.error), "error");
+      setRegisterBusy(false);
+      explainRegistrationError(result);
       return;
     }
     showRegistrationQuote(result.data.quote);
     registrationPreview = { key: "reg-" + (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)) };
-    setRegisterButton(true);
+    setRegisterBusy(false);
     return;
   }
+  // The same key for every retry of this previewed registration: the server returns the first result, never a second shop
   const result = await postJson("/api/admin/register-shop.php", Object.assign({ request_key: registrationPreview.key.replace(/[^A-Za-z0-9-]/g, "") }, values));
-  registerButton.disabled = false;
-  if (!result.ok) {
-    if (result.data.fields) showFieldErrors(registerShopForm, result.data.fields);
-    showToast(errorMessage(result.data.error), "error");
-    return;
-  }
-  document.getElementById("register-shop-dialog").close();
-  showActivationResult(result.data.development_activation_link);
+  setRegisterBusy(false);
+  if (result.ok) finishRegistration(result.data); else explainRegistrationError(result);
 });
 
 document.querySelectorAll("[data-action='open-register-shop']").forEach(function (button) {

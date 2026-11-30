@@ -22,7 +22,11 @@ if ($target === null || !can_manage_account($actor, $target)) {
     send_json(['error' => 'NOT_FOUND'], 404);
 }
 
-$token = resend_activation($actor, $target);
+try {
+    $token = resend_activation($actor, $target);
+} catch (ActivationEmailError $error) {
+    send_json(['error' => 'INVITE_EMAIL_FAILED'], 502);   // e.g. the server's SMTP settings are not finished
+}
 if ($token === null) {
     send_json(['error' => 'NOT_INVITED'], 409);
 }
