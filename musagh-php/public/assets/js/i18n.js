@@ -15,7 +15,7 @@
 const LANGUAGE_COOKIE = "musagh_lang";
 
 function getLanguage() {
-  return document.cookie.split("; ").includes(LANGUAGE_COOKIE + "=en") ? "en" : "ar";
+  return document.cookie.split("; ").includes(LANGUAGE_COOKIE + "=ar") ? "ar" : "en";
 }
 
 function setLanguage(language) {
