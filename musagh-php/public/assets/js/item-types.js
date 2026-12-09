@@ -114,6 +114,12 @@ async function saveNewType(event) {
 
   if (!result.ok) {
     if (result.data.fields) showFieldErrors(form, result.data.fields);
+    // A duplicate name: say which existing type it matches (e.g. "Rings" is the built-in "Ring")
+    Object.entries(result.data.conflicts || {}).forEach(function ([field, type]) {
+      const input = form.elements[field];
+      const box = input && input.closest(".form-field") ? input.closest(".form-field").querySelector(".field-error") : null;
+      if (box) box.textContent += " " + tx("(النوع الموجود: " + type.name_ar + ")", "(existing type: " + type.name_en + ")");
+    });
     showToast(errorMessage(result.data.error), "error", "item-type");
     return;
   }
