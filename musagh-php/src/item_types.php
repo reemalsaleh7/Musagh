@@ -21,13 +21,25 @@ const BUILT_IN_ITEM_TYPES = [
     'earrings' => ['حلق', 'Earrings'],
 ];
 
-/** Other common spellings accepted for the built-in types (e.g. in an imported file). */
-const ITEM_TYPE_ALIASES = [
+/**
+ * Other spellings accepted for the built-in types when READING text (e.g. an imported file), in two groups:
+ *   variants - the same word in another form (plural / singular). A shop cannot add these as its own type,
+ *              because "Rings" next to "Ring" would be the same type twice.
+ *   synonyms - a different, related word. They only help to read a file that has no type of that name: a shop
+ *              CAN add one of them as its own type (e.g. "معضد / Bangle"), and then that shop's type is used.
+ */
+const ITEM_TYPE_VARIANTS = [
     'rings' => 'ring', 'خواتم' => 'ring',
-    'bracelets' => 'bracelet', 'bangle' => 'bracelet', 'bangles' => 'bracelet', 'سوار' => 'bracelet', 'اساور' => 'bracelet',
-    'necklaces' => 'necklace', 'قلاده' => 'necklace', 'عقود' => 'necklace',
-    'earring' => 'earrings', 'اقراط' => 'earrings', 'قرط' => 'earrings', 'حلقان' => 'earrings',
+    'bracelets' => 'bracelet',
+    'necklaces' => 'necklace', 'عقود' => 'necklace',
+    'earring' => 'earrings', 'حلقان' => 'earrings',
 ];
+const ITEM_TYPE_SYNONYMS = [
+    'bangle' => 'bracelet', 'bangles' => 'bracelet', 'سوار' => 'bracelet', 'اساور' => 'bracelet',
+    'قلاده' => 'necklace',
+    'اقراط' => 'earrings', 'قرط' => 'earrings',
+];
+const ITEM_TYPE_ALIASES = ITEM_TYPE_VARIANTS + ITEM_TYPE_SYNONYMS;
 
 const MAX_ITEM_TYPE_NAME_LENGTH = 60;
 const MAX_ITEM_TYPES_PER_SHOP = 100;
@@ -88,11 +100,12 @@ function get_item_type_names(array $types, string $key): array
 /**
  * A lookup from every accepted spelling to the type key:
  * the key itself, the Arabic and English names, and the aliases of built-in types.
+ * The shop's own types are added last, so a shop type named like a synonym (e.g. "Bangle") wins for that shop.
  */
-function build_item_type_lookup(array $types): array
+function build_item_type_lookup(array $types, array $aliases = ITEM_TYPE_ALIASES): array
 {
     $lookup = [];
-    foreach (ITEM_TYPE_ALIASES as $alias => $key) {
+    foreach ($aliases as $alias => $key) {
         $lookup[simplify_type_name($alias)] = $key;
     }
     foreach ($types as $type) {
@@ -157,16 +170,21 @@ function insert_checked_item_type(array $account, string $name_ar, string $name_
         return ['errors' => $errors];
     }
 
-    // The new names must not match any existing type (built-in, alias or the shop's own) in either language
+    // The new names must not match a type the shop already has (built-in or its own), in either language, nor a
+    // spelling variant of one (e.g. "Rings"). Synonyms such as "Bangle" are not types of the shop: they are allowed.
     $types = list_item_types($shop_id);
-    $lookup = build_item_type_lookup($types);
+    $lookup = build_item_type_lookup($types, ITEM_TYPE_VARIANTS);
+    $conflicts = [];
     foreach (['name_ar' => $name_ar, 'name_en' => $name_en] as $field => $name) {
-        if (resolve_item_type($name, $lookup) !== null) {
+        $key = resolve_item_type($name, $lookup);
+        if ($key !== null) {
             $errors[$field] = 'duplicate';
+            [$existing_ar, $existing_en] = get_item_type_names($types, $key);
+            $conflicts[$field] = ['key' => $key, 'name_ar' => $existing_ar, 'name_en' => $existing_en];
         }
     }
     if ($errors !== []) {
-        return ['errors' => $errors];
+        return ['errors' => $errors, 'conflicts' => $conflicts];   // which existing type each name matches
     }
     if (count($types) - count(BUILT_IN_ITEM_TYPES) >= MAX_ITEM_TYPES_PER_SHOP) {
         return ['errors' => ['name_en' => 'too_many']];

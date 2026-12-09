@@ -214,7 +214,7 @@ for ($i = 0; $i < 60 && !port_answers('127.0.0.1', TEST_PORT, 0.2); $i++) {
 const HTTP_DB = 'Integration (HTTP + DB)';
 $suites = [
     ['auth_test.php', HTTP_DB], ['login_password_test.php', HTTP_DB], ['password_reset_test.php', HTTP_DB],
-    ['stage3_test.php', HTTP_DB], ['stage4_test.php', HTTP_DB],
+    ['stage3_test.php', HTTP_DB], ['stage4_test.php', HTTP_DB], ['item_types_test.php', 'Integration (DB)'],
     ['shop_manager_test.php', HTTP_DB], ['approvals_test.php', HTTP_DB], ['pricing_test.php', 'Unit'],
     ['gold_prices_test.php', 'Unit + Integration (DB, provider)'], ['sales_profit_test.php', HTTP_DB],
     ['sales_reports_test.php', HTTP_DB], ['reports_test.php', HTTP_DB], ['inventory_movement_test.php', HTTP_DB],
